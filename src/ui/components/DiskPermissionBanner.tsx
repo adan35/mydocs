@@ -19,6 +19,15 @@ export function DiskPermissionBanner() {
   const [hidden, setHidden] = useState(false);
   const [open, setOpen] = useState(false);
   if (open && count === 0) setOpen(false);
+  // One click and the work carries on in the background: the banner only comes back when
+  // nothing was restored (the picker was cancelled), so there is still a way to retry.
+  const allowAll = async () => {
+    setOpen(false);
+    setHidden(true);
+    const before = accessPlan().items;
+    await allowAllDiskAccess();
+    if (accessPlan().items >= before) setHidden(false);
+  };
   return (
     <>
       {count >= 2 && !hidden && (
@@ -32,11 +41,7 @@ export function DiskPermissionBanner() {
             {folders ? `${count} linked files and folders` : `${count} linked files`} need
             permission to sync with your computer.
           </p>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => void allowAllDiskAccess()}
-          >
+          <button type="button" className="btn btn-primary" onClick={() => void allowAll()}>
             Allow all
           </button>
           <button type="button" className="btn" onClick={() => setOpen(true)}>
@@ -52,12 +57,12 @@ export function DiskPermissionBanner() {
           </button>
         </div>
       )}
-      {open && <AccessDialog onClose={() => setOpen(false)} />}
+      {open && <AccessDialog onClose={() => setOpen(false)} onAllow={() => void allowAll()} />}
     </>
   );
 }
 
-function AccessDialog({ onClose }: { onClose: () => void }) {
+function AccessDialog({ onClose, onAllow }: { onClose: () => void; onAllow: () => void }) {
   // Re-read on every change: each restored item takes itself off the list.
   useDiskLinks((s) => s.links);
   useFolderLinks((s) => s.links);
@@ -67,11 +72,6 @@ function AccessDialog({ onClose }: { onClose: () => void }) {
     ...files.map((f) => ({ ...f, folder: false })),
   ];
   const shown = listed.slice(0, 8);
-  const allow = () => {
-    // The browser's own prompt or folder picker takes over; the app stays usable meanwhile.
-    onClose();
-    void allowAllDiskAccess();
-  };
   return (
     <Dialog
       title="Allow access to your files"
@@ -91,7 +91,7 @@ function AccessDialog({ onClose }: { onClose: () => void }) {
           <button type="button" className="btn" onClick={onClose}>
             Not now
           </button>
-          <button type="button" className="btn btn-primary" onClick={allow}>
+          <button type="button" className="btn btn-primary" onClick={onAllow}>
             Allow all
           </button>
         </>

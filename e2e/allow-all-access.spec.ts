@@ -106,3 +106,50 @@ test('the details dialog explains the single choice and its button does the same
   // The app stays usable: nothing is waiting on the browser.
   await expect(page.getByRole('region', { name: 'Disk access' })).toBeVisible();
 });
+
+test('after one click the banner gets out of the way while access is restored', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as Record<string, unknown>;
+    const make = (name: string, allowed: boolean) => ({
+      kind: 'file',
+      name,
+      getFile: async () => new File(['# x\n'], name, { lastModified: 1_700_000_000_000 }),
+      createWritable: async () => ({ write: async () => {}, close: async () => {} }),
+      queryPermission: async () => (allowed ? 'granted' : 'prompt'),
+      requestPermission: async () => (allowed ? 'granted' : 'prompt'),
+    });
+    const originals = ['a.md', 'b.md'].map((n) => make(n, false));
+    w.showOpenFilePicker = async () => originals;
+    // The picker stays open until the test answers it, like a person still choosing.
+    w.showDirectoryPicker = () =>
+      new Promise((resolve) => {
+        w.__answerPick = () =>
+          resolve({
+            kind: 'directory',
+            name: 'projects',
+            queryPermission: async () => 'granted',
+            requestPermission: async () => 'granted',
+            resolve: async (h: { name: string }) =>
+              originals.includes(h as never) ? [h.name] : null,
+            getFileHandle: async (n: string) => make(n, true),
+          });
+      });
+  });
+  await freshApp(page);
+  await page.getByRole('button', { name: 'Import' }).first().click();
+  await page.getByRole('menuitem', { name: 'Files…' }).click();
+  await expect(page.getByText(/^Imported 2 files/)).toBeVisible();
+
+  const banner = page.getByRole('region', { name: 'Disk access' });
+  await banner.getByRole('button', { name: 'Allow all' }).click();
+  await expect(banner).toBeHidden();
+  // Nothing is blocked while the browser is still asking.
+  await page.getByRole('treeitem', { name: 'b.md' }).click();
+  await expect(page.locator('.cm-content')).toContainText('x');
+
+  await page.evaluate(() => (window as never as { __answerPick: () => void }).__answerPick());
+  await expect(page.getByText('Allowed access to 2 linked items.')).toBeVisible();
+  await expect(banner).toBeHidden();
+});
