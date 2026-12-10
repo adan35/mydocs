@@ -47,7 +47,9 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export async function allowAllDiskAccess(): Promise<void> {
   const before = accessPlan();
   if (!before.items) return;
-  await allowDiskAccess();
+  // Files inside a linked folder are restored by the folder's answer: never asked one by one.
+  if (await folderSync.allowFor(diskLinks.needingPermission()))
+    await diskLinks.allowAll(accessPlan().files.map((f) => f.id));
   report(before.items);
 }
 

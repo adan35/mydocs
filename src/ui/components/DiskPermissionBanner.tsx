@@ -94,8 +94,8 @@ function AccessDialog({
       description={
         <>
           Your browser forgets file access when it closes.{' '}
-          <strong>{plural(items, 'linked item')}</strong> need it again. Allow all asks the browser
-          once; in Chrome that one answer covers every linked file.
+          <strong>{plural(items, 'linked item')}</strong> need it again. Allow all asks the browser;
+          in recent Chrome one answer usually covers every linked file.
         </>
       }
       footer={
