@@ -1,6 +1,6 @@
 import type { EntryId } from '@/domain/types';
 import { diskLinks, useDiskLinks } from './disk-links';
-import { folderSync, useFolderLinks } from './folder-sync';
+import { canWatchFolders, folderSync, useFolderLinks } from './folder-sync';
 import { useRouter } from './router';
 import { toast, toastError } from './toast-store';
 
@@ -38,44 +38,58 @@ export function accessPlan() {
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /**
- * "Allow all": one click, one browser step. With a single folder or file waiting, that is
- * its own prompt. With more, the person picks the folder that contains them (a projects
- * folder, a drive) and allows it once; everything inside it is restored from that one
- * permission. Whatever lies elsewhere stays listed so they can pick another folder.
- * Browsers allow one prompt per click and file, so this is the least that can be asked.
+ * "Allow all": one click, and the browser's own prompt. In Chrome (122+) a prompt for one
+ * stored file lists every file and folder the app had access to and restores them all;
+ * "Allow on every visit" stops it asking after a restart. No file picker opens: whatever
+ * the browser leaves out can be asked again, or restored with `allowViaFolder`.
  * Must run from a click or key press.
  */
 export async function allowAllDiskAccess(): Promise<void> {
   const before = accessPlan();
   if (!before.items) return;
+  await allowDiskAccess();
+  report(before.items);
+}
+
+/**
+ * The fallback for a browser that asks file by file: the person picks the folder that
+ * contains the files (a projects folder, a drive) and allows it once; everything inside it
+ * is restored from that one permission. Must run from a click or key press.
+ */
+export async function allowViaFolder(): Promise<void> {
+  const before = accessPlan();
   const pick = (window as unknown as { showDirectoryPicker?: DirectoryPicker }).showDirectoryPicker;
-  if (before.prompts <= 1 || !pick) {
-    await allowDiskAccess();
-  } else {
-    let root: FileSystemDirectoryHandle;
-    try {
-      // The same start place as last time, so choosing the parent again is a single click.
-      root = await pick({ mode: 'readwrite', id: 'mydoc-allow-all' });
-    } catch (err) {
-      if (!(err instanceof DOMException && err.name === 'AbortError'))
-        toastError('Unable to open the folder.', err);
-      return;
-    }
-    await allowRoot(root);
+  if (!before.items || !pick) return;
+  let root: FileSystemDirectoryHandle;
+  try {
+    // The same start place as last time, so choosing the parent again is a single click.
+    root = await pick({ mode: 'readwrite', id: 'mydoc-allow-all' });
+  } catch (err) {
+    if (!(err instanceof DOMException && err.name === 'AbortError'))
+      toastError('Unable to open the folder.', err);
+    return;
   }
-  const left = accessPlan();
-  const done = before.items - left.items;
-  if (!left.items) {
+  await allowRoot(root);
+  report(before.items);
+}
+
+/** Says how much came back, and offers the folder pick for whatever is still waiting. */
+function report(before: number) {
+  const left = accessPlan().items;
+  const done = before - left;
+  if (!left) {
     toast({ tone: 'success', message: `Allowed access to ${plural(done, 'linked item')}.` });
-  } else if (done > 0 || before.prompts > 1) {
-    toast({
-      tone: 'info',
-      message: `Allowed ${done} of ${before.items} linked items.`,
-      detail: `${left.items} ${left.items === 1 ? 'is' : 'are'} outside the folder you chose. They ask when you edit them, or choose another folder.`,
-      action: { label: 'Choose another folder', run: () => void allowAllDiskAccess() },
-      duration: 12_000,
-    });
+    return;
   }
+  toast({
+    tone: 'info',
+    message: `Allowed ${done} of ${before} linked items.`,
+    detail: `${left} still ${left === 1 ? 'needs' : 'need'} access. Press Allow all again, or choose the folder that contains them to allow them at once.`,
+    ...(canWatchFolders() && {
+      action: { label: 'Choose folder', run: () => void allowViaFolder() },
+    }),
+    duration: 12_000,
+  });
 }
 
 type DirectoryPicker = (o: {
