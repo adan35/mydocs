@@ -708,20 +708,30 @@ export const diskLinks = {
       inChunks(ids, 32, async (id) => {
         if ((await permission(handles.get(id)!, false, modeOf(id))) === 'granted') ready.add(id);
       });
-    await probe(need);
+    const waiting = new Set(need);
     let ok = true;
-    const toAsk = ask.filter((id) => need.includes(id) && !ready.has(id)).slice(0, MAX_ASK);
-    for (const id of toAsk) {
-      if (ready.has(id)) continue; // covered by an answer a moment ago
+    let prompts = 0;
+    // The first prompt comes before any bulk check: checking thousands of files first could
+    // outlast the click, and then the browser refuses to ask at all.
+    for (const id of ask) {
+      if (prompts >= MAX_ASK) break;
+      if (ready.has(id) || !waiting.has(id)) continue;
       const h = handles.get(id)!;
+      if ((await permission(h, false, modeOf(id))) === 'granted') {
+        ready.add(id);
+        continue;
+      }
+      prompts++;
       if ((await askFor(id, h)) !== 'granted') {
         ok = false;
         refused(h.name);
         break;
       }
       ready.add(id);
+      // In Chrome one answer can restore every file the app had access to.
       await probe(need.filter((n) => !ready.has(n)));
     }
+    if (!prompts) await probe(need.filter((n) => !ready.has(n)));
     await restoreMany([...ready]);
     return ok;
   },

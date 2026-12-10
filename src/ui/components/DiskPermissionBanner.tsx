@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { File, Folder, HardDrive, X } from 'lucide-react';
-import { accessPlan, allowAllDiskAccess } from '@/app/disk-access';
+import { accessPlan, allowAllDiskAccess, allowViaFolder } from '@/app/disk-access';
 import { useDiskLinks } from '@/app/disk-links';
-import { useFolderLinks } from '@/app/folder-sync';
+import { canWatchFolders, useFolderLinks } from '@/app/folder-sync';
 import { Dialog } from './Dialog';
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -19,15 +19,15 @@ export function DiskPermissionBanner() {
   const [hidden, setHidden] = useState(false);
   const [open, setOpen] = useState(false);
   if (open && count === 0) setOpen(false);
-  // One click and the work carries on in the background: the banner only comes back when
-  // nothing was restored (the picker was cancelled), so there is still a way to retry.
-  const allowAll = async () => {
+  // One click and the work carries on in the background. The banner comes back while
+  // anything still needs access, so there is always a way to ask again.
+  const run = (allow: () => Promise<void>) => async () => {
     setOpen(false);
     setHidden(true);
-    const before = accessPlan().items;
-    await allowAllDiskAccess();
-    if (accessPlan().items >= before) setHidden(false);
+    await allow();
+    if (accessPlan().items) setHidden(false);
   };
+  const allowAll = run(allowAllDiskAccess);
   return (
     <>
       {count >= 2 && !hidden && (
@@ -57,16 +57,30 @@ export function DiskPermissionBanner() {
           </button>
         </div>
       )}
-      {open && <AccessDialog onClose={() => setOpen(false)} onAllow={() => void allowAll()} />}
+      {open && (
+        <AccessDialog
+          onClose={() => setOpen(false)}
+          onAllow={() => void allowAll()}
+          onPickFolder={() => void run(allowViaFolder)()}
+        />
+      )}
     </>
   );
 }
 
-function AccessDialog({ onClose, onAllow }: { onClose: () => void; onAllow: () => void }) {
+function AccessDialog({
+  onClose,
+  onAllow,
+  onPickFolder,
+}: {
+  onClose: () => void;
+  onAllow: () => void;
+  onPickFolder: () => void;
+}) {
   // Re-read on every change: each restored item takes itself off the list.
   useDiskLinks((s) => s.links);
   useFolderLinks((s) => s.links);
-  const { folders, files, prompts, items } = accessPlan();
+  const { folders, files, items } = accessPlan();
   const listed = [
     ...folders.map((f) => ({ ...f, folder: true })),
     ...files.map((f) => ({ ...f, folder: false })),
@@ -80,10 +94,8 @@ function AccessDialog({ onClose, onAllow }: { onClose: () => void; onAllow: () =
       description={
         <>
           Your browser forgets file access when it closes.{' '}
-          <strong>{plural(items, 'linked item')}</strong> need it again.{' '}
-          {prompts > 1
-            ? 'Choose the folder that contains them (for example your projects folder) and allow it once: that one permission covers everything inside.'
-            : 'The browser will ask once.'}
+          <strong>{plural(items, 'linked item')}</strong> need it again. Allow all asks the browser;
+          in recent Chrome one answer usually covers every linked file.
         </>
       }
       footer={
@@ -91,6 +103,11 @@ function AccessDialog({ onClose, onAllow }: { onClose: () => void; onAllow: () =
           <button type="button" className="btn" onClick={onClose}>
             Not now
           </button>
+          {canWatchFolders() && (
+            <button type="button" className="btn" onClick={onPickFolder}>
+              Choose folder
+            </button>
+          )}
           <button type="button" className="btn btn-primary" onClick={onAllow}>
             Allow all
           </button>
@@ -114,8 +131,9 @@ function AccessDialog({ onClose, onAllow }: { onClose: () => void; onAllow: () =
         )}
       </ul>
       <p className="mt-3 text-[13px] text-ink/60">
-        In Chrome, choose “Allow on every visit” to stop being asked after each restart. Your edits
-        are always kept in My Doc, whatever you choose.
+        In Chrome, choose “Allow on every visit” to stop being asked after each restart. If the
+        browser asks file by file instead, Choose folder lets you allow the folder that contains
+        them once. Your edits are always kept in My Doc, whatever you choose.
       </p>
     </Dialog>
   );
