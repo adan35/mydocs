@@ -11,8 +11,8 @@ export function Section({
 }) {
   return (
     <section className="mb-10">
-      <h2 className="text-[16px] font-semibold text-ink">{title}</h2>
-      {description && <p className="mt-0.5 text-caption text-steel">{description}</p>}
+      <h2 className="section-label">{title}</h2>
+      {description && <p className="mt-1 text-caption text-steel">{description}</p>}
       <div className="mt-3 divide-y divide-hairline-soft rounded-lg border border-hairline">
         {children}
       </div>

@@ -1,6 +1,6 @@
 import { DiskPermissionBanner } from './components/DiskPermissionBanner';
 import { watchDiskAccess } from '@/app/disk-access';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { appActions, useApp } from '@/app/app-store';
 import { editorActions, writeRecoveryDrafts } from '@/app/editor-store';
 import { diskLinks, useDiskLinks } from '@/app/disk-links';
@@ -23,7 +23,8 @@ import { watchDesktopFiles } from '@/app/desktop-open';
 function useThemeAttribute() {
   const theme = useResolvedTheme();
   const palette = useSettings((s) => s.palette);
-  useEffect(() => {
+  // Layout effect: set before any child effect reads theme colours (the graph canvas does).
+  useLayoutEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = theme;
     if (palette === 'classic') delete root.dataset.palette;

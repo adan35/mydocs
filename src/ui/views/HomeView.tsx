@@ -162,7 +162,7 @@ export function HomeView() {
             </h2>
             <button
               type="button"
-              className="tap inline-flex items-center justify-end text-caption text-link hover:underline"
+              className="tap inline-flex items-center justify-end text-caption font-medium text-primary hover:underline"
               onClick={() => navigate({ name: 'recent' })}
             >
               View all
@@ -171,7 +171,7 @@ export function HomeView() {
           {(recentDocs.length ? recentDocs : modified).length ? (
             <EntryList entries={(recentDocs.length ? recentDocs : modified).slice(0, 8)} showPath />
           ) : (
-            <p className="rounded-lg border border-dashed border-hairline-strong p-6 text-center text-[14px] text-steel">
+            <p className="rounded-lg bg-surface-soft p-6 text-center text-[14px] text-steel">
               Documents you open will show up here.
             </p>
           )}

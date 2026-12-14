@@ -1,4 +1,4 @@
-import { Settings as SettingsIcon, Download, Keyboard } from 'lucide-react';
+import { Download, Keyboard } from 'lucide-react';
 import { useSettings, type Settings } from '@/app/settings-store';
 import { canWatchFolders } from '@/app/folder-sync';
 import { useApp } from '@/app/app-store';
@@ -60,7 +60,7 @@ function Segmented<T extends string | number>({
               e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
             radios?.[next]?.focus();
           }}
-          className={`tap min-w-0 flex-1 h-7 rounded-[5px] px-2.5 text-caption font-medium ${value === v ? 'bg-canvas text-ink shadow-1' : 'text-steel hover:text-ink'}`}
+          className={`tap min-w-0 flex-1 h-7 rounded-sm px-2.5 text-caption font-medium ${value === v ? 'bg-canvas text-ink shadow-1' : 'text-steel hover:text-ink'}`}
           onClick={() => onChange(v)}
         >
           {l}
@@ -154,7 +154,7 @@ export function SettingsView() {
   const tree = session?.workspace.tree;
 
   return (
-    <Page title="Settings" icon={<SettingsIcon />}>
+    <Page title="Settings">
       <AccountSection />
       <AiSection />
       <Section
