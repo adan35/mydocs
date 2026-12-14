@@ -113,10 +113,10 @@ export function AiSection() {
           htmlFor="ai-key"
           hint="Stored unencrypted in this browser's local storage."
         >
-          <div className="flex gap-2">
+          <div className="flex w-full gap-2">
             <input
               id="ai-key"
-              className="input w-56"
+              className="input min-w-0 flex-1"
               type={show ? 'text' : 'password'}
               autoComplete="off"
               spellCheck={false}
@@ -141,7 +141,7 @@ export function AiSection() {
         >
           <input
             id="ai-url"
-            className="input w-56"
+            className="input"
             value={ai.baseUrl}
             spellCheck={false}
             onChange={(e) => ai.update({ baseUrl: e.target.value })}
@@ -159,7 +159,7 @@ export function AiSection() {
       >
         <input
           id="ai-model"
-          className="input w-56"
+          className="input"
           value={ai.model}
           spellCheck={false}
           onChange={(e) => ai.update({ model: e.target.value })}

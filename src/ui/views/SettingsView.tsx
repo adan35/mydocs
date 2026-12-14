@@ -30,7 +30,7 @@ function Segmented<T extends string | number>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="flex max-w-full rounded-md bg-surface p-0.5"
+      className="flex w-full max-w-full rounded-md bg-surface p-0.5"
     >
       {options.map(([v, l]) => (
         <button
@@ -126,11 +126,11 @@ function Toggle({
       type="button"
       role="switch"
       aria-checked={checked}
-      className="relative h-11 w-11 rounded-md"
+      className="tap relative h-7 w-9 rounded-full"
       onClick={() => onChange(!checked)}
     >
       <span
-        className={`absolute top-3 left-1 h-5 w-9 rounded-full transition-colors ${checked ? 'bg-primary' : 'bg-hairline-strong'}`}
+        className={`absolute top-1/2 right-0 h-5 w-9 -translate-y-1/2 rounded-full transition-colors ${checked ? 'bg-primary' : 'bg-hairline-strong'}`}
         aria-hidden
       >
         <span
@@ -287,7 +287,7 @@ export function SettingsView() {
           />
         </Row>
         <Row label="Text size" hint="Editor and reader." htmlFor="font-size">
-          <div className="flex items-center gap-3">
+          <div className="flex w-full items-center gap-3">
             <input
               id="font-size"
               type="range"
@@ -296,7 +296,7 @@ export function SettingsView() {
               step={1}
               value={s.fontSize}
               onChange={(e) => set({ fontSize: Number(e.target.value) })}
-              className="w-36 accent-[var(--primary)]"
+              className="min-w-0 flex-1 accent-[var(--primary)]"
             />
             <span className="w-10 text-right text-caption text-steel">{s.fontSize}px</span>
           </div>
@@ -475,7 +475,7 @@ export function SettingsView() {
         >
           <input
             id="daily-folder"
-            className="input h-8 w-full sm:w-56"
+            className="input h-8"
             value={s.dailyFolder}
             onChange={(e) => set({ dailyFolder: e.target.value })}
             onBlur={(e) => set({ dailyFolder: e.target.value.trim() || 'Daily notes' })}
