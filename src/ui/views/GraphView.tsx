@@ -644,7 +644,7 @@ export function GraphView({ focusId }: { focusId?: string }) {
             <Plus size={16} />
           </button>
           <button type="button" className="icon-btn" aria-label="Fit to screen" onClick={reset}>
-            <RotateCcw size={15} />
+            <RotateCcw size={16} />
           </button>
         </div>
         {selected >= 0 ? (
@@ -792,7 +792,7 @@ function SelectionCard({
               className="btn btn-primary h-7 px-2.5 text-xs"
               onClick={() => void createLinkedDocument(source.from, source)}
             >
-              <FilePlus2 size={13} aria-hidden /> Create document
+              <FilePlus2 size={14} aria-hidden /> Create document
             </button>
           )
         ) : (

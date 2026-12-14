@@ -105,7 +105,7 @@ const META: Record<SheetCommand, Omit<SheetAction, 'run' | 'disabled'>> = {
     icon: (
       <>
         <Rows3 />
-        <Trash2 className="-ml-1.5 !size-3" />
+        <Trash2 size={12} className="-ml-1.5" />
       </>
     ),
     group: 'rows',
@@ -128,7 +128,7 @@ const META: Record<SheetCommand, Omit<SheetAction, 'run' | 'disabled'>> = {
     icon: (
       <>
         <Columns3 />
-        <Trash2 className="-ml-1.5 !size-3" />
+        <Trash2 size={12} className="-ml-1.5" />
       </>
     ),
     group: 'cols',

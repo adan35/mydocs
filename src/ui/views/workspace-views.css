@@ -8,6 +8,17 @@
   background: linear-gradient(120deg, var(--surface-soft), var(--canvas));
 }
 
+.workspace-safety-quiet {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 4px 4px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-soft);
+  color: var(--slate);
+  font-size: 13px;
+}
+
 .workspace-safety-icon {
   display: flex;
   flex-shrink: 0;

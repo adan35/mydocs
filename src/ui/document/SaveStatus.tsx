@@ -58,14 +58,14 @@ export function SaveStatus({ id }: { id: EntryId }) {
           data-tone={tone}
           onClick={() => void editorActions.flush(id)}
         >
-          <AlertCircle size={13} aria-hidden /> {label} · Retry
+          <AlertCircle size={14} aria-hidden /> {label} · Retry
         </button>
       ) : (
         <span className="status-pill" data-tone={tone}>
           {status === 'saving' ? (
-            <Loader2 size={13} className="animate-spin" aria-hidden />
+            <Loader2 size={14} className="animate-spin" aria-hidden />
           ) : status === 'saved' ? (
-            <Check size={13} strokeWidth={2.5} aria-hidden />
+            <Check size={14} strokeWidth={2.5} aria-hidden />
           ) : (
             <span className="status-dot" aria-hidden />
           )}
@@ -131,7 +131,7 @@ export function DiskStatus({ id }: { id: EntryId }) {
           )
         }
       >
-        <AlertTriangle size={13} aria-hidden /> Changed on disk
+        <AlertTriangle size={14} aria-hidden /> Changed on disk
       </button>
     );
   }
@@ -145,7 +145,7 @@ export function DiskStatus({ id }: { id: EntryId }) {
         data-testid="disk-missing"
         onClick={() => void diskRemoved.ask([id])}
       >
-        <AlertCircle size={13} aria-hidden /> Deleted from disk
+        <AlertCircle size={14} aria-hidden /> Deleted from disk
       </button>
     );
   }
@@ -166,9 +166,9 @@ export function DiskStatus({ id }: { id: EntryId }) {
         onClick={allow}
       >
         {permissionNeeded ? (
-          <HardDrive size={13} aria-hidden />
+          <HardDrive size={14} aria-hidden />
         ) : (
-          <AlertCircle size={13} aria-hidden />
+          <AlertCircle size={14} aria-hidden />
         )}
         {permissionNeeded
           ? link.binary
@@ -193,11 +193,11 @@ export function DiskStatus({ id }: { id: EntryId }) {
       role={fresh ? 'status' : undefined}
     >
       {link.state === 'writing' ? (
-        <Loader2 size={13} className="animate-spin" aria-hidden />
+        <Loader2 size={14} className="animate-spin" aria-hidden />
       ) : fresh ? (
-        <RefreshCw size={13} aria-hidden />
+        <RefreshCw size={14} aria-hidden />
       ) : (
-        <HardDrive size={13} aria-hidden />
+        <HardDrive size={14} aria-hidden />
       )}
       <span className={fresh ? 'inline' : 'hidden md:inline'}>
         {fresh ? 'Updated from disk' : 'On disk'}

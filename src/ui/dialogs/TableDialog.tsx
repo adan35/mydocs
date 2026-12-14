@@ -161,7 +161,7 @@ export function TableDialog({
                     focusCell(-1, cols);
                   }}
                 >
-                  <Plus size={15} />
+                  <Plus size={16} />
                 </button>
               </th>
             </tr>

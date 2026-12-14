@@ -45,7 +45,6 @@ test('the outline shows levels, section sizes and the section in view, in every 
   const outline = await openOutline(page);
   await expect(page.getByTestId('outline-summary')).toHaveText(/11 headings · \d+ words/);
   const part3 = outline.getByRole('button', { name: 'Part 3', exact: true });
-  await expect(part3).toContainText('H2');
   await expect(part3).toContainText(/\d+ w/);
 
   for (const m of ['Source', 'Read', 'Rich', 'Split'] as const) {

@@ -229,7 +229,7 @@ function Palette<T extends string>({
         onClick={() => onPick(null)}
         data-testid="color-none"
       >
-        <Ban size={15} className="text-steel" aria-hidden />
+        <Ban size={16} className="text-steel" aria-hidden />
         {noneLabel}
       </button>
       <div className="grid grid-cols-10 gap-[3px]" role="group" aria-label="Colors">

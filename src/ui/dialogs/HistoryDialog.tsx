@@ -300,7 +300,7 @@ export function HistoryDialog({ entryId, onClose }: { entryId: EntryId; onClose(
                     className="btn btn-secondary h-7 px-2 text-xs"
                     onClick={copy}
                   >
-                    <Copy size={13} aria-hidden /> Copy
+                    <Copy size={14} aria-hidden /> Copy
                   </button>
                 )}
                 <button
@@ -308,7 +308,7 @@ export function HistoryDialog({ entryId, onClose }: { entryId: EntryId; onClose(
                   className="btn btn-secondary h-7 px-2 text-xs"
                   onClick={download}
                 >
-                  <Download size={13} aria-hidden /> Download
+                  <Download size={14} aria-hidden /> Download
                 </button>
               </div>
               {commit.blob ? (

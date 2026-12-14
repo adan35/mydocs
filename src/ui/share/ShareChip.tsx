@@ -14,7 +14,7 @@ export function ShareChip({ id }: { id: EntryId }) {
   if (!bound) {
     return (
       <button type="button" className="btn btn-ghost h-8 text-steel" onClick={open} title="Share">
-        <Users size={15} aria-hidden /> <span className="hidden sm:inline">Share</span>
+        <Users size={16} aria-hidden /> <span className="hidden sm:inline">Share</span>
       </button>
     );
   }
@@ -53,7 +53,7 @@ export function ShareChip({ id }: { id: EntryId }) {
         (live?.people.length ? `Also here: ${live.people.join(', ')}` : 'Sharing settings')
       }
     >
-      <Users size={13} aria-hidden /> {label}
+      <Users size={14} aria-hidden /> {label}
     </button>
   );
 }

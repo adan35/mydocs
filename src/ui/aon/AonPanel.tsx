@@ -60,7 +60,7 @@ function Answer({ m }: { m: ChatMessage }) {
               onClick={() => void openEntry(s.id)}
               title={s.path}
             >
-              <FileText size={13} aria-hidden />
+              <FileText size={14} aria-hidden />
               <span className="truncate">{s.path}</span>
             </button>
           ))}
@@ -133,7 +133,7 @@ export function AonPanel() {
             title="Clear conversation"
             onClick={() => useAon.getState().clear()}
           >
-            <Trash2 size={15} />
+            <Trash2 size={16} />
           </button>
         )}
         <button

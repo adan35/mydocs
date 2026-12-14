@@ -211,7 +211,7 @@ export function TrashView() {
               className="btn btn-ghost h-7 px-2 text-caption"
               onClick={() => void A.restoreEntries([e.id])}
             >
-              <RotateCcw size={13} aria-hidden /> Restore
+              <RotateCcw size={14} aria-hidden /> Restore
             </button>
           )}
           meta={(e) =>

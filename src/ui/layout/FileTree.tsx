@@ -13,6 +13,7 @@ import type { Entry, EntryId } from '@/domain/types';
 import { sortEntries } from '@/domain/tree';
 import { appActions, useApp } from '@/app/app-store';
 import { useEditor } from '@/app/editor-store';
+import { useRouter } from '@/app/router';
 import { useUi } from '@/app/ui-store';
 import { useSettings } from '@/app/settings-store';
 import * as A from '@/app/actions';
@@ -113,6 +114,8 @@ export function useEntryDrop(onDrop: (ids: EntryId[]) => void) {
 export function FileTree() {
   const tree = useTree()!;
   const expanded = useApp((s) => s.expanded);
+  // Only the page you're on is highlighted: off a document, the tree shows no current file.
+  const onDoc = useRouter((s) => s.route.name === 'doc');
   const activeId = useEditor((s) => s.activeId);
   const density = useSettings((s) => s.density);
   const sortKey = useSettings((s) => s.explorerSort);
@@ -435,7 +438,7 @@ export function FileTree() {
               row={row}
               top={(start + i) * rowHeight}
               height={rowHeight}
-              active={row.entry.id === activeId}
+              active={onDoc && row.entry.id === activeId}
               selected={selectedSet.has(row.entry.id)}
               onRowClick={onRowClick}
               dragIds={(entry) => (selectedSet.has(entry.id) ? selectedTop() : [entry.id])}

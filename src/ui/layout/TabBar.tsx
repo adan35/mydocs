@@ -219,7 +219,7 @@ function TabCloseButton({ id, name, onClose }: { id: string; name: string; onClo
         />
       )}
       <X
-        size={13}
+        size={14}
         className={
           dirty
             ? 'hidden group-hover/close:block'

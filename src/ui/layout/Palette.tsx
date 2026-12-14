@@ -72,7 +72,7 @@ function PaletteFrame({
         className="popover animate-in relative flex max-h-[min(560px,80vh)] w-full max-w-[620px] flex-col overflow-hidden"
       >
         <div className="flex items-center gap-2.5 border-b border-hairline px-4">
-          <Search size={17} className="shrink-0 text-steel" aria-hidden />
+          <Search size={16} className="shrink-0 text-steel" aria-hidden />
           <input
             autoFocus
             role="combobox"
@@ -168,6 +168,10 @@ export function CommandPalette() {
   const [query, setQuery] = useState('');
   const commands = useMemo(() => getCommands(), []);
   const items = useMemo<Item[]>(() => {
+    // Keep each group together (stable sort), in the order groups first appear.
+    const order = new Map<string | undefined, number>();
+    for (const c of commands) if (!order.has(c.group)) order.set(c.group, order.size);
+    const groupRank = (c: (typeof commands)[number]) => order.get(c.group)!;
     const scored = commands
       .map((c) => ({
         c,
@@ -178,7 +182,7 @@ export function CommandPalette() {
             : null),
       }))
       .filter((x) => x.m)
-      .sort((a, b) => (query ? b.m!.score - a.m!.score : 0));
+      .sort((a, b) => (query ? b.m!.score - a.m!.score : groupRank(a.c) - groupRank(b.c)));
     return scored.map(({ c, m }) => ({
       key: c.id,
       group: query ? undefined : c.group,

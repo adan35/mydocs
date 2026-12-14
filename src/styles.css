@@ -195,6 +195,10 @@
   button:disabled {
     cursor: default;
   }
+  /* Lighter icon strokes read calmer next to Inter; small icons keep 2px so they stay legible. */
+  svg.lucide[stroke-width='2']:not([width='10'], [width='11'], [width='12'], [width='14']) {
+    stroke-width: 1.75;
+  }
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--hairline-strong) transparent;
@@ -648,6 +652,14 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
 
+  /* Sidebar shortcut hints show on hover and keyboard focus only (touch has none to show). */
+  .sidebar-hint {
+    opacity: 0;
+    transition: opacity 160ms ease;
+  }
+  :is(button, a):is(:hover, :focus-visible) > .sidebar-hint {
+    opacity: 1;
+  }
   /* The sidebar's main action, at the top where it is easy to find. */
   .sidebar-new {
     display: flex;
@@ -716,6 +728,15 @@
   }
   .status-pill[data-tone='success'] {
     --tone: var(--success);
+  }
+  /* "Saved" is the normal state: plain grey text with a green check, no pill. */
+  .status-pill[data-tone='success']:not(button) {
+    border-color: transparent;
+    background: transparent;
+    color: var(--steel);
+  }
+  .status-pill[data-tone='success']:not(button) > svg {
+    color: var(--success);
   }
   .status-pill[data-tone='primary'] {
     --tone: var(--primary);

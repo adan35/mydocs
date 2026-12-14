@@ -116,7 +116,7 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
           >
             <FilePlus2 size={16} aria-hidden />
             <span className="flex-1 text-left">New document</span>
-            <kbd className="hidden text-xs opacity-75 md:inline">
+            <kbd className="sidebar-hint hidden font-sans text-xs md:inline">
               {formatShortcut(SHORTCUTS.newDoc)}
             </kbd>
           </button>
@@ -127,7 +127,7 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
           >
             <Search size={16} aria-hidden />
             <span className="flex-1 text-left">Search</span>
-            <kbd className="kbd">{formatShortcut(SHORTCUTS.quickOpen)}</kbd>
+            <kbd className="sidebar-hint kbd">{formatShortcut(SHORTCUTS.quickOpen)}</kbd>
           </button>
           <NavItem
             icon={<Home size={16} />}
@@ -186,7 +186,9 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
               <LayoutTemplate size={16} />
             </span>
             <span className="flex-1">Templates</span>
-            <kbd className="kbd hidden md:inline-flex">{formatShortcut(SHORTCUTS.templates)}</kbd>
+            <kbd className="sidebar-hint kbd hidden md:inline-flex">
+              {formatShortcut(SHORTCUTS.templates)}
+            </kbd>
           </button>
           {aonOn && (
             <button
@@ -201,7 +203,9 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
                 <Sparkles size={16} />
               </span>
               <span className="flex-1">Ask AON</span>
-              <kbd className="kbd hidden md:inline-flex">{formatShortcut(SHORTCUTS.aon)}</kbd>
+              <kbd className="sidebar-hint kbd hidden md:inline-flex">
+                {formatShortcut(SHORTCUTS.aon)}
+              </kbd>
             </button>
           )}
           <button
@@ -216,7 +220,9 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
               <Command size={16} />
             </span>
             <span className="flex-1">Commands</span>
-            <kbd className="kbd hidden md:inline-flex">{formatShortcut(SHORTCUTS.palette)}</kbd>
+            <kbd className="sidebar-hint kbd hidden md:inline-flex">
+              {formatShortcut(SHORTCUTS.palette)}
+            </kbd>
           </button>
           <button
             type="button"
@@ -227,7 +233,9 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
               <Keyboard size={16} />
             </span>
             <span className="flex-1">Shortcuts</span>
-            <kbd className="kbd inline-flex">{formatShortcut(SHORTCUTS.shortcuts)}</kbd>
+            <kbd className="sidebar-hint kbd inline-flex">
+              {formatShortcut(SHORTCUTS.shortcuts)}
+            </kbd>
           </button>
           <NavItem
             icon={<Trash2 size={16} />}
@@ -326,7 +334,7 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
           title={`New document (${formatShortcut(SHORTCUTS.newDoc)})`}
           onClick={(e) => void A.chooseNewDocument(null, e.shiftKey)}
         >
-          <Plus size={15} />
+          <Plus size={16} />
         </button>
       </div>
       {filter !== null && (

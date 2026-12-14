@@ -45,7 +45,7 @@ export function DownloadView() {
                     href={latestUrl(o.file)}
                     rel="noopener"
                   >
-                    <Download size={15} aria-hidden /> Download
+                    <Download size={16} aria-hidden /> Download
                   </a>
                 </li>
               ))}

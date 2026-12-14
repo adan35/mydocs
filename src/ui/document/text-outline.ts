@@ -58,7 +58,6 @@ export function textOutline(text: string, name: string): TextOutline {
       key: h.slug,
       level: h.level,
       text: h.text,
-      badge: `H${h.level}`,
       detail: words ? `${compactNumber(words)} w` : undefined,
     };
   });

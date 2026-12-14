@@ -49,21 +49,21 @@ export function FolderSyncStatus({ id }: { id: EntryId }) {
   if (link.state === 'missing')
     return act(
       'danger',
-      <AlertCircle size={13} aria-hidden />,
+      <AlertCircle size={14} aria-hidden />,
       'Folder deleted from disk',
       `"${link.name}" was deleted from your computer. Click to check again.`,
     );
   if (link.state === 'needs-permission')
     return act(
       'warning',
-      <HardDrive size={13} aria-hidden />,
+      <HardDrive size={14} aria-hidden />,
       'Allow disk access',
       `Allow access to "${link.name}" on your computer to sync it.`,
     );
   if (link.state === 'error')
     return act(
       'danger',
-      <AlertCircle size={13} aria-hidden />,
+      <AlertCircle size={14} aria-hidden />,
       'Sync failed · Retry',
       link.error ?? 'Unable to read the folder.',
     );
@@ -83,9 +83,9 @@ export function FolderSyncStatus({ id }: { id: EntryId }) {
       onClick={(e) => openMenuAt(e.currentTarget, folderSyncItems(id), 'Sync with disk')}
     >
       {link.state === 'syncing' ? (
-        <Loader2 size={13} className="animate-spin" aria-hidden />
+        <Loader2 size={14} className="animate-spin" aria-hidden />
       ) : (
-        <FolderSync size={13} aria-hidden />
+        <FolderSync size={14} aria-hidden />
       )}
       {live ? 'Live sync' : 'Linked'} · {text}
       {conflicts ? ` · ${conflicts} changed on both sides` : ''}

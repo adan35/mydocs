@@ -19,7 +19,7 @@ export function ShortcutsDialog({ onClose }: { onClose(): void }) {
   return (
     <Dialog title="Keyboard shortcuts" onClose={onClose} size="lg" initialFocus={input}>
       <label className="mb-4 flex h-9 items-center gap-2 rounded-lg border border-hairline px-3 focus-within:border-[var(--primary)]">
-        <Search size={15} className="text-steel" aria-hidden />
+        <Search size={16} className="text-steel" aria-hidden />
         <input
           ref={input}
           type="search"

@@ -233,7 +233,7 @@ export function NoteCard(p: CardProps) {
             )}
             {doneCount > 0 && (
               <li className="mt-1 flex items-center gap-1 text-[13px] opacity-70">
-                <Check size={13} aria-hidden /> {doneCount} completed{' '}
+                <Check size={14} aria-hidden /> {doneCount} completed{' '}
                 {doneCount === 1 ? 'item' : 'items'}
               </li>
             )}
