@@ -925,7 +925,7 @@ export function SheetGrid({
         />
         {active?.stale && (
           <span className="flex items-center gap-1 text-xs text-warning" title={cellTitle(active)}>
-            <AlertTriangle size={13} aria-hidden /> Not recalculated
+            <AlertTriangle size={14} aria-hidden /> Not recalculated
           </span>
         )}
       </div>

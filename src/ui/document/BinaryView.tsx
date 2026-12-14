@@ -134,11 +134,11 @@ export function BinaryView({ entry }: { entry: Entry }) {
             className="btn btn-primary"
             onClick={() => void exportEntry(entry.id, 'file')}
           >
-            <Download size={15} aria-hidden /> Download
+            <Download size={16} aria-hidden /> Download
           </button>
           {url && (type === 'pdf' || type === 'image') && (
             <a className="btn btn-secondary" href={url} target="_blank" rel="noopener noreferrer">
-              <ExternalLink size={15} aria-hidden /> Open in new tab
+              <ExternalLink size={16} aria-hidden /> Open in new tab
             </a>
           )}
         </div>

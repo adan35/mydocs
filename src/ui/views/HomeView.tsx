@@ -8,7 +8,7 @@ import {
   Clock,
   Search,
 } from 'lucide-react';
-import { lazy, Suspense, useMemo, useState } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 import type { Entry } from '@/domain/types';
 import { useAonEnabled } from '@/app/aon/enabled';
 import { useApp } from '@/app/app-store';
@@ -23,7 +23,6 @@ import { WorkspaceSafety } from '../components/WorkspaceSafety';
 import './workspace-views.css';
 import { openMenuAt } from '../components/Menu';
 import { importSubmenu } from '../entry-menu';
-import { pickImport } from '../import-pickers';
 import { useEntryDrop } from '../layout/FileTree';
 import { formatShortcut, relativeTime, useLayout, useTree } from '../hooks';
 
@@ -88,7 +87,7 @@ export function HomeView() {
           className="search-pill mb-6 flex h-11 w-full items-center gap-2 rounded-md border border-hairline bg-surface px-3 text-left text-steel"
           onClick={() => useUi.getState().setOverlay('quickopen')}
         >
-          <Search size={17} aria-hidden /> Search documents
+          <Search size={16} aria-hidden /> Search documents
         </button>
       )}
       <section aria-label="Quick actions" className="mb-8 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -116,8 +115,6 @@ export function HomeView() {
           onClick={(el) => openMenuAt(el, importSubmenu(null), 'Import')}
         />
       </section>
-
-      {!phone && <DropZone />}
 
       <WorkspaceSafety only="safe" />
 
@@ -215,47 +212,6 @@ export function HomeView() {
   );
 }
 
-/** Tells people they can drag files and folders in; the drop itself is handled app-wide. */
-function DropZone() {
-  const [over, setOver] = useState(false);
-  return (
-    <section
-      aria-label="Drag and drop"
-      className="drop-zone mb-8"
-      data-over={over || undefined}
-      data-testid="home-drop-zone"
-      onDragEnter={(e) => e.dataTransfer.types.includes('Files') && setOver(true)}
-      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(false)}
-      onDrop={() => setOver(false)}
-    >
-      <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-soft-ink">
-        <Upload size={20} aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[15px] font-medium text-ink">
-          Drag and drop files or folders here
-        </span>
-        <span className="block text-caption text-steel">
-          Markdown, Word, Excel, PDF, images and more. Drop anywhere in My Doc, or onto a folder in
-          the sidebar to put them there.
-        </span>
-      </span>
-      <span className="flex shrink-0 gap-2">
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={() => pickImport('files', null)}
-        >
-          Choose files
-        </button>
-        <button type="button" className="btn btn-ghost" onClick={() => pickImport('folder', null)}>
-          Choose folder
-        </button>
-      </span>
-    </section>
-  );
-}
-
 function SmallRow({ entry }: { entry: Entry }) {
   const tree = useTree()!;
   return (
@@ -289,13 +245,16 @@ function QuickAction({
   return (
     <button
       type="button"
-      className={`flex h-[72px] flex-col items-start justify-between rounded-lg border p-3 text-left transition-colors ${primary ? 'border-transparent bg-[var(--primary-solid)] text-on-primary hover:bg-[var(--primary-solid-pressed)]' : 'border-hairline bg-canvas text-ink hover:bg-surface-soft'}`}
+      className="flex h-[72px] flex-col items-start justify-between rounded-lg border border-hairline bg-canvas p-3 text-left text-ink transition-colors hover:border-hairline-strong hover:bg-surface-soft"
       onClick={(e) => onClick(e.currentTarget, e)}
     >
-      <span className={`[&>svg]:size-[18px] ${primary ? '' : 'text-steel'}`}>{icon}</span>
+      {/* The sidebar holds the one solid button; here the first action is marked by colour only. */}
+      <span className={`[&>svg]:size-[18px] ${primary ? 'text-primary' : 'text-steel'}`}>
+        {icon}
+      </span>
       <span className="flex w-full items-center justify-between gap-2 text-[14px] font-medium">
         {label}
-        {hint && <span className="hidden text-xs font-normal opacity-70 lg:inline">{hint}</span>}
+        {hint && <span className="hidden text-xs font-normal text-steel lg:inline">{hint}</span>}
       </span>
     </button>
   );

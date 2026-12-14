@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test';
 import { freshApp, mode, newDocInRoot, setDoc, waitSaved } from './helpers';
 
-test('home has a visible drop zone and the sidebar leads with New document', async ({ page }) => {
+test('the sidebar leads with New document', async ({ page }) => {
   await freshApp(page);
   await page.goto('/#/');
-  await expect(page.getByTestId('home-drop-zone')).toContainText('Drag and drop files or folders');
   const first = page.getByRole('navigation', { name: 'Workspace' }).getByRole('button').nth(4);
   await expect(
     page.getByRole('button', { name: 'New document', exact: true }).first(),

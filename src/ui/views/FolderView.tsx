@@ -195,7 +195,7 @@ export function FolderView({ id }: { id: EntryId | null }) {
               className="btn btn-primary"
               onClick={(e) => void A.chooseNewDocument(id, e.shiftKey)}
             >
-              <FilePlus2 size={15} aria-hidden /> <span className="hidden sm:inline">New</span>
+              <FilePlus2 size={16} aria-hidden /> <span className="hidden sm:inline">New</span>
             </button>
             <button
               type="button"
@@ -204,7 +204,7 @@ export function FolderView({ id }: { id: EntryId | null }) {
               title="New folder"
               onClick={() => void A.newFolder(id)}
             >
-              <FolderPlus size={17} />
+              <FolderPlus size={16} />
             </button>
             <button
               type="button"
@@ -213,7 +213,7 @@ export function FolderView({ id }: { id: EntryId | null }) {
               title="Import"
               onClick={(e) => openMenuAt(e.currentTarget, importSubmenu(id), 'Import')}
             >
-              <Upload size={17} />
+              <Upload size={16} />
             </button>
             {folder && (
               <button
@@ -222,7 +222,7 @@ export function FolderView({ id }: { id: EntryId | null }) {
                 aria-label="Folder actions"
                 onClick={(e) => openMenuAt(e.currentTarget, entryMenu(folder), folder.name)}
               >
-                <MoreHorizontal size={17} />
+                <MoreHorizontal size={16} />
               </button>
             )}
           </>
@@ -262,9 +262,9 @@ export function FolderView({ id }: { id: EntryId | null }) {
           <div role="group" aria-label="View" className="flex rounded-md bg-surface p-0.5">
             {(
               [
-                ['list', <List size={15} />],
-                ['compact', <Rows3 size={15} />],
-                ['grid', <LayoutGrid size={15} />],
+                ['list', <List size={16} />],
+                ['compact', <Rows3 size={16} />],
+                ['grid', <LayoutGrid size={16} />],
               ] as [ExplorerView, React.ReactNode][]
             ).map(([v, icon]) => (
               <button
@@ -309,7 +309,7 @@ export function FolderView({ id }: { id: EntryId | null }) {
               aria-label="Clear selection"
               onClick={() => setSelected(new Set())}
             >
-              <X size={15} />
+              <X size={16} />
             </button>
           </div>
         )}

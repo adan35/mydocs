@@ -187,7 +187,7 @@ export function SettingsView() {
               className="btn btn-secondary"
               onClick={() => void A.exportEntry(null, 'zip')}
             >
-              <Download size={15} aria-hidden /> Export backup .zip
+              <Download size={16} aria-hidden /> Export backup .zip
             </button>
           </div>
         </Row>
@@ -490,7 +490,7 @@ export function SettingsView() {
             className="btn btn-secondary"
             onClick={() => void dialogs.shortcuts()}
           >
-            <Keyboard size={15} aria-hidden /> View shortcuts
+            <Keyboard size={16} aria-hidden /> View shortcuts
           </button>
         </Row>
       </Section>
@@ -505,7 +505,7 @@ export function SettingsView() {
               className="btn btn-secondary"
               onClick={() => navigate({ name: 'download' })}
             >
-              <Download size={15} aria-hidden /> Download
+              <Download size={16} aria-hidden /> Download
             </button>
           </Row>
         </Section>

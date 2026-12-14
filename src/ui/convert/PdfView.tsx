@@ -289,7 +289,7 @@ export function PdfView({ entry }: { entry: Entry }) {
             <p className="font-medium text-ink">This PDF could not be shown</p>
             <p className="max-w-md text-caption text-steel">{error}</p>
             <button type="button" className="btn btn-secondary" onClick={download}>
-              <Download size={15} aria-hidden /> Download
+              <Download size={16} aria-hidden /> Download
             </button>
           </div>
         )}

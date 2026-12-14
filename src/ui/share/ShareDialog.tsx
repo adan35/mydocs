@@ -172,7 +172,7 @@ export function ShareDialog({ entryId, onClose }: { entryId: EntryId; onClose():
                   onFocus={(e) => e.currentTarget.select()}
                 />
                 <button type="button" className="btn btn-primary" onClick={() => void copy(link)}>
-                  <Copy size={15} aria-hidden /> Copy
+                  <Copy size={16} aria-hidden /> Copy
                 </button>
               </div>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -182,7 +182,7 @@ export function ShareDialog({ entryId, onClose }: { entryId: EntryId; onClose():
                     className="btn btn-secondary"
                     onClick={() => void navigator.share({ title: name, url: link }).catch(() => {})}
                   >
-                    <Share2 size={15} aria-hidden /> Share…
+                    <Share2 size={16} aria-hidden /> Share…
                   </button>
                 )}
                 <a
@@ -191,13 +191,13 @@ export function ShareDialog({ entryId, onClose }: { entryId: EntryId; onClose():
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  <Link2 size={15} aria-hidden /> WhatsApp
+                  <Link2 size={16} aria-hidden /> WhatsApp
                 </a>
                 <a
                   className="btn btn-secondary"
                   href={`mailto:?subject=${encodeURIComponent(name)}&body=${encodeURIComponent(link)}`}
                 >
-                  <Mail size={15} aria-hidden /> Email
+                  <Mail size={16} aria-hidden /> Email
                 </a>
                 <button
                   type="button"

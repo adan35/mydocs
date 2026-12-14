@@ -31,6 +31,23 @@ export default function AonHome() {
     }
   };
 
+  // Not set up yet: one quiet line instead of a card of buttons that can't work.
+  if (noKey && !brief)
+    return (
+      <section aria-label="AON" className="workspace-safety-quiet mb-8">
+        <Sparkles size={16} className="shrink-0" aria-hidden />
+        <p className="min-w-0 flex-1">
+          AON can write your daily brief, file captures and tidy your workspace.
+        </p>
+        <button
+          type="button"
+          className="btn btn-ghost"
+          onClick={() => navigate({ name: 'settings' })}
+        >
+          Set up AON
+        </button>
+      </section>
+    );
   return (
     <section aria-label="AON" className="mb-8">
       <h2 className="section-label mb-2 flex items-center gap-1.5">

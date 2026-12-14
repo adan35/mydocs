@@ -150,7 +150,7 @@ export function ConvertDialog({
                 void exportEntry(entryId, 'print');
               }}
             >
-              <Printer size={15} aria-hidden /> Print instead…
+              <Printer size={16} aria-hidden /> Print instead…
             </button>
           )}
           {option?.kinds.includes('export') && (
@@ -160,7 +160,7 @@ export function ConvertDialog({
               disabled={!canExport}
               onClick={() => void doExport()}
             >
-              <Download size={15} aria-hidden /> Export
+              <Download size={16} aria-hidden /> Export
             </button>
           )}
           {option?.kinds.includes('convert') && (
@@ -170,7 +170,7 @@ export function ConvertDialog({
               disabled={!canConvert}
               onClick={() => void doConvert()}
             >
-              <FilePlus2 size={15} aria-hidden /> Create {result?.name ?? 'file'}
+              <FilePlus2 size={16} aria-hidden /> Create {result?.name ?? 'file'}
             </button>
           )}
         </>
@@ -226,7 +226,7 @@ export function ConvertDialog({
               className="flex items-start gap-2 rounded-md bg-danger-soft p-3 text-caption text-charcoal"
               role="alert"
             >
-              <AlertTriangle size={15} className="mt-0.5 shrink-0 text-danger" aria-hidden />{' '}
+              <AlertTriangle size={16} className="mt-0.5 shrink-0 text-danger" aria-hidden />{' '}
               {error}
             </p>
           )}
@@ -356,7 +356,7 @@ function TargetButton({
       onClick={onSelect}
     >
       <span className="flex items-center gap-1 text-ink">
-        <ArrowRight size={13} className="text-stone" aria-hidden /> {formatLabel(option.to)}
+        <ArrowRight size={14} className="text-stone" aria-hidden /> {formatLabel(option.to)}
       </span>
       <span className="text-xs text-steel">
         {option.kinds.map((k) => (k === 'convert' ? 'New file' : 'Export')).join(' · ')}

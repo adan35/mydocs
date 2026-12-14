@@ -902,7 +902,7 @@ function DocHeader({
           className="btn btn-ghost h-8 text-steel"
           onClick={() => useUi.getState().setFocusMode(false)}
         >
-          <Minimize2 size={15} aria-hidden /> Exit focus
+          <Minimize2 size={16} aria-hidden /> Exit focus
         </button>
       </div>
     );
@@ -937,7 +937,7 @@ function DocHeader({
             className="btn btn-ghost h-8 text-steel"
             onClick={() => useUi.getState().setReadingMode(false)}
           >
-            <ArrowLeft size={15} aria-hidden /> Exit reading
+            <ArrowLeft size={16} aria-hidden /> Exit reading
           </button>
         ))}
       <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-0.5 text-[14px]">
@@ -955,7 +955,7 @@ function DocHeader({
             >
               …
             </button>
-            <ChevronRight size={13} className="shrink-0 text-muted" aria-hidden />
+            <ChevronRight size={14} className="shrink-0 text-muted" aria-hidden />
           </span>
         )}
         {!phone &&
@@ -969,7 +969,7 @@ function DocHeader({
               >
                 {a.name}
               </button>
-              <ChevronRight size={13} className="shrink-0 text-muted" aria-hidden />
+              <ChevronRight size={14} className="shrink-0 text-muted" aria-hidden />
             </span>
           ))}
         <button
@@ -1062,7 +1062,7 @@ function DocHeader({
           title="Convert to another format, or export a copy"
           onClick={() => void dialogs.convert(entry.id)}
         >
-          <FileOutput size={15} aria-hidden /> Convert
+          <FileOutput size={16} aria-hidden /> Convert
         </button>
       )}
       {isMd && mode === 'split' && !readingMode && <SyncScrollButton />}

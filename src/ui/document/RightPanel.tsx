@@ -44,9 +44,9 @@ interface Props {
 }
 
 const TABS: { id: Panel; label: string; icon: React.ReactNode }[] = [
-  { id: 'outline', label: 'Outline', icon: <ListTree size={15} /> },
-  { id: 'backlinks', label: 'Links', icon: <Link2 size={15} /> },
-  { id: 'info', label: 'Info', icon: <Info size={15} /> },
+  { id: 'outline', label: 'Outline', icon: <ListTree size={16} /> },
+  { id: 'backlinks', label: 'Links', icon: <Link2 size={16} /> },
+  { id: 'info', label: 'Info', icon: <Info size={16} /> },
 ];
 
 export function RightPanel({ docId, text, outline, onClose }: Props) {
@@ -80,7 +80,7 @@ export function RightPanel({ docId, text, outline, onClose }: Props) {
         <span className="flex-1" />
         {onClose && (
           <button type="button" className="icon-btn" aria-label="Close panel" onClick={onClose}>
-            <X size={15} />
+            <X size={16} />
           </button>
         )}
       </div>
@@ -284,7 +284,7 @@ function Links({ docId, text }: { docId: EntryId; text?: string }) {
       <section>
         <h3 className="section-label mb-1.5 px-1">Links from this document · {total}</h3>
         {uniqueOut.length > 0 && (
-          <EntryList ids={uniqueOut.map((o) => o.targetId!)} icon={<ArrowUpRight size={13} />} />
+          <EntryList ids={uniqueOut.map((o) => o.targetId!)} icon={<ArrowUpRight size={14} />} />
         )}
         {external.length > 0 && (
           <ul className="space-y-px" aria-label="Web links">
@@ -303,7 +303,7 @@ function Links({ docId, text }: { docId: EntryId; text?: string }) {
                       {l.href.replace(/^(https?:\/\/|mailto:)/i, '')}
                     </span>
                   </span>
-                  <ExternalLink size={13} aria-hidden className="text-stone" />
+                  <ExternalLink size={14} aria-hidden className="text-stone" />
                 </a>
               </li>
             ))}
@@ -551,7 +551,7 @@ function DocInfo({ docId, text }: { docId: EntryId; text?: string }) {
           className="btn btn-secondary w-full"
           onClick={() => void dialogs.history(docId)}
         >
-          <History size={15} aria-hidden /> Version history
+          <History size={16} aria-hidden /> Version history
         </button>
       )}
     </div>

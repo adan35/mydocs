@@ -39,7 +39,7 @@ export function RowHeightButton() {
       onMouseDown={(e) => e.preventDefault()}
       onClick={(e) => openRowHeightMenu(e.currentTarget)}
     >
-      <Rows3 size={15} aria-hidden />
+      <Rows3 size={16} aria-hidden />
       <span>{labelOf(value)}</span>
     </button>
   );

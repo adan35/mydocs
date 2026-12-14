@@ -20,19 +20,41 @@ export function WorkspaceSafety({ only }: { only?: 'unsaved' | 'safe' }) {
     }
   };
   if (only && (only === 'unsaved') !== !!unsaved) return null;
+  // All saved: one quiet line, so Home leads with your work instead of housekeeping.
+  if (!unsaved)
+    return (
+      <section aria-label="Workspace safety" className="workspace-safety-quiet mb-8">
+        <HardDrive size={16} className="shrink-0" aria-hidden />
+        <p className="min-w-0 flex-1">
+          Your workspace lives on this device.{' '}
+          <span className="max-sm:hidden">No account needed.</span>{' '}
+          <button
+            type="button"
+            className="font-medium text-primary underline-offset-2 hover:underline"
+            onClick={() => navigate({ name: 'settings' })}
+          >
+            Storage & backups
+          </button>
+        </p>
+        <button
+          type="button"
+          className="btn btn-ghost workspace-backup"
+          disabled={exporting}
+          onClick={() => void exportBackup()}
+        >
+          <Download size={16} aria-hidden /> {exporting ? 'Exporting…' : 'Export backup'}
+        </button>
+      </section>
+    );
   return (
     <section aria-label="Workspace safety" className="workspace-safety mb-6">
       <span className="workspace-safety-icon" aria-hidden>
-        {unsaved ? <AlertCircle size={21} /> : <HardDrive size={21} />}
+        <AlertCircle size={21} />
       </span>
       <div className="min-w-0 flex-1">
-        <h2 className="text-[14px] font-semibold text-ink">
-          {unsaved ? 'Some changes still need saving' : 'Your workspace lives on this device'}
-        </h2>
+        <h2 className="text-[14px] font-semibold text-ink">Some changes still need saving</h2>
         <p className="mt-1 text-caption text-steel">
-          {unsaved
-            ? 'Keep My Doc open or export your latest work as a backup.'
-            : 'No account needed. Export a backup to keep a separate copy of your documents.'}
+          Keep My Doc open or export your latest work as a backup.
         </p>
         <button
           type="button"
@@ -45,8 +67,7 @@ export function WorkspaceSafety({ only }: { only?: 'unsaved' | 'safe' }) {
             else navigate({ name: 'settings' });
           }}
         >
-          {unsaved ? 'Review unsaved changes' : 'Storage & backups'}{' '}
-          <ArrowRight size={13} aria-hidden />
+          Review unsaved changes <ArrowRight size={14} aria-hidden />
         </button>
       </div>
       <button
@@ -55,7 +76,7 @@ export function WorkspaceSafety({ only }: { only?: 'unsaved' | 'safe' }) {
         disabled={exporting}
         onClick={() => void exportBackup()}
       >
-        <Download size={15} aria-hidden /> {exporting ? 'Exporting…' : 'Export backup'}
+        <Download size={16} aria-hidden /> {exporting ? 'Exporting…' : 'Export backup'}
       </button>
     </section>
   );

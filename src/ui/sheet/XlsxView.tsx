@@ -484,7 +484,7 @@ export function XlsxView({ entry, onConvert }: { entry: Entry; onConvert(): void
           className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-hairline bg-surface-soft px-3 py-2 text-caption text-charcoal"
           role="status"
         >
-          <AlertTriangle size={15} className="shrink-0 text-warning" aria-hidden />
+          <AlertTriangle size={16} className="shrink-0 text-warning" aria-hidden />
           <span className="min-w-[min(100%,16rem)] flex-1">
             Legacy .xls files can&apos;t be saved in place. Edit as .xlsx makes a copy next to this
             file and keeps the original untouched.
@@ -507,7 +507,7 @@ export function XlsxView({ entry, onConvert }: { entry: Entry; onConvert(): void
           className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-hairline bg-surface-soft px-3 py-2 text-caption text-charcoal"
           role="status"
         >
-          <AlertTriangle size={15} className="shrink-0 text-warning" aria-hidden />
+          <AlertTriangle size={16} className="shrink-0 text-warning" aria-hidden />
           <span className="min-w-[min(100%,16rem)] flex-1">
             Viewing only. Saving changes would drop:{' '}
             {warnings.map((w) => w.message.replace(/\.$/, '').toLowerCase()).join('; ')}.
@@ -563,7 +563,7 @@ export function XlsxView({ entry, onConvert }: { entry: Entry; onConvert(): void
             className="flex shrink-0 items-center gap-1 px-1 text-caption text-warning"
             title={stale.message}
           >
-            <AlertTriangle size={13} aria-hidden /> Some formulas not recalculated
+            <AlertTriangle size={14} aria-hidden /> Some formulas not recalculated
           </span>
         )}
       </SheetRibbon>
