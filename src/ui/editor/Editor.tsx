@@ -70,20 +70,21 @@ export function Editor({
       view.focus();
       if (!find?.length && !end) return;
       const match = find?.length ? findFirst(view.state.doc.toString(), find) : null;
-      // After the scroll position restored for this document.
+      const selection = match
+        ? { anchor: match.from, head: match.to }
+        : { anchor: view.state.doc.length };
+      // Place the cursor now, so keys typed in the next frame land where they should.
+      view.dispatch({ selection });
+      const doc = view.state.doc;
+      // After the scroll position restored for this document, bring the cursor into view.
       requestAnimationFrame(() => {
         if (viewRef.current !== view) return;
-        if (match) {
-          view.dispatch({
-            selection: { anchor: match.from, head: match.to },
-            effects: EditorView.scrollIntoView(match.from, { y: 'center' }),
-          });
-        } else if (end) {
-          view.dispatch({
-            selection: { anchor: view.state.doc.length },
-            scrollIntoView: true,
-          });
-        }
+        // Typing already started: keep the cursor where the typing left it.
+        if (view.state.doc !== doc) return;
+        view.dispatch({
+          selection,
+          effects: EditorView.scrollIntoView(selection.anchor, { y: match ? 'center' : 'nearest' }),
+        });
         view.focus();
       });
     },

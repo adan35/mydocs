@@ -341,12 +341,16 @@ function TextDocument({ entry, anchor }: { entry: Entry; anchor?: string }) {
     if (focusRequest?.id !== id || !bufferReady) return;
     // Focus right away so early keystrokes land in the editor, then finish a frame later.
     const hasEditor = mode === 'edit' || mode === 'split';
-    if (hasEditor) editorRef.current?.focus();
+    const view = hasEditor ? editorRef.current?.view : undefined;
+    if (hasEditor) editorRef.current?.focus({ find: focusRequest.find, end: focusRequest.end });
+    const doc = view?.state.doc;
     const raf = requestAnimationFrame(() => {
       const req = editorActions.takeFocusRequest(id);
       if (!req) return;
       if (hasEditor) {
-        editorRef.current?.focus({ find: req.find, end: req.end });
+        // Same editor and the user already typed: don't move their cursor.
+        const typed = !!view && editorRef.current?.view === view && view.state.doc !== doc;
+        editorRef.current?.focus(typed ? {} : { find: req.find, end: req.end });
         return;
       }
       const match = req.find ? findFirstMatch(buffer.text, req.find) : null;
