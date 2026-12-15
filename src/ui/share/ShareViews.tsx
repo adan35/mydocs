@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { Users } from 'lucide-react';
 import { cloudAvailable, useAccount } from '@/app/cloud';
 import { navigate } from '@/app/router';
 import {
@@ -53,7 +52,7 @@ export function ShareLanding({ id, secret }: { id: string; secret?: string }) {
   }, [bound, id, secret]);
 
   return (
-    <Page title="Shared document" icon={<Users />}>
+    <Page title="Shared document">
       <div className="max-w-md rounded-lg border border-hairline p-5">
         {!cloudAvailable ? (
           <p className="text-[14px] text-steel">
@@ -126,7 +125,7 @@ export function SharedWithMe() {
     listInvites().then(setItems, (e: Error) => setError(e.message));
   }, [user]);
   return (
-    <Page title="Shared with me" icon={<Users />}>
+    <Page title="Shared with me">
       {!cloudAvailable ? (
         <p className="text-[14px] text-steel">Sharing is not set up on this site.</p>
       ) : !user ? (

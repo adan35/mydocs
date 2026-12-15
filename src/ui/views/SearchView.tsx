@@ -108,7 +108,7 @@ export function SearchView({ q }: { q: string }) {
   };
 
   return (
-    <Page title="Search" icon={<Search />}>
+    <Page title="Search">
       <div className="relative mb-3">
         <Search
           size={18}
@@ -151,7 +151,7 @@ export function SearchView({ q }: { q: string }) {
           </button>
         ))}
         <select
-          className="tap input h-7 w-auto max-w-[180px] rounded-full py-0 text-caption"
+          className="tap input h-7 w-auto max-w-[180px] rounded-md py-0 text-caption"
           aria-label="Filter by tag"
           value={tag}
           onChange={(e) => setTag(e.target.value)}
@@ -164,7 +164,7 @@ export function SearchView({ q }: { q: string }) {
           ))}
         </select>
         <select
-          className="tap input h-7 w-auto max-w-[220px] rounded-full py-0 text-caption"
+          className="tap input h-7 w-auto max-w-[220px] rounded-md py-0 text-caption"
           aria-label="Filter by folder"
           value={folderId}
           onChange={(e) => setFolderId(e.target.value)}
@@ -177,7 +177,7 @@ export function SearchView({ q }: { q: string }) {
           ))}
         </select>
         <select
-          className="tap input h-7 w-auto max-w-[160px] rounded-full py-0 text-caption"
+          className="tap input h-7 w-auto max-w-[160px] rounded-md py-0 text-caption"
           aria-label="Filter by date modified"
           value={days}
           onChange={(e) => setDays(Number(e.target.value))}
@@ -192,7 +192,7 @@ export function SearchView({ q }: { q: string }) {
         {hasFilters && (
           <button
             type="button"
-            className="tap h-7 rounded-full px-2 text-caption text-steel hover:bg-hover hover:text-ink"
+            className="tap h-7 rounded-md px-2 text-caption text-steel hover:bg-hover hover:text-ink"
             onClick={clearFilters}
           >
             Clear filters
@@ -265,7 +265,7 @@ export function SearchView({ q }: { q: string }) {
             · {results.ms < 1 ? '<1' : Math.round(results.ms)} ms
           </p>
           {results.hits.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-hairline-strong p-8 text-center text-[14px] text-steel">
+            <div className="rounded-lg bg-surface-soft p-8 text-center text-[14px] text-steel">
               <p>No documents match "{debounced}". Try fewer words or another spelling.</p>
               <div className="mt-3 flex flex-wrap justify-center gap-2">
                 {hasFilters && (

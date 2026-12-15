@@ -271,3 +271,19 @@ export function buildGraph(tree: Tree, knowledge: KnowledgeIndex, opts: GraphOpt
     ghosts,
   };
 }
+
+/** `a` mixed into `b` by `t` (0..1), for #rrggbb colours; anything else returns `b`. */
+export function mixHex(a: string, b: string, t: number): string {
+  const rgb = (h: string) =>
+    /^#[0-9a-f]{6}$/i.test(h) ? [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) : null;
+  const x = rgb(a);
+  const y = rgb(b);
+  if (!x || !y) return b;
+  return `#${x
+    .map((v, i) =>
+      Math.round(v * t + y[i]! * (1 - t))
+        .toString(16)
+        .padStart(2, '0'),
+    )
+    .join('')}`;
+}

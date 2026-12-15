@@ -20,7 +20,7 @@ export function FavoritesView() {
     [tree],
   );
   return (
-    <Page title="Favorites" icon={<Star />}>
+    <Page title="Favorites">
       {favorites.length ? (
         <EntryList entries={favorites} showPath />
       ) : (
@@ -53,7 +53,7 @@ export function RecentView() {
   );
   const openedAt = new Map(opened.map((x) => [x.e.id, x.at]));
   return (
-    <Page title="Recent" icon={<Clock />}>
+    <Page title="Recent">
       <div role="tablist" aria-label="Recent" className="mb-4 flex gap-4 border-b border-hairline">
         {(['opened', 'modified'] as const).map((t) => (
           <button
@@ -113,7 +113,7 @@ export function TagsView({ tag }: { tag?: string }) {
     return (
       <Page
         title={`#${tag}`}
-        icon={<Hash />}
+
         back={() => navigate({ name: 'tags' })}
         subtitle={`${docs.length} document${docs.length === 1 ? '' : 's'}`}
         actions={
@@ -137,7 +137,7 @@ export function TagsView({ tag }: { tag?: string }) {
   return (
     <Page
       title="Tags"
-      icon={<Hash />}
+
       subtitle="Tags come from #hashtags and front-matter tags inside your documents."
     >
       {tags.length ? (
@@ -181,7 +181,7 @@ export function TrashView() {
   return (
     <Page
       title="Trash"
-      icon={<Trash2 />}
+
       subtitle="Deleted items stay here until you delete them forever."
       actions={
         trashed.length > 0 && (

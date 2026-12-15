@@ -1154,7 +1154,7 @@ function ModeButton({
       type="button"
       aria-pressed={active}
       title={shortcut ? `${hint} (${formatShortcut(shortcut)})` : hint}
-      className={`tap flex h-7 items-center gap-1.5 rounded-[5px] px-2 text-caption font-medium ${active ? 'bg-canvas text-ink shadow-1' : 'text-steel hover:text-ink'}`}
+      className={`tap flex h-7 items-center gap-1.5 rounded-sm px-2 text-caption font-medium ${active ? 'bg-canvas text-ink shadow-1' : 'text-steel hover:text-ink'}`}
       onClick={onClick}
     >
       {icon}

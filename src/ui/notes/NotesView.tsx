@@ -108,7 +108,7 @@ export function NotesView({ view, label }: { view?: View; label?: string }) {
     <Page
       wide
       title={title}
-      icon={view === 'trash' ? <Trash2 /> : view === 'archive' ? <Archive /> : <StickyNote />}
+
       actions={
         <>
           {view === 'trash' && trashed.length > 0 && (

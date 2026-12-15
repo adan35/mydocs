@@ -10,7 +10,7 @@ export function DownloadView() {
   return (
     <Page
       title="Download My Doc"
-      icon={<Download />}
+
       subtitle="The same workspace as an app on your computer or phone. Desktop apps update themselves."
     >
       {isNativeApp && (

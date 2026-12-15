@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MemoryProvider } from '@/storage/memory';
 import { Workspace } from './workspace';
 import { WorkspaceSession } from './session';
-import { buildGraph, ghostId } from './graph';
+import { buildGraph, ghostId, mixHex } from './graph';
 
 async function setup() {
   const provider = new MemoryProvider();
@@ -112,5 +112,13 @@ describe('graph', () => {
       sheet.id,
     ]);
     expect(s.knowledge.backlinks(ws.tree, sheet.id)).toEqual([md.id]);
+  });
+});
+
+describe('mixHex', () => {
+  it('mixes two hex colours and leaves other formats alone', () => {
+    expect(mixHex('#ffffff', '#000000', 0.5)).toBe('#808080');
+    expect(mixHex('#5645d4', '#787774', 1)).toBe('#5645d4');
+    expect(mixHex('rgb(1,2,3)', '#787774', 0.5)).toBe('#787774');
   });
 });

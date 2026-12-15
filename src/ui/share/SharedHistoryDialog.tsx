@@ -57,7 +57,7 @@ export function SharedHistoryDialog({ entryId, onClose }: { entryId: EntryId; on
                   type="button"
                   role="tab"
                   aria-selected={tab === id}
-                  className={`tap h-7 rounded-[5px] px-3 text-caption font-medium ${tab === id ? 'bg-canvas text-ink shadow-1' : 'text-steel hover:text-ink'}`}
+                  className={`tap h-7 rounded-sm px-3 text-caption font-medium ${tab === id ? 'bg-canvas text-ink shadow-1' : 'text-steel hover:text-ink'}`}
                   onClick={() => setTab(id)}
                 >
                   {label}

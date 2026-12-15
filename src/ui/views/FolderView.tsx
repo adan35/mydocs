@@ -157,7 +157,7 @@ export function FolderView({ id }: { id: EntryId | null }) {
     >
       <Page
         title={folder?.name ?? 'All files'}
-        icon={<FolderOpen />}
+
         back={
           phone && id ? () => navigate({ name: 'folder', id: folder?.parentId ?? null }) : undefined
         }
@@ -272,7 +272,7 @@ export function FolderView({ id }: { id: EntryId | null }) {
                 type="button"
                 aria-pressed={settings.explorerView === v}
                 aria-label={`${v} view`}
-                className={`tap flex size-7 items-center justify-center rounded-[5px] ${settings.explorerView === v ? 'bg-canvas text-ink shadow-1' : 'text-steel'}`}
+                className={`tap flex size-7 items-center justify-center rounded-sm ${settings.explorerView === v ? 'bg-canvas text-ink shadow-1' : 'text-steel'}`}
                 onClick={() => settings.update({ explorerView: v })}
               >
                 {icon}

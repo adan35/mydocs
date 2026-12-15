@@ -8,7 +8,6 @@ import { useLayout } from '../hooks';
 /** Consistent page chrome for non-document views. */
 export function Page({
   title,
-  icon,
   actions,
   children,
   back,
@@ -16,7 +15,6 @@ export function Page({
   wide,
 }: {
   title: ReactNode;
-  icon?: ReactNode;
   actions?: ReactNode;
   children: ReactNode;
   back?: () => void;
@@ -60,9 +58,8 @@ export function Page({
           )}
           {/* Actions drop to their own row before the title gets squeezed. */}
           <div className="min-w-0 flex-[1_1_14rem]">
-            <h1 className="flex items-center gap-2.5 text-[26px] leading-tight font-semibold tracking-[-0.01em] text-ink sm:text-[30px]">
-              {icon && <span className="text-stone [&>svg]:size-6">{icon}</span>}
-              <span className="min-w-0 break-words">{title}</span>
+            <h1 className="text-[24px] leading-tight font-semibold tracking-[-0.015em] break-words text-ink sm:text-[28px]">
+              {title}
             </h1>
             {subtitle && <div className="mt-1 text-[14px] text-steel">{subtitle}</div>}
           </div>
@@ -90,7 +87,7 @@ export function EmptyState({
   actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center rounded-xl border border-dashed border-hairline-strong px-6 py-14 text-center">
+    <div className="flex flex-col items-center rounded-lg bg-surface-soft px-6 py-14 text-center">
       <div className="mb-3 text-stone [&>svg]:size-8">{icon}</div>
       <h2 className="text-[16px] font-semibold text-ink">{title}</h2>
       {children && <div className="mt-1 max-w-md text-[14px] text-steel">{children}</div>}

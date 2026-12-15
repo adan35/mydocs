@@ -11,8 +11,8 @@ export function Section({
 }) {
   return (
     <section className="mb-10">
-      <h2 className="text-[16px] font-semibold text-ink">{title}</h2>
-      {description && <p className="mt-0.5 text-caption text-steel">{description}</p>}
+      <h2 className="section-label">{title}</h2>
+      {description && <p className="mt-1 text-caption text-steel">{description}</p>}
       <div className="mt-3 divide-y divide-hairline-soft rounded-lg border border-hairline">
         {children}
       </div>
@@ -39,7 +39,10 @@ export function Row({
         </label>
         {hint && <p className="text-caption text-steel">{hint}</p>}
       </div>
-      <div className="min-w-0 max-w-full sm:shrink-0">{children}</div>
+      {/* One fixed control column, so inputs, selects and buttons line up row to row. */}
+      <div className="max-w-full min-w-0 sm:flex sm:w-72 sm:shrink-0 sm:justify-end">
+        {children}
+      </div>
     </div>
   );
 }

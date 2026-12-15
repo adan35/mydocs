@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, FilePlus2, Minus, Network, Plus, RotateCcw, Search, X } from 'lucide-react';
+import { AlertTriangle, FilePlus2, Minus, Plus, RotateCcw, Search, X } from 'lucide-react';
 import type { EntryId } from '@/domain/types';
 import { ForceLayout } from '@/domain/graph-layout';
 import { session } from '@/app/app-store';
@@ -10,10 +10,12 @@ import {
   SUGGEST_LIMIT,
   type DocType,
   type GraphData,
+  mixHex,
 } from '@/app/graph';
 import { createLinkedDocument, openEntry } from '@/app/actions';
 import { navigate } from '@/app/router';
 import { useEditor } from '@/app/editor-store';
+import { useSettings } from '@/app/settings-store';
 import { Page } from '../components/Page';
 import { useIndexVersion, useResolvedTheme, useTree } from '../hooks';
 
@@ -69,6 +71,7 @@ export function GraphView({ focusId }: { focusId?: string }) {
   const tree = useTree()!;
   const indexVersion = useIndexVersion();
   const theme = useResolvedTheme();
+  const palette = useSettings((s) => s.palette);
   const activeId = useEditor((s) => s.activeId);
   const [folderId, setFolderId] = useState('');
   const [tag, setTag] = useState('');
@@ -171,7 +174,8 @@ export function GraphView({ focusId }: { focusId?: string }) {
     const css = getComputedStyle(document.documentElement);
     const color = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
     const colors = {
-      node: color('--steel', '#787774'),
+      // Nodes carry a soft tint of the accent; the focused one gets the full colour.
+      node: mixHex(color('--primary', '#5645d4'), color('--steel', '#787774'), 0.35),
       focus: color('--primary', '#5645d4'),
       edge: color('--hairline-strong', '#d3d1cb'),
       label: color('--charcoal', '#37352f'),
@@ -462,7 +466,7 @@ export function GraphView({ focusId }: { focusId?: string }) {
       el.removeEventListener('pointerleave', onLeave);
       el.removeEventListener('wheel', onWheel);
     };
-  }, [graph, theme, local, focusId]);
+  }, [graph, theme, palette, local, focusId]);
 
   const zoom = (factor: number) => {
     zoomed.current();
@@ -481,7 +485,7 @@ export function GraphView({ focusId }: { focusId?: string }) {
   return (
     <Page
       title={local ? `Graph · ${tree.get(focusId!)!.name}` : 'Graph'}
-      icon={<Network />}
+
       subtitle={[
         `${docCount} document${docCount === 1 ? '' : 's'}`,
         `${graph.edges.length} link${graph.edges.length === 1 ? '' : 's'}`,
@@ -498,14 +502,14 @@ export function GraphView({ focusId }: { focusId?: string }) {
         aria-label="Graph options"
       >
         <div
-          className="flex rounded-full border border-hairline p-0.5"
+          className="flex rounded-md border border-hairline p-0.5"
           role="group"
           aria-label="Scope"
         >
           <button
             type="button"
             aria-pressed={!local}
-            className={`tap h-6 rounded-full px-3 text-caption ${!local ? 'bg-ink text-canvas' : 'text-steel hover:bg-hover'}`}
+            className={`tap h-6 rounded-sm px-3 text-caption ${!local ? 'bg-ink text-canvas' : 'text-steel hover:bg-hover'}`}
             onClick={() => navigate({ name: 'graph' }, { replace: true })}
           >
             Whole workspace
@@ -515,7 +519,7 @@ export function GraphView({ focusId }: { focusId?: string }) {
             aria-pressed={local}
             disabled={!localTarget || !tree.get(localTarget)}
             title={localTarget ? undefined : 'Open a document first'}
-            className={`tap h-6 rounded-full px-3 text-caption disabled:opacity-40 ${local ? 'bg-ink text-canvas' : 'text-steel hover:bg-hover'}`}
+            className={`tap h-6 rounded-sm px-3 text-caption disabled:opacity-40 ${local ? 'bg-ink text-canvas' : 'text-steel hover:bg-hover'}`}
             onClick={() =>
               localTarget && navigate({ name: 'graph', id: localTarget }, { replace: true })
             }
@@ -525,7 +529,7 @@ export function GraphView({ focusId }: { focusId?: string }) {
         </div>
         {local && (
           <select
-            className="input h-7 w-auto rounded-full py-0 text-caption"
+            className="input h-7 w-auto rounded-md py-0 text-caption"
             aria-label="Link depth"
             value={depth}
             onChange={(e) => setDepth(Number(e.target.value))}
@@ -536,7 +540,7 @@ export function GraphView({ focusId }: { focusId?: string }) {
           </select>
         )}
         <select
-          className="input h-7 w-auto max-w-[200px] rounded-full py-0 text-caption"
+          className="input h-7 w-auto max-w-[200px] rounded-md py-0 text-caption"
           aria-label="Filter by folder"
           value={folderId}
           onChange={(e) => setFolderId(e.target.value)}
@@ -549,7 +553,7 @@ export function GraphView({ focusId }: { focusId?: string }) {
           ))}
         </select>
         <select
-          className="input h-7 w-auto max-w-[160px] rounded-full py-0 text-caption"
+          className="input h-7 w-auto max-w-[160px] rounded-md py-0 text-caption"
           aria-label="Filter by tag"
           value={tag}
           onChange={(e) => setTag(e.target.value)}
@@ -562,7 +566,7 @@ export function GraphView({ focusId }: { focusId?: string }) {
           ))}
         </select>
         <select
-          className="input h-7 w-auto max-w-[160px] rounded-full py-0 text-caption"
+          className="input h-7 w-auto max-w-[160px] rounded-md py-0 text-caption"
           aria-label="Filter by type"
           value={docType}
           onChange={(e) => setDocType(e.target.value as DocType | '')}
