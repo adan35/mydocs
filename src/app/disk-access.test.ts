@@ -7,7 +7,13 @@ import { useRouter } from './router';
 import { useToasts } from './toast-store';
 import { diskLinks, useDiskLinks } from './disk-links';
 import { folderSync, useFolderLinks } from './folder-sync';
-import { accessPlan, allowAllDiskAccess, allowDiskAccess, watchDiskAccess } from './disk-access';
+import {
+  accessPlan,
+  allowAllDiskAccess,
+  allowDiskAccess,
+  allowViaFolder,
+  watchDiskAccess,
+} from './disk-access';
 
 /** Permission like Chrome's: a file is allowed when it or its folder is. */
 interface Grant {
@@ -264,6 +270,54 @@ function pickedFolder(inside: Record<string, FileSystemFileHandle>) {
 }
 
 describe('Allow all', () => {
+  const pickerCalls = () => {
+    const calls = { n: 0 };
+    (window as unknown as Record<string, unknown>).showDirectoryPicker = async () => {
+      calls.n++;
+      throw new DOMException('no', 'AbortError');
+    };
+    return calls;
+  };
+
+  it('asks the browser once and opens no picker; one answer can restore every file', async () => {
+    // Chrome's restore prompt: answering for one stored file restores all of them.
+    const shared: Grant = { state: 'prompt', asked: 0 };
+    const ids: string[] = [];
+    for (let i = 0; i < 50; i++) {
+      const e = await workspace.createFile(null, `f${i}.md`, 'x');
+      await diskLinks.link(e.id, fileHandle(`f${i}.md`, shared));
+      ids.push(e.id);
+    }
+    restarted(ids);
+    const picker = pickerCalls();
+    await allowAllDiskAccess();
+    expect(picker.n).toBe(0);
+    expect(shared.asked).toBe(1);
+    expect(ids.every((id) => state(id) === 'synced')).toBe(true);
+    expect(useToasts.getState().toasts.at(-1)!.message).toBe('Allowed access to 50 linked items.');
+  });
+
+  it('a browser that asks file by file gets a few prompts, and the folder pick is only offered', async () => {
+    const grants: Grant[] = [];
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const g: Grant = { state: 'prompt', asked: 0 };
+      const e = await workspace.createFile(null, `f${i}.md`, 'x');
+      await diskLinks.link(e.id, fileHandle(`f${i}.md`, g));
+      grants.push(g);
+      ids.push(e.id);
+    }
+    restarted(ids);
+    const picker = pickerCalls();
+    await allowAllDiskAccess();
+    expect(picker.n).toBe(0);
+    expect(grants.reduce((n, g) => n + g.asked, 0)).toBe(3);
+    expect(diskLinks.needingPermission()).toHaveLength(2);
+    const toast = useToasts.getState().toasts.at(-1)!;
+    expect(toast.message).toBe('Allowed 3 of 5 linked items.');
+    expect(toast.action?.label).toBe('Choose folder');
+  });
+
   it('one folder pick restores every file inside it, with no prompt per file', async () => {
     const grants: Grant[] = [];
     const inside: Record<string, FileSystemFileHandle> = {};
@@ -289,7 +343,7 @@ describe('Allow all', () => {
       picked++;
       return root;
     };
-    await allowAllDiskAccess();
+    await allowViaFolder();
 
     expect(picked).toBe(1);
     expect(grants.reduce((n, g) => n + g.asked, 0)).toBe(0);
@@ -297,7 +351,7 @@ describe('Allow all', () => {
     expect(state(out.id)).toBe('needs-permission');
     const toast = useToasts.getState().toasts.at(-1)!;
     expect(toast.message).toBe('Allowed 50 of 51 linked items.');
-    expect(toast.action?.label).toBe('Choose another folder');
+    expect(toast.action?.label).toBe('Choose folder');
   });
 
   it('an edit made while access was missing is saved through the restored handle', async () => {
@@ -312,7 +366,7 @@ describe('Allow all', () => {
     expect(state(a.id)).toBe('needs-permission');
     const root = pickedFolder({ 'a.md': ha, 'b.md': hb });
     (window as unknown as Record<string, unknown>).showDirectoryPicker = async () => root;
-    await allowAllDiskAccess();
+    await allowViaFolder();
     expect(state(a.id)).toBe('synced');
     expect(await (await ha.getFile()).text()).toBe('edited');
   });
@@ -328,7 +382,7 @@ describe('Allow all', () => {
     (window as unknown as Record<string, unknown>).showDirectoryPicker = async () => {
       throw new DOMException('cancelled', 'AbortError');
     };
-    await allowAllDiskAccess();
+    await allowViaFolder();
     expect(diskLinks.needingPermission()).toHaveLength(2);
     expect(useToasts.getState().toasts).toHaveLength(0);
   });
