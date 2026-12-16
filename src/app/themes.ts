@@ -4,7 +4,16 @@
  * `src/styles.css` and needs no attribute.
  */
 export type PaletteId =
-  'classic' | 'material' | 'ocean' | 'forest' | 'sunset' | 'rose' | 'nord' | 'solarized' | 'sepia';
+  | 'classic'
+  | 'material'
+  | 'ocean'
+  | 'forest'
+  | 'sunset'
+  | 'rose'
+  | 'nord'
+  | 'solarized'
+  | 'sepia'
+  | 'chonkpop';
 
 export const PALETTES: { id: PaletteId; label: string; hint: string }[] = [
   { id: 'classic', label: 'Classic', hint: 'Neutral greys with a violet accent' },
@@ -16,6 +25,7 @@ export const PALETTES: { id: PaletteId; label: string; hint: string }[] = [
   { id: 'nord', label: 'Nord', hint: 'Arctic blues' },
   { id: 'solarized', label: 'Solarized', hint: 'Low-contrast cream and teal' },
   { id: 'sepia', label: 'Sepia', hint: 'Paper tones for long reading' },
+  { id: 'chonkpop', label: 'Chonkpop', hint: 'Bold frames, pill buttons, pink and blurple' },
 ];
 
 export const isPaletteId = (v: unknown): v is PaletteId => PALETTES.some((p) => p.id === v);

@@ -7,6 +7,7 @@
 @import './ui/print.css';
 @import './ui/sheet/sheet.css';
 @import './themes.css';
+@import './ui/chonkpop.css';
 
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
