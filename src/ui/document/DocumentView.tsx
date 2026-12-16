@@ -469,7 +469,8 @@ function TextDocument({ entry, anchor }: { entry: Entry; anchor?: string }) {
   };
   const editorStyle = {
     '--editor-size': `${fontSize - (editorFont === 'mono' ? 1 : 0)}px`,
-    '--editor-font': editorFont === 'mono' ? 'var(--font-mono)' : 'var(--font-sans)',
+    '--editor-font':
+      editorFont === 'mono' ? 'var(--font-mono)' : 'var(--font-doc, var(--font-sans))',
     '--editor-line-height': editorFont === 'mono' ? 1.65 : 1.75,
     '--editor-max': mode === 'split' || widthPx === null ? '100%' : `${widthPx + 60}px`,
   } as React.CSSProperties;

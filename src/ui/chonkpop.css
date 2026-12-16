@@ -31,28 +31,17 @@
     --font-sans:
       'Rubik Variable', 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
       sans-serif;
+    --font-doc: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     --cp-spring: cubic-bezier(0.34, 1.7, 0.5, 1);
   }
-  html[data-palette='chonkpop'] .prose,
-  html[data-palette='chonkpop'] .cm-editor {
-    --font-sans:
-      'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    font-family: var(--font-sans);
+  html[data-palette='chonkpop'] .prose {
+    font-family: var(--font-doc);
   }
 
   @layer components {
     html[data-palette='chonkpop'] :focus-visible {
       outline: 3px solid var(--focus);
       outline-offset: 2px;
-    }
-
-    /* Page titles: poster face. Non-Latin falls back to heavy Rubik. */
-    html[data-palette='chonkpop'] .page-title {
-      font-family: 'Bowlby One', 'Rubik Variable', Impact, sans-serif;
-      font-weight: 400;
-      text-transform: uppercase;
-      letter-spacing: 0;
-      line-height: 1;
     }
 
     /* Buttons: fat pills that sink into their shadow and spring back. */
@@ -162,10 +151,6 @@
       border-radius: 24px;
       box-shadow: 8px 8px 0 0 var(--cp-shadow);
     }
-    html[data-palette='chonkpop'] [role='dialog'].popover h2 {
-      font-weight: 700;
-      font-size: 18px;
-    }
     /* Menus: items turn blurple with white text. */
     html[data-palette='chonkpop'] .menu-item {
       border-radius: 8px;
@@ -176,11 +161,6 @@
     html[data-palette='chonkpop'] .menu-item:focus-visible {
       background: var(--cp-select);
       color: #ffffff;
-    }
-    html[data-palette='chonkpop'] .menu-item:hover *,
-    html[data-palette='chonkpop'] .menu-item[data-active='true'] *,
-    html[data-palette='chonkpop'] .menu-item:focus-visible * {
-      color: inherit;
     }
 
     /* Chips, badges, keys: pills with a 2px frame, never a shadow. */
@@ -197,10 +177,30 @@
       color: var(--ink);
       font-weight: 700;
     }
-    html[data-palette='chonkpop'] .sheet-filter-btn.is-on {
-      background: var(--cp-select);
-      color: #ffffff;
-    }
+  }
+
+  /* Unlayered: these must beat Tailwind utilities and unlayered sheet styles. */
+  /* Page titles: poster face. Non-Latin falls back to heavy Rubik. */
+  html[data-palette='chonkpop'] .page-title {
+    font-family: 'Bowlby One', 'Rubik Variable', Impact, sans-serif;
+    font-weight: 400;
+    text-transform: uppercase;
+    letter-spacing: 0;
+    line-height: 1;
+  }
+
+  html[data-palette='chonkpop'] [role='dialog'].popover h2 {
+    font-weight: 700;
+    font-size: 18px;
+  }
+  html[data-palette='chonkpop'] .menu-item:hover *,
+  html[data-palette='chonkpop'] .menu-item[data-active='true'] *,
+  html[data-palette='chonkpop'] .menu-item:focus-visible * {
+    color: inherit;
+  }
+  html[data-palette='chonkpop'] .sheet-filter-btn.is-on {
+    background: var(--cp-select);
+    color: #ffffff;
   }
 
   /* Same layer as .animate-in so it can take over. */
