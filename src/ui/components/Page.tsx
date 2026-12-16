@@ -58,7 +58,7 @@ export function Page({
           )}
           {/* Actions drop to their own row before the title gets squeezed. */}
           <div className="min-w-0 flex-[1_1_14rem]">
-            <h1 className="text-[24px] leading-tight font-semibold tracking-[-0.015em] break-words text-ink sm:text-[28px]">
+            <h1 className="page-title text-[24px] leading-tight font-semibold tracking-[-0.015em] break-words text-ink sm:text-[28px]">
               {title}
             </h1>
             {subtitle && <div className="mt-1 text-[14px] text-steel">{subtitle}</div>}

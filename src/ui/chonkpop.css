@@ -1,0 +1,242 @@
+/*
+ * Chonkpop shape and type: thick frames, hard offset shadows, pill buttons and a springy
+ * press. Colours are tokens in src/themes.css. Scoped to <html> so palette swatches stay
+ * plain, and to screens so print and PDF export never pick it up.
+ * Documents (preview, editor) keep the normal fonts so switching theme never reflows them.
+ */
+
+@font-face {
+  font-family: 'Rubik Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 300 900;
+  src: url('@fontsource-variable/rubik/files/rubik-latin-wght-normal.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Bowlby One';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('@fontsource/bowlby-one/files/bowlby-one-latin-400-normal.woff2') format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@media screen {
+  html[data-palette='chonkpop'] {
+    --font-sans:
+      'Rubik Variable', 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+      sans-serif;
+    --font-doc: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --cp-spring: cubic-bezier(0.34, 1.7, 0.5, 1);
+  }
+  html[data-palette='chonkpop'] .prose {
+    font-family: var(--font-doc);
+  }
+
+  @layer components {
+    html[data-palette='chonkpop'] :focus-visible {
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    /* Buttons: fat pills that sink into their shadow and spring back. */
+    html[data-palette='chonkpop'] .btn {
+      border: 3px solid var(--cp-frame);
+      border-radius: 999px;
+      padding: 0 16px;
+      box-shadow: 4px 4px 0 0 var(--cp-shadow);
+      font-size: 13px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      transition:
+        background-color 150ms ease,
+        color 150ms ease,
+        transform 300ms var(--cp-spring),
+        box-shadow 300ms var(--cp-spring);
+    }
+    html[data-palette='chonkpop'] .btn:hover:not(:disabled) {
+      transform: translate(2px, 2px);
+      box-shadow: 2px 2px 0 0 var(--cp-shadow);
+    }
+    html[data-palette='chonkpop'] .btn:active:not(:disabled) {
+      transform: translate(4px, 4px);
+      box-shadow: 0 0 0 0 var(--cp-shadow);
+    }
+    html[data-palette='chonkpop'] .btn-secondary {
+      background: var(--cp-card);
+      border-color: var(--cp-frame);
+    }
+    html[data-palette='chonkpop'] .btn-secondary:hover:not(:disabled) {
+      background: var(--cp-card);
+    }
+    html[data-palette='chonkpop'] .btn-ghost {
+      border-color: transparent;
+      box-shadow: none;
+    }
+    html[data-palette='chonkpop'] .btn-ghost:hover:not(:disabled),
+    html[data-palette='chonkpop'] .btn-ghost:active:not(:disabled) {
+      transform: none;
+      box-shadow: none;
+      background: var(--hover);
+    }
+    html[data-palette='chonkpop'] .btn:disabled {
+      opacity: 0.5;
+      border-style: dashed;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+    html[data-palette='chonkpop'] .icon-btn {
+      border-radius: 999px;
+    }
+    /* The New button in the sidebar is the screen's one pink action. */
+    html[data-palette='chonkpop'] .sidebar-new {
+      border: 3px solid var(--cp-frame);
+      border-radius: 999px;
+      box-shadow: 3px 3px 0 0 var(--cp-shadow);
+      font-weight: 700;
+      transition:
+        background-color 150ms ease,
+        transform 300ms var(--cp-spring),
+        box-shadow 300ms var(--cp-spring);
+    }
+    html[data-palette='chonkpop'] .sidebar-new:hover {
+      transform: translate(2px, 2px);
+      box-shadow: 1px 1px 0 0 var(--cp-shadow);
+    }
+    html[data-palette='chonkpop'] .sidebar-new:active {
+      transform: translate(3px, 3px);
+      box-shadow: none;
+    }
+    html[data-palette='chonkpop'] .sidebar-new:focus-visible {
+      outline-offset: 2px;
+    }
+
+    /* Fields: thick frame, no shadow; focus is an outline outside the frame. */
+    html[data-palette='chonkpop'] .input {
+      border: 3px solid var(--cp-frame);
+      border-radius: 12px;
+      background-color: var(--cp-card);
+    }
+    html[data-palette='chonkpop'] .input:focus {
+      border-color: var(--cp-frame);
+      box-shadow: none;
+      outline: 3px solid var(--focus);
+      outline-offset: 2px;
+    }
+    html[data-palette='chonkpop'] .input[aria-invalid='true'] {
+      border-color: var(--danger);
+      box-shadow: none;
+    }
+
+    /* Surfaces: cards and floating layers get the frame and a hard shadow. */
+    html[data-palette='chonkpop'] .card {
+      background: var(--cp-card);
+      border: 3px solid var(--cp-frame);
+      border-radius: 16px;
+      box-shadow: 6px 6px 0 0 var(--cp-shadow);
+    }
+    html[data-palette='chonkpop'] .popover {
+      background-color: var(--cp-card);
+      border: 3px solid var(--cp-frame);
+      border-radius: 12px;
+      box-shadow: 6px 6px 0 0 var(--cp-shadow);
+    }
+    html[data-palette='chonkpop'] [role='dialog'].popover {
+      border-radius: 24px;
+      box-shadow: 8px 8px 0 0 var(--cp-shadow);
+    }
+    /* Menus: items turn blurple with white text. */
+    html[data-palette='chonkpop'] .menu-item {
+      border-radius: 8px;
+      font-weight: 500;
+    }
+    html[data-palette='chonkpop'] .menu-item:hover,
+    html[data-palette='chonkpop'] .menu-item[data-active='true'],
+    html[data-palette='chonkpop'] .menu-item:focus-visible {
+      background: var(--cp-select);
+      color: #ffffff;
+    }
+
+    /* Chips, badges, keys: pills with a 2px frame, never a shadow. */
+    html[data-palette='chonkpop'] .tag-chip,
+    html[data-palette='chonkpop'] .status-pill {
+      border: 2px solid var(--cp-frame);
+      border-radius: 999px;
+      font-weight: 700;
+    }
+    html[data-palette='chonkpop'] .kbd {
+      border: 2px solid var(--cp-frame);
+      border-radius: 6px;
+      background: var(--cp-card);
+      color: var(--ink);
+      font-weight: 700;
+    }
+  }
+
+  /* Unlayered: these must beat Tailwind utilities and unlayered sheet styles. */
+  /* Page titles: poster face. Non-Latin falls back to heavy Rubik. */
+  html[data-palette='chonkpop'] .page-title {
+    font-family: 'Bowlby One', 'Rubik Variable', Impact, sans-serif;
+    font-weight: 400;
+    text-transform: uppercase;
+    letter-spacing: 0;
+    line-height: 1;
+  }
+
+  html[data-palette='chonkpop'] [role='dialog'].popover h2 {
+    font-weight: 700;
+    font-size: 18px;
+  }
+  html[data-palette='chonkpop'] .menu-item:hover *,
+  html[data-palette='chonkpop'] .menu-item[data-active='true'] *,
+  html[data-palette='chonkpop'] .menu-item:focus-visible * {
+    color: inherit;
+  }
+  html[data-palette='chonkpop'] .sheet-filter-btn.is-on {
+    background: var(--cp-select);
+    color: #ffffff;
+  }
+
+  /* Same layer as .animate-in so it can take over. */
+  @layer utilities {
+    html[data-palette='chonkpop'] .animate-in {
+      animation: cp-pop-in 300ms var(--cp-spring);
+    }
+    @keyframes cp-pop-in {
+      from {
+        opacity: 0;
+        transform: scale(0.96);
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html[data-palette='chonkpop'] .btn,
+    html[data-palette='chonkpop'] .sidebar-new,
+    html[data-palette='chonkpop'] .animate-in {
+      transition: none !important;
+      transform: none !important;
+      animation: none !important;
+    }
+  }
+
+  @media (forced-colors: active) {
+    html[data-palette='chonkpop'] .btn,
+    html[data-palette='chonkpop'] .sidebar-new,
+    html[data-palette='chonkpop'] .input,
+    html[data-palette='chonkpop'] .card,
+    html[data-palette='chonkpop'] .popover {
+      box-shadow: none;
+      border-color: CanvasText;
+    }
+    html[data-palette='chonkpop'] :focus-visible {
+      outline-color: Highlight;
+    }
+  }
+}
