@@ -7,7 +7,11 @@ export function lockBackground(): () => void {
   if (layers === 0) originallyInert = root?.inert ?? false;
   layers++;
   if (root) root.inert = true;
+  // Calling it twice (released early, then again on unmount) must not unlock another layer.
+  let released = false;
   return () => {
+    if (released) return;
+    released = true;
     layers--;
     if (layers === 0 && root) root.inert = originallyInert;
   };

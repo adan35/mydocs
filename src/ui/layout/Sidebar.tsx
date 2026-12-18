@@ -123,7 +123,11 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
           <button
             type="button"
             className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-[14px] text-steel hover:bg-hover"
-            onClick={() => useUi.getState().setOverlay('quickopen')}
+            onClick={() => {
+              // The drawer closes first, as it does for the other panels opened from here.
+              useUi.getState().setDrawer(false);
+              useUi.getState().setOverlay('quickopen');
+            }}
           >
             <Search size={16} aria-hidden />
             <span className="flex-1 text-left">Search</span>

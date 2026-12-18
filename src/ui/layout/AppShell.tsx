@@ -307,6 +307,8 @@ export function AppShell() {
             role="dialog"
             aria-modal="true"
             aria-label="Sidebar"
+            // A click on empty space in the drawer keeps focus in it, so Escape still closes it.
+            tabIndex={-1}
             onKeyDown={(e) => e.key === 'Escape' && useUi.getState().setDrawer(false)}
           >
             <div className="animate-drawer relative h-full w-[min(300px,86vw)] shadow-3">

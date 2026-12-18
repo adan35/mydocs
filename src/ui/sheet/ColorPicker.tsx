@@ -175,7 +175,13 @@ function Palette<T extends string>({
     }
     const swatches = [...(ref.current?.querySelectorAll<HTMLElement>('[data-swatch]') ?? [])];
     const i = swatches.indexOf(document.activeElement as HTMLElement);
-    if (i < 0) return;
+    // The panel itself has focus (a click on its padding): an arrow key starts at the first swatch.
+    if (i < 0) {
+      if (!e.key.startsWith('Arrow')) return;
+      e.preventDefault();
+      swatches[0]?.focus();
+      return;
+    }
     const group = (document.activeElement as HTMLElement).dataset.swatch;
     const same = swatches.filter((s) => s.dataset.swatch === group);
     const j = same.indexOf(document.activeElement as HTMLElement);
@@ -219,6 +225,8 @@ function Palette<T extends string>({
       role="dialog"
       aria-label={label}
       data-testid="color-palette"
+      // A click on the padding keeps focus in the panel, so Escape and the arrows still reach it.
+      tabIndex={-1}
       className="popover animate-in fixed z-[60] w-[268px] max-w-[calc(100vw-16px)] p-2.5"
       style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: 0 }}
       onKeyDown={onKeyDown}
