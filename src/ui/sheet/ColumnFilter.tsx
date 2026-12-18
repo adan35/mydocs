@@ -119,6 +119,8 @@ export function ColumnFilterPanel({
       role="dialog"
       aria-label={`Filter ${title}`}
       data-testid="column-filter"
+      // A click on its title or padding keeps focus in the panel, so Escape still reaches it.
+      tabIndex={-1}
       className="popover animate-in fixed z-[60] flex max-h-[min(30rem,calc(100vh-16px))] w-[280px] max-w-[calc(100vw-16px)] flex-col gap-2 p-2.5"
       style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: 0 }}
       onKeyDown={(e) => {

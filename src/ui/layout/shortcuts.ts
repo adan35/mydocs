@@ -9,6 +9,7 @@ import { toggleAon } from '@/app/aon/chat';
 import { isMac } from '../hooks';
 import { reopenClosedTab, sendDocCommand, toggleSidePanel } from '../doc-commands';
 import { dialogs } from '@/app/dialog-store';
+import { closeMenu } from '../components/Menu';
 
 function inTextField(target: EventTarget | null) {
   const el = target as HTMLElement | null;
@@ -26,6 +27,11 @@ function inTextField(target: EventTarget | null) {
 function inSidebar(target: EventTarget | null) {
   const nav = document.querySelector('nav[aria-label="Workspace"]');
   return !!nav && (nav.contains(target as Node) || (!inTextField(target) && nav.matches(':hover')));
+}
+
+/** The key is on its way to an open dialog or menu, which handles its own keys. */
+function inOverlay(target: EventTarget | null) {
+  return target instanceof Element && !!target.closest('[role="dialog"], [role="menu"]');
 }
 
 /** The pane Select all works in: the nearest marked pane, else the sidebar, side panel or main area. */
@@ -46,19 +52,27 @@ export function useGlobalShortcuts() {
       /** The shortcut, or one of its older keys. */
       const k = (name: keyof typeof SHORTCUTS) =>
         m(SHORTCUTS[name]) || !!OLD_SHORTCUTS[name]?.some(m);
-      if (document.querySelector('[role="dialog"], [role="menu"]')) {
-        // Still keep browser-owned keys (print, downloads, address bar) from firing behind a dialog.
-        if (k('quickOpen') || k('aon') || k('palette') || k('shortcuts')) e.preventDefault();
-        return;
-      }
-      const ui = useUi.getState();
-      const route = useRouter.getState().route;
-      const onDoc = route.name === 'doc';
       const run = (fn: () => void) => {
         e.preventDefault();
         e.stopPropagation();
         fn();
       };
+      if (document.querySelector('[role="dialog"], [role="menu"]')) {
+        // Still keep browser-owned keys (print, downloads, address bar) from firing behind a dialog.
+        if (k('quickOpen') || k('aon') || k('palette') || k('shortcuts')) e.preventDefault();
+        // Focus can be lost while an overlay is open, and then no key reaches it. Escape closes
+        // the top-most one from here, so there is always a way out without the pointer.
+        if (e.key === 'Escape' && !inOverlay(e.target)) {
+          if (document.querySelector('[role="menu"]')) return run(closeMenu);
+          const ui = useUi.getState();
+          if (ui.overlay) return run(() => ui.setOverlay(null));
+          if (ui.drawerOpen) return run(() => ui.setDrawer(false));
+        }
+        return;
+      }
+      const ui = useUi.getState();
+      const route = useRouter.getState().route;
+      const onDoc = route.name === 'doc';
       if (m(SHORTCUTS.palette) || m(SHORTCUTS.paletteAlt))
         return run(() => ui.setOverlay(ui.overlay === 'palette' ? null : 'palette'));
       if (m(SHORTCUTS.shortcuts) || (m('Shift+?') && !inTextField(e.target)))

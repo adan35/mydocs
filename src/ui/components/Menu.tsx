@@ -300,6 +300,10 @@ function MenuPanel({
         role="menu"
         aria-label={label}
         data-menu-panel
+        // A click on a separator, the padding or a disabled item keeps focus in the menu, so
+        // the arrow keys and Escape still reach it. It used to drop to the page, where the
+        // menu could only be closed with the pointer.
+        tabIndex={-1}
         className="popover animate-in fixed z-[60] max-h-[min(480px,calc(100vh-16px))] min-w-[220px] max-w-[320px] overflow-y-auto p-1"
         style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: 0 }}
         onPointerEnter={onEnter}
@@ -394,6 +398,7 @@ function MenuSheet({ menu }: { menu: MenuRequest }) {
         role="menu"
         aria-label={label}
         data-menu-panel
+        tabIndex={-1}
         className="animate-sheet safe-bottom relative max-h-[80dvh] overflow-y-auto rounded-t-xl bg-canvas p-2 pb-4"
         onClick={(e) => e.stopPropagation()}
       >

@@ -13,6 +13,7 @@ import { fuzzyScore } from '../components/fuzzy';
 import { formatShortcut, relativeTime, useTree } from '../hooks';
 import { getCommands } from '../commands';
 import { restoreFocusIfLost } from '../focus';
+import { lockBackground } from '../modal';
 
 interface Item {
   key: string;
@@ -44,18 +45,30 @@ function PaletteFrame({
   const [index, setIndex] = useState(0);
   const listId = useId();
   const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // What had focus before the overlay took it. Read while rendering: autoFocus moves focus
+  // into the field before any effect runs.
+  const [previous] = useState(() => document.activeElement as HTMLElement | null);
+  // Released before a command runs and again on unmount; the lock tolerates both.
+  const unlock = useRef<() => void>(() => {});
   const close = () => useUi.getState().setOverlay(null);
   useEffect(() => setIndex(0), [query]);
   useEffect(() => {
-    const previous = document.activeElement;
-    return () => restoreFocusIfLost(previous);
-  }, []);
+    unlock.current = lockBackground();
+    return () => {
+      unlock.current();
+      restoreFocusIfLost(previous);
+    };
+  }, [previous]);
   useEffect(() => {
     listRef.current?.querySelector(`[data-index="${index}"]`)?.scrollIntoView({ block: 'nearest' });
   }, [index]);
   const run = (item: Item | undefined) => {
     if (!item) return;
     close();
+    // A command may focus something in the app straight away (Find, for one), which an
+    // inert background would refuse.
+    unlock.current();
     item.run();
   };
   let lastGroup: string | undefined;
@@ -69,11 +82,55 @@ function PaletteFrame({
         role="dialog"
         aria-modal="true"
         aria-label={label}
+        tabIndex={-1}
         className="popover animate-in relative flex max-h-[min(560px,80vh)] w-full max-w-[620px] flex-col overflow-hidden"
+        // Keys are handled here, not only on the field, so they work wherever focus is in
+        // the frame.
+        onKeyDown={(e) => {
+          const inField = e.target === inputRef.current;
+          // Typed while the frame itself has focus: the text still goes to the field.
+          if (
+            !inField &&
+            !(e.target as HTMLElement).closest('button, a[href]') &&
+            e.key.length === 1 &&
+            !e.ctrlKey &&
+            !e.metaKey &&
+            !e.altKey
+          ) {
+            inputRef.current?.focus();
+            return;
+          }
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            setIndex((i) => Math.min(items.length - 1, i + 1));
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            setIndex((i) => Math.max(0, i - 1));
+          } else if (e.key === 'Enter' && (inField || e.target === e.currentTarget)) {
+            e.preventDefault();
+            run(items[index]);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            e.stopPropagation();
+            close();
+          } else if (e.key === 'Tab') {
+            // Modal: focus stays in the search field; the list follows the arrow keys.
+            e.preventDefault();
+            inputRef.current?.focus();
+          }
+        }}
+        // The frame, group labels and the footer take no focus. A click there used to drop
+        // focus to the page, where no key reaches the overlay; the field keeps it instead.
+        onMouseDown={(e) => {
+          if ((e.target as HTMLElement).closest('button, a[href], input')) return;
+          e.preventDefault();
+          inputRef.current?.focus({ preventScroll: true });
+        }}
       >
         <div className="flex items-center gap-2.5 border-b border-hairline px-4">
           <Search size={16} className="shrink-0 text-steel" aria-hidden />
           <input
+            ref={inputRef}
             autoFocus
             role="combobox"
             aria-expanded="true"
@@ -86,27 +143,16 @@ function PaletteFrame({
             spellCheck={false}
             autoComplete="off"
             onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'ArrowDown') {
-                e.preventDefault();
-                setIndex((i) => Math.min(items.length - 1, i + 1));
-              } else if (e.key === 'ArrowUp') {
-                e.preventDefault();
-                setIndex((i) => Math.max(0, i - 1));
-              } else if (e.key === 'Enter') {
-                e.preventDefault();
-                run(items[index]);
-              } else if (e.key === 'Escape') {
-                e.preventDefault();
-                e.stopPropagation();
-                close();
-              } else if (e.key === 'Tab') {
-                // Modal: focus stays in the search field; the list follows the arrow keys.
-                e.preventDefault();
-              }
-            }}
           />
-          <kbd className="kbd hidden sm:inline-flex">Esc</kbd>
+          <button
+            type="button"
+            className="hidden rounded-xs sm:inline-flex hover:[&>kbd]:text-ink"
+            aria-label="Close"
+            title="Close (Esc)"
+            onClick={close}
+          >
+            <kbd className="kbd">Esc</kbd>
+          </button>
         </div>
         <div
           ref={listRef}
