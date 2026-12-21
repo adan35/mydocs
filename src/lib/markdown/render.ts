@@ -224,6 +224,31 @@ function createRenderer(): MarkdownIt {
     return true;
   });
 
+  // ==Highlight== marks text (Obsidian syntax). The class tells it apart from a raw
+  // <mark> written as HTML and from search marks, so rich editing serializes only ours.
+  md.inline.ruler.before('strikethrough', 'highlight', (state, silent) => {
+    const src = state.src;
+    const start = state.pos;
+    if (src.charCodeAt(start) !== 0x3d || src.charCodeAt(start + 1) !== 0x3d) return false;
+    // `a===b` and longer runs are not a highlight.
+    if (src[start - 1] === '=') return false;
+    const m = /^==(?=\S)([^=\n]*?\S)==(?!=)/.exec(src.slice(start));
+    if (!m) return false;
+    if (!silent) {
+      const open = state.push('mark_open', 'mark', 1);
+      open.attrs = [['class', 'md-highlight']];
+      const end = start + m[0].length;
+      const terminator = state.posMax;
+      state.pos = start + 2;
+      state.posMax = end - 2;
+      state.md.inline.tokenize(state);
+      state.pos = end;
+      state.posMax = terminator;
+      state.push('mark_close', 'mark', -1);
+    } else state.pos += m[0].length;
+    return true;
+  });
+
   // ![[image.png]] embeds an image found by name; ![[Note]] links to the note.
   md.inline.ruler.before('image', 'wikiembed', (state, silent) => {
     const src = state.src;

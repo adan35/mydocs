@@ -19,6 +19,7 @@ Your documents stay plain Markdown and text. Everything My Doc adds, like tags a
 - Type `/` for a block menu (headings, lists, checklists, callouts, tables, code, diagrams, math, a table of contents, today's date…), filtered as you type.
 - A visual table editor: add, move, delete and align rows and columns; the result stays plain Markdown.
 - Edit, Split and Preview modes per document, plus Focus mode, Reading mode and optional typewriter scrolling.
+- `==Highlight==` marks text in the editor, the preview and rich editing (Highlight button in the ribbon, or Ctrl/Cmd + Shift + H; `/highlight` in the block menu).
 - The preview supports GitHub-style Markdown: tables, task lists (clickable), footnotes, KaTeX math, Mermaid diagrams, syntax-highlighted code with a copy button, and YAML front matter.
 - Paste or drop an image into a document to save it in an `assets/` folder next to the document and link it.
 - Plain-text and code files open in the same editor. Images show a preview. PDFs and other binary files show an info panel with download, and PDFs and images can open in a new tab.
@@ -42,7 +43,9 @@ Your documents stay plain Markdown and text. Everything My Doc adds, like tags a
 - Full-text search (Ctrl/Cmd + Shift + F) with typo tolerance, highlighted plain-text snippets, and filters by type, folder, tag and date modified. Opening a result jumps to the first match.
 - Search operators: `"exact phrase"`, `-exclude`, `tag:idea` (or `#idea`), `folder:Projects`, `type:md`, `modified:week`, `created:2026-10`, `modified:>2026-09-01`.
 - Command palette (Ctrl/Cmd + K or Ctrl/Cmd + Shift + P) for every command.
-- Home screen with recent documents, favorites and quick actions.
+- Saved searches: star a search to keep it above the search page, with operators included, and run it with one click.
+- Home screen with recent documents, favorites and quick actions, and a Writing card: words today against a daily goal (Settings → Writing), the streak, and a 26-week chart. It counts words you add while editing, not imports or long pastes, and stays on the device. A **Getting started** card lists five first steps and ticks them off as you do them (write, link, search, star, install).
+- Writing sprints: start a 15, 25 or 45-minute sprint from the Writing card or the command palette. A timer counts the words you write and reports the result at the end.
 
 **Knowledge**
 
@@ -54,6 +57,7 @@ Your documents stay plain Markdown and text. Everything My Doc adds, like tags a
 - Daily notes: Ctrl/Cmd + Shift + D opens today's note, creating it in a configurable folder.
 - **AON**, the assistant (needs an AI key in Settings): type `@aon` and a request anywhere in a document and press Enter for a streamed suggestion you accept or discard; a sparkle menu in the editor ribbon rewrites a selection (shorter, translate, checklist…); a chat panel (Ctrl + J) finds and answers from your notes with sources and can create notes with reminders; an `AON.md` file holds what AON remembers, and `private: true` in a folder's `AON.md` keeps AON out of that folder. Meeting minutes, tidy-up (a reviewable list of moves, names and tags, with undo), capture (paste messy text, get a filed document), link suggestions and a daily brief are also in. An Ask AON button in sheets (explain or write formulas, clean a column, categorize rows, with a before/after review), a microphone for dictation, and Private mode (a model running on your own computer, such as Ollama, so nothing leaves it) are in too. AON never edits documents without your Accept or review. Details and limits: [docs/AON.md](docs/AON.md).
 - **Notes** (a Google Keep-style space, sidebar → Notes): colored cards in a masonry grid or a list, a "Take a note…" box, checklists (checked items collapse under "completed"), pictures (pick or paste), pin, archive, Trash, labels, reminders, drag to reorder, select several notes, and search with Lists / Images / Reminders / Color filters. Alt + K opens a quick note from anywhere and Alt + Shift + K a quick checklist. Notes are ordinary Markdown files in a top-level `Notes` folder (look and state in front matter, labels as `tags`), so search, tags, backup, history and export work on them like any other document. Reminders show while My Doc is open (a toast, and a system notification if you allow it); nothing can ring while the app is closed. Not included: sharing and collaborators, voice notes, drawings, location reminders, and Keep import.
+- Aliases: list other names in front matter (`aliases: [Setup, Onboarding]`) and `[[Setup]]` opens the document. Aliases complete after `[[`, find the document in search, and count as backlinks. A file name always wins over an alias.
 - Tags from `#tag` in text or `tags:` in front matter, with a tag browser. You can add, remove and rename tags across documents.
 - Twelve built-in templates (meeting notes, bug report, technical design, software architecture, and others), plus your own: any Markdown file in a top-level `Templates` folder, or **Save as template** from a document.
 
@@ -63,6 +67,9 @@ Your documents stay plain Markdown and text. Everything My Doc adds, like tags a
 - In Chrome, Edge and the Windows desktop app, files imported with the Files… or Folder… picker or dropped in stay linked to the original file: every save of a text file is also written back to it (the browser asks once for permission), and changes made to the file in another app show up in My Doc within seconds. If the document also has edits that aren't in the file, nothing is overwritten: "Changed on disk" lets you load the disk version or keep yours. Word, Excel and PDF files are refreshed from disk but never written. Other browsers keep the edited copy in My Doc; export it to save it back.
 - Any text file opens in the editor, including dotfiles and unfamiliar extensions.
 - Export a document as Markdown, plain text, standalone HTML, or PDF (a real PDF file; the print dialog stays available for non-Latin text). Export a folder or the whole workspace as a zip.
+- Publish a folder or the whole workspace as a **website** (.zip): one page per document, links and images rewritten for the web, and a home page that lists and searches every page. Upload the zip to any static host. Links to documents outside the published folder are dropped.
+- **Share as image**: turn a selection (or the paragraph at the caret) into a picture for a chat or a post, in light, dark or accent style, with an optional "Made with My Doc" line. Copy it or save a .png.
+- **Web clipper**: a bookmarklet (Settings → Web clipper) saves the page you are reading, and any selected text, as a note in an `Inbox` folder with the source address and date. If My Doc is already open in another window, that window saves it.
 
 **Offline and install**
 

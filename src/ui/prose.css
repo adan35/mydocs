@@ -95,6 +95,13 @@
   color: var(--ink);
   font-weight: 600;
 }
+.prose mark.md-highlight {
+  background: var(--mark);
+  color: var(--mark-ink);
+  border-radius: 2px;
+  padding: 0 1px;
+  box-decoration-break: clone;
+}
 .prose ul,
 .prose ol {
   padding-left: 1.6em;

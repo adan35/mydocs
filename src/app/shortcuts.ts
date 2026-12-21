@@ -118,6 +118,7 @@ export const SHORTCUT_GROUPS: { title: string; items: [string, string][] }[] = [
       ['Bold', SHORTCUTS.bold],
       ['Italic', SHORTCUTS.italic],
       ['Strikethrough', 'Mod+Shift+X'],
+      ['Highlight', 'Mod+Shift+H'],
       ['Inline code', 'Mod+`'],
       ['Insert link', SHORTCUTS.link],
       ['Heading 1 / 2 / 3', 'Mod+Alt+1 / 2 / 3'],

@@ -102,6 +102,11 @@
   font-weight: 650;
   color: var(--ink);
 }
+.cm-md-highlight {
+  background: var(--mark);
+  color: var(--mark-ink);
+  border-radius: 2px;
+}
 .cm-md-em {
   font-style: italic;
 }

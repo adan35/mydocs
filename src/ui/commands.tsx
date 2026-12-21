@@ -5,6 +5,9 @@ import {
   BookOpen,
   Columns2,
   Download,
+  Globe,
+  Timer,
+  Image as ImageIcon,
   Eye,
   FilePlus2,
   FolderInput,
@@ -51,6 +54,8 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import * as A from '@/app/actions';
+import { toast } from '@/app/toast-store';
+import { useSprint } from '@/app/sprint';
 import { openAonFile, toggleAon, useAon } from '@/app/aon/chat';
 import { openCapture, openTidy } from '@/app/aon/dialog';
 import { aonEnabled } from '@/app/aon/enabled';
@@ -406,12 +411,39 @@ export function getCommands(): Command[] {
       run: () => void dialogs.shortcuts(),
     },
     {
+      id: 'sprint',
+      title: 'Start or end a writing sprint',
+      group: 'Workspace',
+      icon: <Timer />,
+      keywords: 'focus pomodoro timer words writing session stop finish',
+      run: () => {
+        const sprint = useSprint.getState();
+        if (sprint.active) {
+          const r = sprint.finish();
+          toast({
+            message: r?.words
+              ? `Sprint: ${r.words.toLocaleString()} word${r.words === 1 ? '' : 's'} in ${r.elapsedMin} min.`
+              : 'Sprint ended.',
+            tone: 'success',
+          });
+        } else sprint.start(25);
+      },
+    },
+    {
       id: 'export-workspace',
       title: 'Export workspace as .zip',
       group: 'Workspace',
       icon: <Download />,
       keywords: 'backup download',
       run: () => void A.exportEntry(null, 'zip'),
+    },
+    {
+      id: 'publish-site',
+      title: 'Publish workspace as a website',
+      group: 'Workspace',
+      icon: <Globe />,
+      keywords: 'export html site pages blog share static',
+      run: () => void A.exportEntry(null, 'site'),
     },
     {
       id: 'new-workspace',
@@ -563,6 +595,14 @@ export function getCommands(): Command[] {
             },
           ]
         : []),
+      {
+        id: 'share-image',
+        title: 'Share as image',
+        group: 'Document',
+        icon: <ImageIcon />,
+        keywords: 'card picture quote png copy social instagram',
+        run: () => sendDocCommand('share-image'),
+      },
       {
         id: 'export-doc',
         title: 'Export document',

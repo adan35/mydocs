@@ -2,7 +2,7 @@ import type { EntryId } from '@/domain/types';
 import { emptyNote } from '@/domain/notes';
 import { session, ws } from '../app-store';
 import { createNote, readNotes, toLabel } from '../notes';
-import { resolveWikiLink } from '../workspace';
+import { resolveWikiTarget } from '../wiki';
 import { isPrivate } from './memory';
 import { openTasks, type ToolCall } from './protocol';
 
@@ -53,7 +53,7 @@ export async function runTool(call: ToolCall): Promise<ToolOutcome> {
     }
     case 'read': {
       const path = str(args.path);
-      const entry = tree.findByPath(path) ?? resolveWikiLink(tree, path.replace(/\.md$/i, ''));
+      const entry = tree.findByPath(path) ?? resolveWikiTarget(tree, path.replace(/\.md$/i, ''));
       const text = entry && aonCanSee(entry.id) ? texts.get(entry.id) : undefined;
       if (!entry || text === undefined) return { result: `No readable document at "${path}".` };
       return {

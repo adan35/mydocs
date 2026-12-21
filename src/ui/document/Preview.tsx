@@ -16,7 +16,7 @@ import { renderMermaidIn } from '@/lib/markdown/mermaid';
 import { session, ws } from '@/app/app-store';
 import { createLinkedDocument, openEntry } from '@/app/actions';
 import { slugify } from '@/domain/outline';
-import { resolveWikiLink } from '@/app/workspace';
+import { resolveWikiTarget } from '@/app/wiki';
 import { toast } from '@/app/toast-store';
 import { useResolvedTheme, useTree } from '../hooks';
 import { useLinkPreview } from './LinkPreview';
@@ -138,7 +138,7 @@ export function Preview({
       const wiki = img.dataset.wiki;
       const path = wiki ? null : resolvePath(dir, safeDecode(src.split('#')[0]!.split('?')[0]!));
       const target = wiki
-        ? resolveWikiLink(tree, wiki)
+        ? resolveWikiTarget(tree, wiki)
         : path !== null
           ? tree.findByPath(path)
           : undefined;
@@ -437,7 +437,7 @@ function resolveHref(docId: EntryId, href: string): EntryId | undefined {
 }
 
 function resolveWiki(target: string): EntryId | undefined {
-  return resolveWikiLink(ws().tree, target)?.id;
+  return resolveWikiTarget(ws().tree, target)?.id;
 }
 
 function nearestLineElement(root: HTMLElement | null, line: number): HTMLElement | null {

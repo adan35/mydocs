@@ -17,6 +17,7 @@ import {
   Upload,
   Tag,
   FileArchive,
+  Globe,
   FileCode,
   Printer,
   FileText,
@@ -196,6 +197,11 @@ export function exportSubmenu(e: Entry): MenuEntry[] {
         label: 'Folder as .zip',
         icon: <FileArchive />,
         onSelect: () => void A.exportEntry(e.id, 'zip'),
+      },
+      {
+        label: 'Website (.zip)',
+        icon: <Globe />,
+        onSelect: () => void A.exportEntry(e.id, 'site'),
       },
     ];
   }

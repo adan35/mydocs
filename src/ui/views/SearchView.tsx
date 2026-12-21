@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Search, X, Clock } from 'lucide-react';
+import { Search, X, Clock, Star } from 'lucide-react';
 import type { FileType } from '@/domain/names';
 import { session } from '@/app/app-store';
 import { navigate } from '@/app/router';
 import { openEntry } from '@/app/actions';
 import { prefs } from '@/app/prefs';
+import { getSavedSearches, toggleSavedSearch, unsaveSearch } from '@/app/saved-searches';
+import { markMilestone } from '@/app/milestones';
 import { useUi } from '@/app/ui-store';
 import { editorActions } from '@/app/editor-store';
 import type { SearchHit } from '@/app/search';
@@ -52,6 +54,9 @@ export function SearchView({ q }: { q: string }) {
   const [folderId, setFolderId] = useState('');
   const [days, setDays] = useState(0);
   const [recent, setRecent] = useState<string[]>(() => prefs.get(RECENT_KEY, []));
+  const [saved, setSaved] = useState<string[]>(getSavedSearches);
+  const isSaved = !!query.trim() && saved.includes(query.trim());
+  const unopenedRecent = recent.filter((r) => !saved.includes(r));
   const input = useRef<HTMLInputElement>(null);
   const debounced = useDebounced(query, 120);
 
@@ -100,6 +105,10 @@ export function SearchView({ q }: { q: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debounced, tree, indexVersion, typeIdx, tag, folderId, days]);
   const hasFilters = typeIdx !== null || !!tag || !!folderId || !!days;
+  // First-steps checklist: the user has run a search that found something.
+  useEffect(() => {
+    if (results.hits.length) markMilestone('searched');
+  }, [results.hits.length]);
   const clearFilters = () => {
     setTypeIdx(null);
     setTag('');
@@ -127,6 +136,18 @@ export function SearchView({ q }: { q: string }) {
             if (e.key === 'Enter' && results.hits[0]) openHit(results.hits[0]);
           }}
         />
+        {query.trim() && (
+          <button
+            type="button"
+            className="icon-btn absolute top-1/2 right-9 -translate-y-1/2"
+            aria-pressed={isSaved}
+            aria-label={isSaved ? 'Remove from saved searches' : 'Save this search'}
+            title={isSaved ? 'Remove from saved searches' : 'Save this search'}
+            onClick={() => setSaved(toggleSavedSearch(query.trim()))}
+          >
+            <Star size={16} className={isSaved ? 'fill-current text-primary' : undefined} />
+          </button>
+        )}
         {query && (
           <button
             type="button"
@@ -200,12 +221,39 @@ export function SearchView({ q }: { q: string }) {
         )}
       </div>
 
+      {!debounced.trim() && saved.length ? (
+        <section className="mb-6">
+          <h2 className="section-label mb-2">Saved searches</h2>
+          <ul className="divide-y divide-hairline-soft overflow-hidden rounded-lg border border-hairline">
+            {saved.map((s) => (
+              <li key={s} className="flex items-center">
+                <button
+                  type="button"
+                  className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2 text-left text-[14px] text-charcoal hover:bg-hover"
+                  onClick={() => setQuery(s)}
+                >
+                  <Star size={14} className="shrink-0 fill-current text-primary" aria-hidden />
+                  <span className="truncate font-mono text-[13px]">{s}</span>
+                </button>
+                <button
+                  type="button"
+                  className="icon-btn mr-2 shrink-0"
+                  aria-label={`Remove saved search ${s}`}
+                  onClick={() => setSaved(unsaveSearch(s))}
+                >
+                  <X size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       {!debounced.trim() ? (
-        recent.length ? (
+        unopenedRecent.length ? (
           <section>
             <h2 className="section-label mb-2">Recent searches</h2>
             <ul className="space-y-px">
-              {recent.map((r) => (
+              {unopenedRecent.map((r) => (
                 <li key={r}>
                   <button
                     type="button"

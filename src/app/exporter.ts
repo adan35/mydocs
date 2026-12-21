@@ -2,7 +2,8 @@ import { zipSync } from 'fflate';
 import type { Entry, EntryId } from '@/domain/types';
 import { baseName, isMarkdownName } from '@/domain/names';
 import { saveFile } from '@/platform';
-import { resolveWikiLink, type Workspace } from './workspace';
+import type { Workspace } from './workspace';
+import { resolveWikiTarget } from './wiki';
 import { encodeHrefPath, relativePath } from '@/domain/paths';
 import { markdownToPlainText } from './search';
 
@@ -111,7 +112,7 @@ export async function exportHtml(ws: Workspace, id: EntryId, draft?: string) {
   const tree = ws.tree;
   const fromDir = tree.dirOf(id);
   const resolveWiki = (target: string) => {
-    const hit = resolveWikiLink(tree, target);
+    const hit = resolveWikiTarget(tree, target);
     return hit ? encodeHrefPath(relativePath(fromDir, tree.pathOf(hit.id))) : null;
   };
   const html = isMarkdownName(e.name)

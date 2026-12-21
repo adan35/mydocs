@@ -48,7 +48,7 @@ export interface RichFocus {
 
 export interface RichApi {
   /** Applies an inline format to the selection in the block being edited. */
-  format(cmd: 'bold' | 'italic' | 'strike' | 'code' | 'link'): void;
+  format(cmd: 'bold' | 'italic' | 'strike' | 'highlight' | 'code' | 'link'): void;
   /** Explicitly changes the type of the focused block. */
   setType(type: BlockType): void;
   /** Moves the focused top-level block up or down. */
@@ -587,9 +587,11 @@ export function useRichEditing({
               ? 'code'
               : e.shiftKey && key === 'x'
                 ? 'strike'
-                : e.shiftKey && key === 'k'
-                  ? 'link'
-                  : null;
+                : e.shiftKey && key === 'h'
+                  ? 'highlight'
+                  : e.shiftKey && key === 'k'
+                    ? 'link'
+                    : null;
       if (fmt) {
         e.preventDefault();
         api.format(fmt);
@@ -809,7 +811,32 @@ export function useRichEditing({
       if (cmd === 'bold') document.execCommand('bold');
       else if (cmd === 'italic') document.execCommand('italic');
       else if (cmd === 'strike') document.execCommand('strikeThrough');
-      else if (cmd === 'code') {
+      else if (cmd === 'highlight') {
+        // No editor command for this: wrap the selection in the same element the renderer makes.
+        const sel = getSelection();
+        if (!sel?.rangeCount) return;
+        const inside = (
+          sel.anchorNode instanceof Element ? sel.anchorNode : sel.anchorNode?.parentElement
+        )?.closest('mark.md-highlight');
+        if (inside && s.host.contains(inside)) {
+          const text = document.createTextNode(inside.textContent ?? '');
+          inside.replaceWith(text);
+          sel.selectAllChildren(text.parentNode!);
+          sel.collapseToEnd();
+          return;
+        }
+        if (sel.isCollapsed) {
+          sel.modify('move', 'backward', 'word');
+          sel.modify('extend', 'forward', 'word');
+        }
+        const range = sel.getRangeAt(0);
+        const mark = document.createElement('mark');
+        mark.className = 'md-highlight';
+        mark.textContent = range.toString().trim() || 'highlight';
+        range.deleteContents();
+        range.insertNode(mark);
+        sel.selectAllChildren(mark);
+      } else if (cmd === 'code') {
         const sel = getSelection();
         if (!sel?.rangeCount) return;
         const inside = (

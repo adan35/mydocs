@@ -19,7 +19,9 @@ export type Route =
   /** Keep-style notes; `view` picks Reminders, Archive or Trash, `label` one label. */
   | { name: 'notes'; view?: 'reminders' | 'archive' | 'trash'; label?: string }
   /** `id` shows the local graph around one document. */
-  | { name: 'graph'; id?: string };
+  | { name: 'graph'; id?: string }
+  /** Opened by the clipper bookmarklet with a page to save: `title`, `url`, `text` (selected text). */
+  | { name: 'clip'; title?: string; url?: string; text?: string };
 
 export function parseHash(hash: string): Route {
   const [path = '', query = ''] = hash.replace(/^#\/?/, '').split('?');
@@ -65,6 +67,13 @@ export function parseHash(hash: string): Route {
         : { name: 'notes' };
     case 'graph':
       return rest[0] ? { name: 'graph', id: rest[0] } : { name: 'graph' };
+    case 'clip':
+      return {
+        name: 'clip',
+        title: params.get('title') ?? undefined,
+        url: params.get('url') ?? undefined,
+        text: params.get('text') ?? undefined,
+      };
     default:
       return { name: 'home' };
   }
@@ -78,6 +87,13 @@ export function routeToHash(r: Route): string {
       return r.id ? `#/folder/${encodeURIComponent(r.id)}` : '#/folder';
     case 'search':
       return `#/search?q=${encodeURIComponent(r.q)}`;
+    case 'clip': {
+      const p = new URLSearchParams();
+      if (r.title) p.set('title', r.title);
+      if (r.url) p.set('url', r.url);
+      if (r.text) p.set('text', r.text);
+      return `#/clip?${p}`;
+    }
     case 'tags':
       return r.tag ? `#/tags/${r.tag.split('/').map(encodeURIComponent).join('/')}` : '#/tags';
     case 'share':

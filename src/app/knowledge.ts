@@ -1,4 +1,4 @@
-import type { EntryId } from '@/domain/types';
+import type { Entry, EntryId } from '@/domain/types';
 import type { Tree } from '@/domain/tree';
 import { extractLinks, type RawLink } from '@/domain/links';
 import { extractTags } from '@/domain/tags';
@@ -6,10 +6,12 @@ import { baseName, isMarkdownName } from '@/domain/names';
 import { findMentions } from '@/domain/mentions';
 import { resolvePath } from '@/domain/paths';
 import { resolveWikiLink, wikiCandidates } from './workspace';
+import { extractAliases } from '@/domain/frontmatter';
 
 interface DocFacts {
   links: RawLink[];
   tags: string[];
+  aliases: string[];
 }
 
 /**
@@ -24,19 +26,68 @@ export class KnowledgeIndex {
   private resolved = new WeakMap<Tree, Map<string, EntryId | null>>();
   /** target → documents linking to it, rebuilt lazily when the tree or facts change. */
   private reverse: { tree: Tree; version: number; map: Map<EntryId, EntryId[]> } | null = null;
+  /** Alias (lower-case) → documents declaring it in `aliases:`. */
+  private aliasIndex = new Map<string, EntryId[]>();
 
   update(id: EntryId, name: string, text: string) {
     this.version++;
+    this.forgetAliases(id);
     if (!isMarkdownName(name)) {
       this.facts.delete(id);
       return;
     }
-    this.facts.set(id, { links: extractLinks(text), tags: extractTags(text) });
+    this.facts.set(id, { links: extractLinks(text), tags: extractTags(text), aliases: [] });
+    for (const a of extractAliases(text, name)) {
+      const key = a.toLowerCase();
+      this.facts.get(id)!.aliases.push(a);
+      const list = this.aliasIndex.get(key);
+      if (list) list.push(id);
+      else this.aliasIndex.set(key, [id]);
+    }
   }
 
   remove(id: EntryId) {
     this.version++;
     this.facts.delete(id);
+    this.forgetAliases(id);
+  }
+
+  private forgetAliases(id: EntryId) {
+    for (const [key, list] of this.aliasIndex) {
+      const i = list.indexOf(id);
+      if (i !== -1) list.splice(i, 1);
+      if (!list.length) this.aliasIndex.delete(key);
+    }
+  }
+
+  /** The `aliases:` names of a document, as written. */
+  aliasesOf(id: EntryId): string[] {
+    return this.facts.get(id)?.aliases ?? [];
+  }
+
+  /**
+   * Resolves `[[Target]]` by file name or path first, then by an alias. When several
+   * documents claim the same alias, Markdown files win and the first found is used
+   * (the Links panel reports the link as ambiguous).
+   */
+  resolveWiki(tree: Tree, target: string): Entry | undefined {
+    const byName = resolveWikiLink(tree, target);
+    if (byName) return byName;
+    if (target.includes('/')) return undefined;
+    let best: Entry | undefined;
+    for (const id of this.aliasIndex.get(target.trim().toLowerCase()) ?? []) {
+      const e = tree.get(id);
+      if (!e || tree.isTrashed(id)) continue;
+      if (!best || (isMarkdownName(e.name) && !isMarkdownName(best.name))) best = e;
+    }
+    return best;
+  }
+
+  /** Live documents an alias target could mean, beyond those named like it. */
+  aliasCandidates(tree: Tree, target: string): Entry[] {
+    return (this.aliasIndex.get(target.trim().toLowerCase()) ?? [])
+      .map((id) => tree.get(id))
+      .filter((e): e is NonNullable<typeof e> => !!e && !tree.isTrashed(e.id));
   }
 
   /** Markdown documents the index knows about (live and trashed). */
@@ -88,7 +139,7 @@ export class KnowledgeIndex {
     fromId: EntryId,
     link: Pick<RawLink, 'kind' | 'target'>,
   ): EntryId | undefined {
-    if (link.kind === 'wiki') return resolveWikiLink(tree, link.target)?.id;
+    if (link.kind === 'wiki') return this.resolveWiki(tree, link.target)?.id;
     const path = resolvePath(tree.dirOf(fromId), link.target);
     if (path === null) return undefined;
     const hit = tree.findByPath(path);
@@ -109,10 +160,20 @@ export class KnowledgeIndex {
       const key = link.target.trim().toLowerCase();
       if (seen.has(key)) continue;
       seen.add(key);
-      const candidates = wikiCandidates(tree, link.target).filter((e) => isMarkdownName(e.name));
+      const candidates = [
+        ...new Set([
+          ...wikiCandidates(tree, link.target).filter((e) => isMarkdownName(e.name)),
+          ...this.aliasCandidates(tree, link.target),
+        ]),
+      ];
       if (candidates.length > 1) out.push({ link, candidates: candidates.map((e) => e.id) });
     }
     return out;
+  }
+
+  /** True when `id` has at least one link that opens another live document. */
+  linkedFrom(tree: Tree, id: EntryId): boolean {
+    return this.outgoing(tree, id).some((o) => o.targetId !== undefined && o.targetId !== id);
   }
 
   outgoing(tree: Tree, id: EntryId): { link: RawLink; targetId?: EntryId }[] {

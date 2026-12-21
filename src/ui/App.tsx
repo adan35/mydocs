@@ -12,6 +12,10 @@ import { AppShell } from './layout/AppShell';
 import { DialogHost } from './dialogs/DialogHost';
 import { MenuHost } from './components/Menu';
 import { Toaster } from './components/Toaster';
+import { ImageCardHost } from './share/ImageCard';
+import { SprintPill } from './components/SprintPill';
+import { ClipView } from './clip/ClipView';
+import { listenForClips } from '@/app/clipper';
 import { UpdatePrompt } from './dialogs/UpdateDialog';
 import { startUpdateChecks } from '@/app/updates';
 import { useResolvedTheme } from './hooks';
@@ -46,6 +50,8 @@ function useLifecycle() {
     if (!session) return;
     let cancelled = false;
     const workspace = session.workspace;
+    // A clipper window asks this tab to save when it already has the workspace open.
+    const stopClips = listenForClips();
     void diskLinks.load(workspace.id, (id) => !!workspace.get(id));
     // Files changed on disk (in another app) show their new contents here.
     const stopWatching = diskLinks.watch();
@@ -89,6 +95,7 @@ function useLifecycle() {
       stopAsking();
       stopWatchingFolders();
       stopWatchingDeletions();
+      stopClips();
     };
   }, [session]);
 
@@ -157,6 +164,7 @@ function useLifecycle() {
 export function App() {
   const phase = useApp((s) => s.phase);
   const error = useApp((s) => s.error);
+  const route = useRouter((s) => s.route);
   useThemeAttribute();
   useLifecycle();
   useEffect(() => startUpdateChecks(), []);
@@ -185,6 +193,11 @@ export function App() {
       </div>
     );
   }
+
+  if (route.name === 'clip')
+    return (
+      <ClipView clip={{ title: route.title ?? '', url: route.url ?? '', text: route.text ?? '' }} />
+    );
 
   if (phase === 'elsewhere') {
     return (
@@ -239,6 +252,8 @@ export function App() {
       <UpdatePrompt />
       <DiskPermissionBanner />
       <Toaster />
+      <ImageCardHost />
+      <SprintPill />
     </>
   );
 }

@@ -139,6 +139,12 @@ export const SLASH_ITEMS: SlashItem[] = [
     template: '[${text}](${https://})',
   },
   {
+    label: 'Highlight',
+    detail: '==text==',
+    keywords: 'mark emphasize yellow',
+    template: '==${text}==',
+  },
+  {
     label: 'Link to document',
     detail: '[[Document]]',
     keywords: 'wiki internal note page',

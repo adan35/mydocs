@@ -12,6 +12,8 @@ export type DocCommand =
   | 'focus-editor'
   | 'insert-table'
   | 'panel-sheet'
+  /** Opens the share-image card for the selection or the block at the caret. */
+  | 'share-image'
   | `edit:${EditAction}`
   /** Runs an editing tool from the ribbon registry by id. */
   | `tool:${string}`

@@ -20,6 +20,8 @@ import { Page } from '../components/Page';
 import { FileIcon } from '../components/FileIcon';
 import { EntryList } from '../components/EntryList';
 import { WorkspaceSafety } from '../components/WorkspaceSafety';
+import { WritingCard } from './WritingCard';
+import { GettingStarted } from './GettingStarted';
 import './workspace-views.css';
 import { openMenuAt } from '../components/Menu';
 import { importSubmenu } from '../entry-menu';
@@ -117,6 +119,10 @@ export function HomeView() {
       </section>
 
       <WorkspaceSafety only="safe" />
+
+      <GettingStarted />
+
+      <WritingCard />
 
       {aonOn && (
         <Suspense fallback={null}>

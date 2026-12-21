@@ -30,6 +30,7 @@ import {
 import { editorActions } from '@/app/editor-store';
 import { dialogs } from '@/app/dialog-store';
 import { navigate } from '@/app/router';
+import { dayKey, getWritingLog } from '@/app/writing-stats';
 import { FileIcon } from '../components/FileIcon';
 import { relativeTime, useIndexVersion, useTree } from '../hooks';
 import { useAonEnabled } from '@/app/aon/enabled';
@@ -490,6 +491,7 @@ function DocInfo({ docId, text }: { docId: EntryId; text?: string }) {
           ['Characters', text.length.toLocaleString()],
           ['Lines', (text ? text.split('\n').length : 0).toLocaleString()],
           ['Reading time', `${Math.max(1, Math.round(words / 230))} min`],
+          ['Written today', (getWritingLog()[dayKey(Date.now())] ?? 0).toLocaleString()],
         ] as [string, React.ReactNode][])),
     [
       'Modified',

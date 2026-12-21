@@ -1,4 +1,4 @@
-import { Compartment, EditorState, type Extension } from '@codemirror/state';
+import { Compartment, EditorState, type Extension, type Range } from '@codemirror/state';
 import {
   EditorView,
   keymap,
@@ -11,6 +11,11 @@ import {
   crosshairCursor,
   placeholder,
   highlightSpecialChars,
+  Decoration,
+  ViewPlugin,
+  type DecorationSet,
+  type EditorView as CMEditorView,
+  type ViewUpdate,
 } from '@codemirror/view';
 import { defaultKeymap, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { searchKeymap, highlightSelectionMatches, search } from '@codemirror/search';
@@ -34,6 +39,8 @@ import {
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { languages } from '@codemirror/language-data';
 import { baseName, isMarkdownName } from '@/domain/names';
+import type { EntryId } from '@/domain/types';
+import type { Tree } from '@/domain/tree';
 import { extractHeadings } from '@/domain/outline';
 import { useSettings } from '@/app/settings-store';
 import { session, ws } from '@/app/app-store';
@@ -41,11 +48,38 @@ import { saveAttachment } from '@/app/attachments';
 import { toastError } from '@/app/toast-store';
 import { docIdFacet, docModel } from '@/app/doc-model';
 import { editorActions } from '@/app/editor-store';
-import { resolveWikiLink } from '@/app/workspace';
+import { resolveWikiTarget } from '@/app/wiki';
 import { markdownHighlight } from './highlight';
 import { slashCompletion } from './slash';
 import { aonCompletion, aonExtension } from '@/app/aon/inline';
 import { insertCodeBlock, insertLink, insertText, toggleLinePrefix, toggleWrap } from './commands';
+
+/** `==Highlight==` in Markdown: the parser has no node for it, so it's marked by text. */
+const HIGHLIGHT_RE = /(^|[^=\w])==([^=\n]+?)==(?!=)/g;
+const highlightMark = Decoration.mark({ class: 'cm-md-highlight' });
+const highlightPlugin = ViewPlugin.fromClass(
+  class {
+    decos: DecorationSet;
+    constructor(view: CMEditorView) {
+      this.decos = this.build(view);
+    }
+    update(u: ViewUpdate) {
+      this.decos = this.build(u.view);
+    }
+    build(view: CMEditorView) {
+      const builder: Range<Decoration>[] = [];
+      for (const r of view.visibleRanges) {
+        const text = view.state.sliceDoc(r.from, r.to);
+        for (const m of text.matchAll(HIGHLIGHT_RE)) {
+          const start = r.from + m.index + m[1]!.length;
+          builder.push(highlightMark.range(start, start + m[0].length - m[1]!.length));
+        }
+      }
+      return Decoration.set(builder, true);
+    }
+  },
+  { decorations: (v) => v.decos },
+);
 
 /**
  * Editor configuration shared by every document state, whether it is on screen or not.
@@ -71,7 +105,7 @@ function wikiAndTagCompletion(ctx: CompletionContext): CompletionResult | null {
   const heading = ctx.matchBefore(/\[\[[^\]\n#|]+#[^\]\n|]*/);
   if (heading) {
     const hash = heading.text.indexOf('#');
-    const target = resolveWikiLink(ws().tree, heading.text.slice(2, hash));
+    const target = resolveWikiTarget(ws().tree, heading.text.slice(2, hash));
     if (!target) return null;
     const text =
       target.id === docId ? ctx.state.doc.toString() : (ws().allTexts().get(target.id) ?? '');
@@ -100,7 +134,7 @@ function wikiAndTagCompletion(ctx: CompletionContext): CompletionResult | null {
       options: files
         .filter((e) => isMarkdownName(e.name))
         .slice(0, 2000)
-        .map((e) => {
+        .map((e): Completion => {
           const name = baseName(e.name);
           const duplicate = (counts.get(name.toLowerCase()) ?? 0) > 1;
           const dir = tree.dirOf(e.id);
@@ -113,8 +147,10 @@ function wikiAndTagCompletion(ctx: CompletionContext): CompletionResult | null {
             apply: applyWikiTarget(target),
             type: 'text',
             boost: duplicate ? -1 : 0,
-          } satisfies Completion;
-        }),
+          };
+        })
+        // Aliases from front matter complete too: the link reads as the alias and still opens the document.
+        .concat(aliasOptions(tree, docId)),
       validFor: /^[^\]\n]*$/,
     };
   }
@@ -130,6 +166,24 @@ function wikiAndTagCompletion(ctx: CompletionContext): CompletionResult | null {
     };
   }
   return null;
+}
+
+/** `aliases:` names of live documents other than the one being edited. */
+function aliasOptions(tree: Tree, docId: EntryId): Completion[] {
+  const knowledge = session().knowledge;
+  return knowledge
+    .documents()
+    .filter((id) => id !== docId && !tree.isTrashed(id))
+    .flatMap((id) => {
+      const entry = tree.get(id);
+      return knowledge.aliasesOf(id).map((alias): Completion => ({
+        label: alias,
+        detail: `alias of ${entry ? baseName(entry.name) : ''}`,
+        apply: applyWikiTarget(alias),
+        type: 'property',
+        boost: -2,
+      }));
+    });
 }
 
 /** Inserts a wiki link target, reusing the `]]` that bracket auto-closing already typed. */
@@ -411,6 +465,7 @@ export function configureLanguage(view: EditorView, fileName: string) {
       effects: langComp.reconfigure([
         label,
         markdown({ base: markdownLanguage, codeLanguages: languages, addKeymap: true }),
+        highlightPlugin,
         autocompletion({
           override: [wikiAndTagCompletion, slashCompletion, aonCompletion],
           icons: false,

@@ -45,6 +45,7 @@ export class WorkspaceSession {
         path,
         content: this.workspace.isEditable(e) ? text : '',
         tags: this.knowledge.tagsOf(e.id).join(' '),
+        aliases: this.knowledge.aliasesOf(e.id).join(' '),
       });
     }
     await this.search.addAll(docs);
@@ -70,6 +71,7 @@ export class WorkspaceSession {
       path,
       this.workspace.isEditable(e) ? text : '',
       this.knowledge.tagsOf(id),
+      this.knowledge.aliasesOf(id),
     );
   }
 

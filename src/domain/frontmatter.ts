@@ -1,4 +1,5 @@
 import { parse, stringify } from 'yaml';
+import { isMarkdownName } from './names';
 import { splitFrontMatter } from './markdown-scan';
 
 export type FrontMatter = Record<string, unknown>;
@@ -12,6 +13,28 @@ export function parseFrontMatter(src: string): FrontMatter | null {
   } catch {
     return null;
   }
+}
+
+/** An alias is one line of text without the characters a wiki link is made of. */
+const BAD_ALIAS = /[[\]#|\n\r]/;
+
+const usableAlias = (s: unknown): s is string =>
+  typeof s === 'string' && s.trim().length > 0 && !BAD_ALIAS.test(s) && s.trim().length <= 100;
+
+/**
+ * Other names a Markdown document answers to, from `aliases:` in its front matter
+ * (a string or a list). A `[[Link]]` that matches no file name resolves to an alias.
+ */
+export function extractAliases(src: string, name = 'notes.md'): string[] {
+  if (!isMarkdownName(name)) return [];
+  const data = parseFrontMatter(src)?.aliases;
+  const list = Array.isArray(data) ? data : [data];
+  const out: string[] = [];
+  for (const a of list) {
+    const v = usableAlias(a) ? a.trim() : null;
+    if (v && !out.some((x) => x.toLowerCase() === v.toLowerCase())) out.push(v);
+  }
+  return out;
 }
 
 /** Returns the document with its front matter replaced by `data` (removed if empty). */
