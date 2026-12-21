@@ -23,6 +23,7 @@ import { toast, toastError, useToasts } from './toast-store';
 import { useUi } from './ui-store';
 import { useSettings } from './settings-store';
 import { exportFile, exportHtml, exportText, exportZip } from './exporter';
+import { exportSite } from './publish';
 import { UNREADABLE_REASON, importItems, type ImportItem, type ImportResult } from './importer';
 import { canPrint, canRevealInFileManager, revealInFileManager } from '@/platform';
 import { sourcePaths } from './source-paths';
@@ -717,7 +718,7 @@ function dismissToast(id: number) {
 
 export async function exportEntry(
   id: EntryId | null,
-  format: 'file' | 'html' | 'zip' | 'pdf' | 'print' | 'txt',
+  format: 'file' | 'html' | 'zip' | 'pdf' | 'print' | 'txt' | 'site',
 ) {
   await editorActions.flushAll();
   const drafts = new Map(
@@ -728,6 +729,7 @@ export async function exportEntry(
   );
   await guard('Unable to export.', async () => {
     if (format === 'zip') return exportZip(ws(), id, drafts);
+    if (format === 'site') return exportSite(ws(), { rootId: id, drafts });
     if (!id) return;
     if (format === 'file') return exportFile(ws(), id, drafts.get(id));
     if (format === 'html') return exportHtml(ws(), id, drafts.get(id));

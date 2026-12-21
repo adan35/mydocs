@@ -2,7 +2,7 @@
  * Serializes rich-edited preview content back to inline Markdown.
  *
  * Only a small, explicit set of elements is understood: text, bold, italic,
- * strikethrough, inline code, links, wiki links, images, math, line breaks and a few
+ * strikethrough, highlight, inline code, links, wiki links, images, math, line breaks and a few
  * harmless inline HTML tags. Anything else makes `canSerialize` false, and the block
  * is edited as source instead, so unsupported syntax is never silently dropped.
  */
@@ -27,6 +27,7 @@ export function escapeText(text: string, opts: SerializeOptions = {}, atStart = 
   out = out.replace(/<(?=[A-Za-z/!?])/g, '\\<');
   if ((text.match(/\$/g) ?? []).length > 1) out = out.replace(/\$/g, '\\$');
   out = out.replace(/~~/g, '\\~\\~');
+  out = out.replace(/==/g, '\\=\\=');
   // Underscores only matter at word boundaries ("snake_case" is fine).
   out = out.replace(/(^|[^\p{L}\p{N}])_|_(?=$|[^\p{L}\p{N}])/gu, (m) => m.replace('_', '\\_'));
   if (opts.cell) out = out.replace(/\|/g, '\\|');
@@ -110,6 +111,10 @@ export function serializeInline(root: Node, opts: SerializeOptions = {}): string
       case 'DEL':
       case 'STRIKE':
         return wrap('~~');
+      case 'MARK':
+        // Only ==our== syntax; a raw <mark> stays HTML.
+        if (!el.classList.contains('md-highlight')) break;
+        return wrap('==');
       case 'CODE':
         out += codeSpan(el.textContent ?? '');
         return;

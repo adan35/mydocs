@@ -30,6 +30,7 @@ import {
   FileText,
   AlertCircle,
   LocateFixed,
+  Image as ImageIcon,
 } from 'lucide-react';
 import type { Entry, EntryId } from '@/domain/types';
 import { isMarkdownName } from '@/domain/names';
@@ -60,6 +61,9 @@ import type { RichFocus } from './rich-editing';
 import { openMenu, openMenuAt, type MenuEntry } from '../components/Menu';
 import { formatShortcut, useLayout, useTree } from '../hooks';
 import { copyPathSubmenu, entryMenu, exportSubmenu, showInExplorerItem } from '../entry-menu';
+import { docModel } from '@/app/doc-model';
+import { useImageCard } from '@/app/image-card-store';
+import { quoteSource } from '@/domain/quote';
 import { sendDocCommand } from '../doc-commands';
 import { Preview, type PreviewHandle } from './Preview';
 import { RightPanel } from './RightPanel';
@@ -381,7 +385,16 @@ function TextDocument({ entry, anchor }: { entry: Entry; anchor?: string }) {
       } else if (cmd.startsWith('style:')) applyBlockStyle(toolCtx, cmd.slice(6) as BlockType);
       else if (cmd === 'split' && isMd) setMode(mode === 'split' ? 'edit' : 'split');
       else if (cmd === 'focus-editor') editorRef.current?.focus();
-      else if (cmd === 'panel-sheet' && !readingMode) setOutlineSheet((v) => !v);
+      else if (cmd === 'share-image' && isMd) {
+        const state = docModel.state(id, buffer?.text ?? '');
+        const text = state ? state.doc.toString() : (buffer?.text ?? '');
+        const range = state?.selection.main;
+        const markdown = quoteSource(text, range?.from ?? 0, range?.to ?? 0);
+        if (markdown)
+          useImageCard
+            .getState()
+            .show({ title: entry.name.replace(/\.(md|markdown|mdx)$/i, ''), markdown });
+      } else if (cmd === 'panel-sheet' && !readingMode) setOutlineSheet((v) => !v);
       else if (cmd === 'insert-table' && isMd) {
         if (mode === 'preview' || mode === 'rich') setMode('edit');
         setTimeout(() => {
@@ -863,6 +876,15 @@ function DocHeader({
             label: 'Version history',
             icon: <History />,
             onSelect: () => void dialogs.history(entry.id),
+          },
+        ] as MenuEntry[])
+      : []),
+    ...(isMd
+      ? ([
+          {
+            label: 'Share as image',
+            icon: <ImageIcon />,
+            onSelect: () => sendDocCommand('share-image'),
           },
         ] as MenuEntry[])
       : []),

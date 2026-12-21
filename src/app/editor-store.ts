@@ -6,6 +6,8 @@ import { prefs } from './prefs';
 import { toastError, toast } from './toast-store';
 import { ownership } from './ownership';
 import { docModel } from './doc-model';
+import { recordWritten } from './writing-stats';
+import { markMilestone } from './milestones';
 import type { TransactionSpec } from '@codemirror/state';
 
 export type SaveStatus = 'loading' | 'load-error' | 'saved' | 'unsaved' | 'saving' | 'error';
@@ -243,6 +245,10 @@ export const editorActions = {
       try {
         await ws().saveText(id, text, b.recovering ? 'recovery' : 'edit');
         retries.delete(id);
+        if (!b.recovering) recordWritten(text, b.savedText);
+        // First-steps checklist: this document now links to another one.
+        if (!b.recovering && useApp.getState().session?.knowledge.linkedFrom(ws().tree, id))
+          markMilestone('linked');
         const cur = get().buffers[id];
         if (!cur) return;
         patchBuffer(id, {

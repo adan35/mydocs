@@ -50,6 +50,8 @@ export interface Settings {
   showAon: boolean;
   /** Hudhud, AON's animated mascot. */
   showHudhud: boolean;
+  /** Words to write a day; 0 turns the goal off (the streak and chart stay). */
+  dailyWordsGoal: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -78,6 +80,7 @@ export const DEFAULT_SETTINGS: Settings = {
   diskDeleteAction: 'ask',
   showAon: true,
   showHudhud: true,
+  dailyWordsGoal: 500,
 };
 
 /** Most lines a cell shows at each row height. */
@@ -108,6 +111,12 @@ function load(): Partial<Settings> {
   if (saved.palette !== undefined && !isPaletteId(saved.palette)) delete saved.palette;
   if (saved.tableRowHeight !== undefined && !(saved.tableRowHeight in ROW_LINES))
     delete saved.tableRowHeight;
+  if (
+    typeof saved.dailyWordsGoal !== 'number' ||
+    !Number.isFinite(saved.dailyWordsGoal) ||
+    saved.dailyWordsGoal < 0
+  )
+    saved.dailyWordsGoal = DEFAULT_SETTINGS.dailyWordsGoal;
   return saved;
 }
 
@@ -117,10 +126,10 @@ export const useSettings = create<SettingsState>((set) => ({
   update(patch) {
     set(patch);
     const { update: _u, reset: _r, ...rest } = useSettings.getState();
-    prefs.set(KEY, { ...rest, v: 3 });
+    prefs.set(KEY, { ...rest, v: 4 });
   },
   reset() {
     set(DEFAULT_SETTINGS);
-    prefs.set(KEY, { ...DEFAULT_SETTINGS, v: 3 });
+    prefs.set(KEY, { ...DEFAULT_SETTINGS, v: 4 });
   },
 }));

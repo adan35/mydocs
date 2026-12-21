@@ -39,7 +39,7 @@ import { editorActions } from './editor-store';
 import { ATTACHMENTS_FOLDER } from './attachments';
 import { documentHtml, downloadBlob } from './exporter';
 import { markdownToPlainText } from './search';
-import { resolveWikiLink } from './workspace';
+import { resolveWikiTarget } from './wiki';
 
 export type Preview =
   | { kind: 'markdown'; text: string; media?: Record<string, Blob> }
@@ -120,7 +120,7 @@ async function workspaceImages(
   for (const src of srcs) {
     if (isExternalHref(src) || src.startsWith('data:')) continue;
     const target = src.startsWith(WIKI_IMAGE)
-      ? resolveWikiLink(tree, src.slice(WIKI_IMAGE.length))
+      ? resolveWikiTarget(tree, src.slice(WIKI_IMAGE.length))
       : (() => {
           const path = resolvePath(dir, safeDecode(src.split('#')[0]!.split('?')[0]!));
           return path !== null ? tree.findByPath(path) : undefined;
@@ -432,7 +432,7 @@ async function exportableHtml(id: EntryId, base: string, md: string): Promise<st
   const tree = ws().tree;
   const fromDir = tree.dirOf(id);
   return documentHtml(base, md, (target) => {
-    const hit = resolveWikiLink(tree, target);
+    const hit = resolveWikiTarget(tree, target);
     return hit ? encodeHrefPath(relativePath(fromDir, tree.pathOf(hit.id))) : null;
   });
 }

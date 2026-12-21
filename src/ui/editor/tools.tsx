@@ -35,6 +35,7 @@ import {
   WrapText,
   Eraser,
   ListOrdered as GoTo,
+  Highlighter,
   Sheet,
   Sparkles,
 } from 'lucide-react';
@@ -120,6 +121,24 @@ function nodesAt(view: EditorView): Set<string> {
 function inRichCode(): boolean {
   const n = getSelection()?.anchorNode;
   return !!(n instanceof Element ? n : n?.parentElement)?.closest('.prose code');
+}
+
+/** The caret is inside a ==highlight== in rich editing. */
+function inRichHighlight(): boolean {
+  const n = getSelection()?.anchorNode;
+  return !!(n instanceof Element ? n : n?.parentElement)?.closest('.prose mark.md-highlight');
+}
+
+/** The selection sits between `==` markers in the source. */
+function sourceHighlighted(view: EditorView): boolean {
+  const { from, to } = view.state.selection.main;
+  const { doc } = view.state;
+  return (
+    from >= 2 &&
+    to + 2 <= doc.length &&
+    doc.sliceString(from - 2, from) === '==' &&
+    doc.sliceString(to, to + 2) === '=='
+  );
 }
 
 /** The block type at the cursor in source mode. */
@@ -310,6 +329,17 @@ export const TOOLS: Tool[] = [
         ? document.queryCommandState('strikeThrough')
         : !!c.view && nodesAt(c.view).has('Strikethrough'),
     run: (c) => (c.surface === 'rich' ? c.rich!.format('strike') : toggleWrap(c.view!, '~~')),
+  },
+  {
+    id: 'highlight',
+    label: 'Highlight',
+    icon: <Highlighter />,
+    group: 'inline',
+    shortcut: 'Mod+Shift+H',
+    when: anyMd,
+    pressed: (c) =>
+      c.surface === 'rich' ? inRichHighlight() : !!c.view && sourceHighlighted(c.view),
+    run: (c) => (c.surface === 'rich' ? c.rich!.format('highlight') : toggleWrap(c.view!, '==')),
   },
   {
     id: 'inline-code',

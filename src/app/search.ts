@@ -13,6 +13,8 @@ interface IndexedDoc {
   path: string;
   content: string;
   tags: string;
+  /** `aliases:` from front matter, so a search by another name finds the document. */
+  aliases: string;
 }
 
 /** Plain-text versions of Markdown content for snippets, built on first use. */
@@ -51,10 +53,10 @@ export class SearchIndex {
 
   private createMini() {
     return new MiniSearch<IndexedDoc>({
-      fields: ['name', 'path', 'tags', 'content'],
+      fields: ['name', 'aliases', 'path', 'tags', 'content'],
       storeFields: [],
       searchOptions: {
-        boost: { name: 4, tags: 3, path: 1.5, content: 1 },
+        boost: { name: 4, aliases: 3.5, tags: 3, path: 1.5, content: 1 },
         prefix: true,
         fuzzy: (term) => (term.length > 3 ? 0.2 : false),
         combineWith: 'AND',
@@ -73,11 +75,19 @@ export class SearchIndex {
     return this.docs.size;
   }
 
-  upsert(id: EntryId, name: string, path: string, content: string, tags: string[]) {
+  upsert(
+    id: EntryId,
+    name: string,
+    path: string,
+    content: string,
+    tags: string[],
+    aliases: string[] = [],
+  ) {
     const doc: IndexedDoc = {
       id,
       name,
       path,
+      aliases: aliases.join(' '),
       content: content.length > MAX_INDEXED_CHARS ? content.slice(0, MAX_INDEXED_CHARS) : content,
       tags: tags.join(' '),
     };
@@ -166,7 +176,12 @@ export class SearchIndex {
   /** Searches only names/paths: used by quick open. */
   suggestNames(query: string): EntryId[] {
     return this.mini
-      .search(query, { fields: ['name', 'path'], prefix: true, fuzzy: 0.2, combineWith: 'AND' })
+      .search(query, {
+        fields: ['name', 'aliases', 'path'],
+        prefix: true,
+        fuzzy: 0.2,
+        combineWith: 'AND',
+      })
       .map((r) => r.id as EntryId);
   }
 }
@@ -176,6 +191,8 @@ function snippetFor(doc: IndexedDoc, terms: string[]): Snippet | undefined {
   let plain = plainCache.get(doc);
   if (plain === undefined) {
     plain = markdownToPlainText(doc.content);
+    // Front matter is dropped above; keep its aliases so a hit on one reads as a line, not as YAML.
+    if (doc.aliases) plain = `Aliases: ${doc.aliases}\n${plain}`;
     plainCache.set(doc, plain);
   }
   return makeSnippet(plain, terms) ?? makeSnippet(doc.content, terms);
@@ -206,6 +223,7 @@ export function markdownToPlainText(src: string): string {
       .replace(/\[\^[^\]]+\]/g, '')
       .replace(/<[^>\n]+>/g, ' ')
       .replace(/\*\*|__|~~|`+|\$\$?/g, '')
+      .replace(/==/g, '')
       .replace(/(^|[^\w*])[*_](?=\S)/g, '$1')
       .replace(/(\S)[*_](?=[^\w*]|$)/g, '$1')
       .replace(/\s*\|\s*/g, ' · ')

@@ -1,4 +1,4 @@
-import { Download, Keyboard } from 'lucide-react';
+import { ClipboardPaste, Copy, Download, Keyboard } from 'lucide-react';
 import { useSettings, type Settings } from '@/app/settings-store';
 import { canWatchFolders } from '@/app/folder-sync';
 import { useApp } from '@/app/app-store';
@@ -10,7 +10,9 @@ import { Page } from '../components/Page';
 import { PaletteGrid } from '../components/ThemePicker';
 import { Row, Section } from '../components/Section';
 import { AccountSection, AiSection } from '../share/AccountSettings';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { bookmarklet } from '@/app/clipper';
+import { toast } from '@/app/toast-store';
 import { installedVersion, isNativeApp, updateMode } from '@/platform';
 import { checkNow, installUpdate, useUpdates } from '@/app/updates';
 import { navigate } from '@/app/router';
@@ -67,6 +69,56 @@ function Segmented<T extends string | number>({
         </button>
       ))}
     </div>
+  );
+}
+
+/** Installs the clipper bookmarklet. It has no use inside the desktop and mobile apps. */
+function ClipperSection() {
+  const link = useRef<HTMLAnchorElement>(null);
+  const appUrl = `${location.origin}${location.pathname}`;
+  useEffect(() => {
+    // Set as an attribute: a javascript: address isn't something JSX should carry.
+    link.current?.setAttribute('href', bookmarklet(appUrl));
+  }, [appUrl]);
+  if (isNativeApp) return null;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(bookmarklet(appUrl));
+      toast({
+        message: 'Bookmarklet copied. Paste it into a new bookmark’s address.',
+        tone: 'success',
+      });
+    } catch {
+      toast({
+        message: 'Copying was blocked. Drag the button to your bookmarks bar instead.',
+        tone: 'error',
+      });
+    }
+  };
+  return (
+    <Section
+      title="Web clipper"
+      description="Keep a page from any website as a note in your Inbox folder."
+    >
+      <Row
+        label="Clip to My Doc"
+        hint="Drag this button to your bookmarks bar, or right-click it and choose Bookmark link. On a page, select what matters and click the bookmark."
+      >
+        <div className="flex flex-wrap gap-2">
+          <a
+            ref={link}
+            className="btn btn-secondary cursor-grab"
+            onClick={(e) => e.preventDefault()}
+            title="Drag me to the bookmarks bar"
+          >
+            <ClipboardPaste size={16} aria-hidden /> Clip to My Doc
+          </a>
+          <button type="button" className="btn btn-secondary" onClick={() => void copy()}>
+            <Copy size={16} aria-hidden /> Copy
+          </button>
+        </div>
+      </Row>
+    </Section>
   );
 }
 
@@ -482,6 +534,27 @@ export function SettingsView() {
           />
         </Row>
       </Section>
+
+      <Section title="Writing">
+        <Row
+          label="Daily goal"
+          hint="Words to write a day, shown on Home with your streak. 0 turns the goal off."
+          htmlFor="daily-words-goal"
+        >
+          <input
+            id="daily-words-goal"
+            type="number"
+            min={0}
+            max={100000}
+            step={50}
+            className="input h-8 w-28"
+            value={s.dailyWordsGoal}
+            onChange={(e) => set({ dailyWordsGoal: Math.max(0, Number(e.target.value) || 0) })}
+          />
+        </Row>
+      </Section>
+
+      <ClipperSection />
 
       <Section title="Keyboard">
         <Row label="Keyboard shortcuts" hint="Custom shortcuts are planned for a later version.">
