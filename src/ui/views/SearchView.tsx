@@ -127,7 +127,7 @@ export function SearchView({ q }: { q: string }) {
         <input
           ref={input}
           type="search"
-          className="input h-11 pr-10 pl-10 text-[16px]"
+          className="input h-11 pr-18 pl-10 pointer-coarse:pr-24 text-[16px]"
           placeholder='Search everything. Try "exact phrase", tag:idea, modified:week'
           aria-label="Search everything"
           value={query}
@@ -136,28 +136,30 @@ export function SearchView({ q }: { q: string }) {
             if (e.key === 'Enter' && results.hits[0]) openHit(results.hits[0]);
           }}
         />
-        {query.trim() && (
-          <button
-            type="button"
-            className="icon-btn absolute top-1/2 right-9 -translate-y-1/2"
-            aria-pressed={isSaved}
-            aria-label={isSaved ? 'Remove from saved searches' : 'Save this search'}
-            title={isSaved ? 'Remove from saved searches' : 'Save this search'}
-            onClick={() => setSaved(toggleSavedSearch(query.trim()))}
-          >
-            <Star size={16} className={isSaved ? 'fill-current text-primary' : undefined} />
-          </button>
-        )}
-        {query && (
-          <button
-            type="button"
-            className="icon-btn absolute top-1/2 right-2 -translate-y-1/2"
-            aria-label="Clear search"
-            onClick={() => setQuery('')}
-          >
-            <X size={16} />
-          </button>
-        )}
+        <div className="absolute top-1/2 right-2 flex -translate-y-1/2">
+          {query.trim() && (
+            <button
+              type="button"
+              className="icon-btn"
+              aria-pressed={isSaved}
+              aria-label={isSaved ? 'Remove from saved searches' : 'Save this search'}
+              title={isSaved ? 'Remove from saved searches' : 'Save this search'}
+              onClick={() => setSaved(toggleSavedSearch(query.trim()))}
+            >
+              <Star size={16} className={isSaved ? 'fill-current text-primary' : undefined} />
+            </button>
+          )}
+          {query && (
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="Clear search"
+              onClick={() => setQuery('')}
+            >
+              <X size={16} />
+            </button>
+          )}
+        </div>
       </div>
       <div className="mb-5 flex flex-wrap items-center gap-1.5" role="group" aria-label="Filters">
         {TYPE_FILTERS.map((f, i) => (
@@ -165,7 +167,7 @@ export function SearchView({ q }: { q: string }) {
             key={f.label}
             type="button"
             aria-pressed={typeIdx === i}
-            className={`tap h-7 rounded-full border px-3 text-caption ${typeIdx === i ? 'border-ink bg-ink text-canvas' : 'border-hairline text-steel hover:bg-hover'}`}
+            className={`filter-pill tap h-7 rounded-full border px-3 text-caption ${typeIdx === i ? 'border-ink bg-ink text-canvas' : 'border-hairline text-steel hover:bg-hover'}`}
             onClick={() => setTypeIdx(typeIdx === i ? null : i)}
           >
             {f.label}

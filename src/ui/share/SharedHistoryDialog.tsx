@@ -45,7 +45,7 @@ export function SharedHistoryDialog({ entryId, onClose }: { entryId: EntryId; on
       ) : (
         <>
           <div className="mb-3 flex items-center gap-2">
-            <div role="tablist" className="flex rounded-md bg-surface p-0.5">
+            <div role="tablist" className="segmented">
               {(
                 [
                   ['changes', 'Changes'],
@@ -57,7 +57,7 @@ export function SharedHistoryDialog({ entryId, onClose }: { entryId: EntryId; on
                   type="button"
                   role="tab"
                   aria-selected={tab === id}
-                  className={`tap h-7 rounded-sm px-3 text-caption font-medium ${tab === id ? 'bg-canvas text-ink shadow-1' : 'text-steel hover:text-ink'}`}
+                  className="tap segment"
                   onClick={() => setTab(id)}
                 >
                   {label}

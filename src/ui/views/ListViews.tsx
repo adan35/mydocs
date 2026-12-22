@@ -143,13 +143,13 @@ export function TagsView({ tag }: { tag?: string }) {
       {tags.length ? (
         <ul className="flex flex-wrap gap-2">
           {tags.map((t) => (
-            <li key={t.tag}>
+            <li key={t.tag} className="max-w-full">
               <button
                 type="button"
-                className="tap flex h-8 items-center gap-2 rounded-md border border-hairline px-3 text-[14px] text-charcoal hover:bg-hover"
+                className="tap flex h-8 max-w-full items-center gap-2 rounded-md border border-hairline px-3 text-[14px] text-charcoal hover:bg-hover"
                 onClick={() => navigate({ name: 'tags', tag: t.tag })}
               >
-                <span className="text-tag-ink">#{t.tag}</span>
+                <span className="truncate text-tag-ink">#{t.tag}</span>
                 <span className="text-caption text-stone">{t.count}</span>
               </button>
             </li>
