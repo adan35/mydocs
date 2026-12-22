@@ -1,14 +1,7 @@
 import { create } from 'zustand';
 import { api, cloudAvailable, refreshAccount, useAccount } from './cloud';
+import { AI_PROVIDER_IDS, providerInfo, type AiProvider } from './ai-providers';
 import { prefs } from './prefs';
-
-export type AiProvider = 'anthropic' | 'openai' | 'local';
-
-export const AI_PROVIDERS: Record<AiProvider, { label: string; model: string }> = {
-  anthropic: { label: 'Anthropic (Claude)', model: 'claude-haiku-5-5' },
-  openai: { label: 'OpenAI', model: 'gpt-4o-mini' },
-  local: { label: 'Private: a model on this computer', model: '' },
-};
 
 /** Ollama's address. Any server that speaks the OpenAI chat format works (LM Studio, llama.cpp). */
 export const DEFAULT_LOCAL_URL = 'http://localhost:11434/v1';
@@ -19,6 +12,8 @@ export interface AiSettings {
   model: string;
   /** The user's own API key. It stays on this device and is only ever sent to the provider. */
   key: string;
+  /** The key and model of every other provider, so switching never sends a key to the wrong one. */
+  saved: Partial<Record<AiProvider, { key: string; model: string }>>;
   /** Private mode: where the model server runs. Nothing is sent anywhere else. */
   baseUrl: string;
 }
@@ -31,17 +26,45 @@ export interface AiRequest {
 
 const KEY = 'mydoc:ai';
 
-export const useAiSettings = create<AiSettings & { update(p: Partial<AiSettings>): void }>(
-  (set, get) => ({
+/** Reads saved settings, including those from before each provider had its own key. */
+export function loadAiSettings(raw: Partial<AiSettings>): AiSettings {
+  const s: AiSettings = {
     provider: 'anthropic',
     model: '',
     key: '',
     baseUrl: DEFAULT_LOCAL_URL,
-    ...prefs.get<Partial<AiSettings>>(KEY, {}),
+    saved: {},
+    ...raw,
+  };
+  if (!AI_PROVIDER_IDS.includes(s.provider))
+    return { ...s, provider: 'anthropic', key: '', model: '' };
+  // Private mode used to keep the cloud provider's key in the same place.
+  if (s.provider === 'local' && s.key) {
+    const owner = s.key.trim().startsWith('sk-ant-') ? 'anthropic' : 'openai';
+    s.saved = { [owner]: { key: s.key, model: '' }, ...s.saved };
+    s.key = '';
+  }
+  return s;
+}
+
+export const useAiSettings = create<AiSettings & { update(p: Partial<AiSettings>): void }>(
+  (set, get) => ({
+    ...loadAiSettings(prefs.get<Partial<AiSettings>>(KEY, {})),
     update(p) {
+      const old = get();
+      if (p.provider && p.provider !== old.provider) {
+        const saved: AiSettings['saved'] = {
+          ...old.saved,
+          [old.provider]: { key: old.key, model: old.model },
+        };
+        const next = saved[p.provider];
+        // The active key lives in one place only, so clearing it really deletes it.
+        delete saved[p.provider];
+        set({ key: '', model: '', ...next, saved });
+      }
       set(p);
-      const { provider, model, key, baseUrl } = get();
-      prefs.set(KEY, { provider, model, key, baseUrl });
+      const { provider, model, key, baseUrl, saved } = get();
+      prefs.set(KEY, { provider, model, key, baseUrl, saved });
     },
   }),
 );
@@ -53,6 +76,11 @@ export interface AiOptions {
   /** Gets the text as it arrives. The shared key returns the whole text at once. */
   onText?(chunk: string): void;
 }
+
+/** Some reasoning models answer in parts (thinking, then text) instead of one string. */
+type Content = string | { text?: string }[] | null | undefined;
+const textOf = (c: Content) =>
+  Array.isArray(c) ? c.map((part) => part.text ?? '').join('') : (c ?? '');
 
 /** Reads a provider's server-sent events and passes each piece of text on. */
 async function readStream(
@@ -72,7 +100,7 @@ async function readStream(
     let ev: {
       type?: string;
       delta?: { text?: string };
-      choices?: { delta?: { content?: string } }[];
+      choices?: { delta?: { content?: Content } }[];
       error?: { message?: string };
     };
     try {
@@ -86,7 +114,7 @@ async function readStream(
         ? ev.type === 'content_block_delta'
           ? (ev.delta?.text ?? '')
           : ''
-        : (ev.choices?.[0]?.delta?.content ?? '');
+        : textOf(ev.choices?.[0]?.delta?.content);
     if (chunk) {
       all += chunk;
       onText(chunk);
@@ -139,6 +167,47 @@ export function thinkFilter() {
 
 const localUrl = (base: string) => base.trim().replace(/\/+$/, '') || DEFAULT_LOCAL_URL;
 
+/** Room for hidden reasoning, which most open models count as part of the answer's length. */
+const THINKING_TOKENS = 2048;
+
+interface Reply {
+  error?: { message?: string } | string;
+  message?: unknown;
+  content?: { text?: string }[];
+  choices?: { message?: { content?: Content } }[];
+}
+
+function authHeaders(provider: AiProvider, key: string): Record<string, string> {
+  // A local server needs no key, and the key saved for a cloud provider is never sent to it.
+  if (provider === 'local') return {};
+  if (provider !== 'anthropic') return { authorization: `Bearer ${key.trim()}` };
+  return {
+    'x-api-key': key.trim(),
+    'anthropic-version': '2023-06-01',
+    // Required by Anthropic for calls made from a browser with the user's own key.
+    'anthropic-dangerous-direct-browser-access': 'true',
+  };
+}
+
+/** The models the chosen provider offers, for suggestions. Empty when it can't say. */
+export async function listModels(signal?: AbortSignal): Promise<string[]> {
+  const { provider, key, baseUrl } = useAiSettings.getState();
+  if (provider !== 'local' && !key.trim()) return [];
+  try {
+    const base = provider === 'local' ? localUrl(baseUrl) : providerInfo(provider).url;
+    const res = await fetch(`${base}/models${provider === 'anthropic' ? '?limit=1000' : ''}`, {
+      headers: authHeaders(provider, key),
+      signal,
+    });
+    const body = (await res.json()) as { data?: { id: string }[] } | { id: string }[];
+    const list = Array.isArray(body) ? body : (body.data ?? []);
+    // Gemini lists "models/name"; both forms work, the short one is easier to read.
+    return list.map((m) => m.id.replace(/^models\//, '')).sort();
+  } catch {
+    return [];
+  }
+}
+
 /** Where a request would be paid for, for showing the user. */
 export function aiSource(): 'local' | 'own-key' | 'default-key' | 'sign-in' | 'none' {
   const { provider, model } = useAiSettings.getState();
@@ -165,20 +234,15 @@ export async function complete(
   if (local && !model.trim())
     throw new AiError('Choose the model your local server should use in Settings.');
   if (local || key.trim()) {
-    const m = model.trim() || AI_PROVIDERS[provider].model;
+    const info = providerInfo(provider);
+    const m = model.trim() || info.model;
     const stream = !!opts.onText;
     const call = () =>
       provider === 'anthropic'
-        ? fetch('https://api.anthropic.com/v1/messages', {
+        ? fetch(`${info.url}/messages`, {
             method: 'POST',
             signal: opts.signal,
-            headers: {
-              'x-api-key': key.trim(),
-              'anthropic-version': '2023-06-01',
-              // Required by Anthropic for calls made from a browser with the user's own key.
-              'anthropic-dangerous-direct-browser-access': 'true',
-              'content-type': 'application/json',
-            },
+            headers: { ...authHeaders(provider, key), 'content-type': 'application/json' },
             body: JSON.stringify({
               model: m,
               max_tokens: maxTokens,
@@ -187,29 +251,22 @@ export async function complete(
               messages: req.messages,
             }),
           })
-        : fetch(
-            local
-              ? `${localUrl(baseUrl)}/chat/completions`
-              : 'https://api.openai.com/v1/chat/completions',
-            {
-              method: 'POST',
-              signal: opts.signal,
-              // A local server needs no key, and the key saved for a cloud provider is never sent to it.
-              headers: {
-                ...(local ? {} : { authorization: `Bearer ${key.trim()}` }),
-                'content-type': 'application/json',
-              },
-              body: JSON.stringify({
-                model: m,
-                ...(local ? { max_tokens: maxTokens } : { max_completion_tokens: maxTokens }),
-                ...(stream ? { stream } : {}),
-                messages: [
-                  ...(req.system ? [{ role: 'system', content: req.system }] : []),
-                  ...req.messages,
-                ],
-              }),
-            },
-          );
+        : fetch(`${local ? localUrl(baseUrl) : info.url}/chat/completions`, {
+            method: 'POST',
+            signal: opts.signal,
+            headers: { ...authHeaders(provider, key), 'content-type': 'application/json' },
+            body: JSON.stringify({
+              model: m,
+              ...(provider === 'openai'
+                ? { max_completion_tokens: maxTokens }
+                : { max_tokens: local ? maxTokens : maxTokens + THINKING_TOKENS }),
+              ...(stream ? { stream } : {}),
+              messages: [
+                ...(req.system ? [{ role: 'system', content: req.system }] : []),
+                ...req.messages,
+              ],
+            }),
+          });
     let res: Response;
     try {
       res = await call();
@@ -218,12 +275,14 @@ export async function complete(
       throw new AiError(
         local
           ? `Could not reach the model server at ${localUrl(baseUrl)}. Is it running, and does it allow this site? (Ollama: set OLLAMA_ORIGINS.)`
-          : 'Could not reach the AI provider. Check your connection.',
+          : `Could not reach ${info.label}. Check your connection. If other providers work, ${info.label} may be refusing calls from a browser.`,
       );
     }
     const via = local ? 'local' : 'own-key';
+    // Open models may print their thinking; Anthropic and OpenAI never do.
+    const thinks = provider !== 'anthropic' && provider !== 'openai';
     if (stream && res.ok) {
-      if (!local) return { text: await readStream(res, provider, opts.onText!), via };
+      if (!thinks) return { text: await readStream(res, provider, opts.onText!), via };
       const think = thinkFilter();
       let text = '';
       const show = (t: string) => {
@@ -235,21 +294,20 @@ export async function complete(
       show(think.end());
       return { text: text.trimStart(), via };
     }
-    const data = (await res.json().catch(() => null)) as {
-      error?: { message?: string } | string;
-      content?: { text?: string }[];
-      choices?: { message?: { content?: string } }[];
-    } | null;
+    const raw = (await res.json().catch(() => null)) as Reply | Reply[] | null;
+    // Google wraps its errors in a list.
+    const data = Array.isArray(raw) ? raw[0] : raw;
     if (!res.ok)
       throw new AiError(
         (typeof data?.error === 'string' ? data.error : data?.error?.message) ??
+          (typeof data?.message === 'string' ? data.message : undefined) ??
           `The AI provider returned an error (${res.status}).`,
       );
     const text =
       provider === 'anthropic'
         ? (data?.content ?? []).map((c) => c.text ?? '').join('')
-        : (data?.choices?.[0]?.message?.content ?? '');
-    if (!local) return { text, via };
+        : textOf(data?.choices?.[0]?.message?.content);
+    if (!thinks) return { text, via };
     const think = thinkFilter();
     return { text: (think.push(text) + think.end()).trimStart(), via };
   }

@@ -1,7 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import { signOut, useAccount, cloudAvailable } from '@/app/cloud';
 import { isNativeApp } from '@/platform';
-import { AI_PROVIDERS, AiError, complete, useAiSettings, type AiProvider } from '@/app/ai';
+import { AiError, complete, listModels, useAiSettings, type AiSettings } from '@/app/ai';
+import { providerInfo } from '@/app/ai-providers';
+import { useUi } from '@/app/ui-store';
 import { navigate } from '@/app/router';
 import { Row, Section } from '../components/Section';
 import { SignIn } from './SignIn';
@@ -55,6 +58,12 @@ export function AccountSection() {
   );
 }
 
+/** False once the user has moved on to another provider, key or server. */
+const sameSource = (asked: AiSettings) => {
+  const now = useAiSettings.getState();
+  return now.provider === asked.provider && now.key === asked.key && now.baseUrl === asked.baseUrl;
+};
+
 export function AiSection() {
   const ai = useAiSettings();
   const user = useAccount((s) => s.user);
@@ -64,21 +73,37 @@ export function AiSection() {
   const [testing, setTesting] = useState(false);
   const local = ai.provider === 'local';
   const hasOwn = !local && !!ai.key.trim();
+  const info = providerInfo(ai.provider);
+  const [models, setModels] = useState<string[]>([]);
+  // A result or a model list belongs to the provider and key it came from.
+  useEffect(() => {
+    setTest(null);
+    setModels([]);
+  }, [ai.provider, ai.key, ai.baseUrl]);
+  const suggestModels = async () => {
+    if (models.length) return;
+    const asked = useAiSettings.getState();
+    const found = await listModels();
+    if (sameSource(asked)) setModels(found);
+  };
 
   const runTest = async () => {
     setTesting(true);
     setTest(null);
+    const asked = useAiSettings.getState();
     try {
       await complete({
         messages: [{ role: 'user', content: 'Reply with the single word: ok' }],
         maxTokens: 8,
       });
-      setTest({ ok: true, text: local ? 'The model answered.' : 'The key works.' });
+      if (sameSource(asked))
+        setTest({ ok: true, text: local ? 'The model answered.' : 'The key works.' });
     } catch (e) {
-      setTest({
-        ok: false,
-        text: e instanceof AiError || e instanceof Error ? e.message : 'The test failed.',
-      });
+      if (sameSource(asked))
+        setTest({
+          ok: false,
+          text: e instanceof AiError || e instanceof Error ? e.message : 'The test failed.',
+        });
     } finally {
       setTesting(false);
     }
@@ -94,24 +119,35 @@ export function AiSection() {
       }
     >
       <Row label="Provider" htmlFor="ai-provider">
-        <select
+        <button
           id="ai-provider"
-          className="input"
-          value={ai.provider}
-          onChange={(e) => ai.update({ provider: e.target.value as AiProvider })}
+          type="button"
+          className="input flex items-center justify-between gap-2 text-left"
+          aria-haspopup="dialog"
+          aria-label={`Provider: ${info.label}`}
+          onClick={() => useUi.getState().setOverlay('ai-provider')}
         >
-          {Object.entries(AI_PROVIDERS).map(([id, p]) => (
-            <option key={id} value={id}>
-              {p.label}
-            </option>
-          ))}
-        </select>
+          <span className="truncate">{info.label}</span>
+          <ChevronDown size={16} className="shrink-0 text-steel" aria-hidden />
+        </button>
       </Row>
       {!local && (
         <Row
           label="API key"
           htmlFor="ai-key"
-          hint="Stored unencrypted in this browser's local storage."
+          hint={
+            <>
+              Stored unencrypted in this browser&apos;s local storage.{' '}
+              <a
+                className="font-medium text-primary underline-offset-2 hover:underline"
+                href={info.keyUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Get a key from {info.label}
+              </a>
+            </>
+          }
         >
           <div className="flex w-full gap-2">
             <input
@@ -120,12 +156,9 @@ export function AiSection() {
               type={show ? 'text' : 'password'}
               autoComplete="off"
               spellCheck={false}
-              placeholder={ai.provider === 'anthropic' ? 'sk-ant-…' : 'sk-…'}
+              placeholder={`Paste your ${info.label} key`}
               value={ai.key}
-              onChange={(e) => {
-                setTest(null);
-                ai.update({ key: e.target.value });
-              }}
+              onChange={(e) => ai.update({ key: e.target.value })}
             />
             <button type="button" className="btn btn-secondary" onClick={() => setShow((v) => !v)}>
               {show ? 'Hide' : 'Show'}
@@ -154,7 +187,7 @@ export function AiSection() {
         hint={
           local
             ? 'The model your server has, for example llama3.2 (see ollama list).'
-            : `Leave empty to use ${AI_PROVIDERS[ai.provider].model}.`
+            : `Leave empty to use ${info.model}.`
         }
       >
         <input
@@ -162,8 +195,16 @@ export function AiSection() {
           className="input"
           value={ai.model}
           spellCheck={false}
+          autoComplete="off"
+          list="ai-models"
+          onFocus={() => void suggestModels()}
           onChange={(e) => ai.update({ model: e.target.value })}
         />
+        <datalist id="ai-models">
+          {models.map((m) => (
+            <option key={m} value={m} />
+          ))}
+        </datalist>
       </Row>
       <Row
         label={local ? 'Private mode' : hasOwn ? 'Using your own key' : 'No key added'}

@@ -11,7 +11,7 @@ import { Sidebar } from './Sidebar';
 import { TabBar } from './TabBar';
 import { MobileNav } from './MobileNav';
 import { MenuBar, MenuButton } from './MenuBar';
-import { CommandPalette, QuickOpen } from './Palette';
+import { AiProviderPicker, CommandPalette, QuickOpen } from './Palette';
 import { ShareLanding, SharedWithMe } from '../share/ShareViews';
 import { HomeView } from '../views/HomeView';
 import { FolderView } from '../views/FolderView';
@@ -363,6 +363,7 @@ export function AppShell() {
       </div>
       {overlay === 'palette' && <CommandPalette />}
       {overlay === 'quickopen' && <QuickOpen />}
+      {overlay === 'ai-provider' && <AiProviderPicker />}
       <NoteHost />
       {aonDialog && (
         <Suspense fallback={null}>

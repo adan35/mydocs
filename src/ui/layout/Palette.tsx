@@ -1,12 +1,14 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { CornerDownLeft, Search } from 'lucide-react';
+import { Check, Cloud, CornerDownLeft, Laptop, Search } from 'lucide-react';
 import type { EntryId } from '@/domain/types';
 import { useUi } from '@/app/ui-store';
 import { session, useApp } from '@/app/app-store';
 import { openEntry } from '@/app/actions';
 import { editorActions } from '@/app/editor-store';
 import { navigate } from '@/app/router';
+import { useAiSettings } from '@/app/ai';
+import { providerInfo, searchProviders } from '@/app/ai-providers';
 import { FileIcon } from '../components/FileIcon';
 import { Highlight } from '../components/Highlight';
 import { fuzzyScore } from '../components/fuzzy';
@@ -33,6 +35,7 @@ function PaletteFrame({
   items,
   footer,
   emptyText,
+  start = 0,
 }: {
   label: string;
   placeholder: string;
@@ -41,8 +44,10 @@ function PaletteFrame({
   items: Item[];
   footer?: ReactNode;
   emptyText: string;
+  /** The row highlighted before anything is typed. */
+  start?: number;
 }) {
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(start);
   const listId = useId();
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -52,7 +57,7 @@ function PaletteFrame({
   // Released before a command runs and again on unmount; the lock tolerates both.
   const unlock = useRef<() => void>(() => {});
   const close = () => useUi.getState().setOverlay(null);
-  useEffect(() => setIndex(0), [query]);
+  useEffect(() => setIndex(query ? 0 : start), [query, start]);
   useEffect(() => {
     unlock.current = lockBackground();
     return () => {
@@ -348,6 +353,49 @@ export function QuickOpen() {
           </span>
         </>
       }
+    />
+  );
+}
+
+export function AiProviderPicker() {
+  const [query, setQuery] = useState('');
+  const ai = useAiSettings();
+  const items = searchProviders(query).map<Item>(({ id, via }) => {
+    const p = providerInfo(id);
+    const current = id === ai.provider;
+    const hasKey = id !== 'local' && !!(current ? ai.key : ai.saved[id]?.key)?.trim();
+    return {
+      key: id,
+      group: query.trim() ? undefined : p.group,
+      icon: id === 'local' ? <Laptop /> : <Cloud />,
+      title: p.label,
+      subtitle: via ? `Includes ${via}` : p.about,
+      hint: (hasKey || current) && (
+        <span className="flex shrink-0 items-center gap-1.5 text-xs text-steel">
+          {hasKey && 'Key added'}
+          {current && (
+            <>
+              <Check size={14} aria-hidden />
+              <span className="sr-only">Selected</span>
+            </>
+          )}
+        </span>
+      ),
+      run: () => ai.update({ provider: id }),
+    };
+  });
+  return (
+    <PaletteFrame
+      label="Choose AI provider"
+      placeholder="Search, like Gemini or Kimi…"
+      query={query}
+      setQuery={setQuery}
+      items={items}
+      start={Math.max(
+        0,
+        items.findIndex((i) => i.key === ai.provider),
+      )}
+      emptyText="No match. OpenRouter reaches most other models with one key."
     />
   );
 }
