@@ -73,6 +73,23 @@ describe('calls', () => {
       expect(id === 'openai' ? body.max_completion_tokens : body.max_tokens).toBeGreaterThan(99);
     },
   );
+  it('uses the typed model instead of the default, with room to think', async () => {
+    use('anthropic');
+    const f = reply({
+      content: [
+        { type: 'thinking', thinking: '' },
+        { type: 'text', text: 'A' },
+      ],
+    });
+    vi.stubGlobal('fetch', f);
+    const sent = (n: number) => JSON.parse(f.mock.calls[n]![1].body as string);
+    expect((await complete({ messages: ask, maxTokens: 100 })).text).toBe('A');
+    expect(sent(0).model).toBe('claude-opus-5-6');
+    expect(sent(0).max_tokens).toBeGreaterThan(4096);
+    useAiSettings.getState().update({ model: 'claude-haiku-5-5' });
+    await complete({ messages: ask });
+    expect(sent(1).model).toBe('claude-haiku-5-5');
+  });
   it('hides thinking, whether tagged or sent as parts', async () => {
     use('groq');
     vi.stubGlobal('fetch', reply({ choices: [{ message: { content: '<think>x</think>\nA' } }] }));

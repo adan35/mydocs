@@ -9,7 +9,7 @@ interface Provider {
   label: string;
   group: 'Popular' | 'More providers' | 'On this computer';
   about: string;
-  /** Used when the Model box is empty. */
+  /** The provider's main general model, used until the user types another in the Model box. */
   model: string;
   /** Everything except Anthropic speaks the OpenAI chat format under this address. */
   url: string;
@@ -24,8 +24,8 @@ export const AI_PROVIDERS = {
   anthropic: {
     label: 'Anthropic (Claude)',
     group: 'Popular',
-    about: 'Claude Haiku, Sonnet and Opus',
-    model: 'claude-haiku-5-5',
+    about: 'Claude Opus, Sonnet and Haiku',
+    model: 'claude-opus-5-6',
     url: 'https://api.anthropic.com/v1',
     keyUrl: 'https://platform.claude.com/settings/keys',
     keywords: ['haiku', 'sonnet', 'opus', 'fable'],
@@ -34,7 +34,7 @@ export const AI_PROVIDERS = {
     label: 'OpenAI',
     group: 'Popular',
     about: 'The GPT models behind ChatGPT',
-    model: 'gpt-4o-mini',
+    model: 'gpt-6.2-sol',
     url: 'https://api.openai.com/v1',
     keyUrl: 'https://platform.openai.com/api-keys',
     keywords: ['chatgpt', 'gpt'],
@@ -43,7 +43,7 @@ export const AI_PROVIDERS = {
     label: 'Google Gemini',
     group: 'Popular',
     about: 'Gemini Flash and Pro',
-    model: 'gemini-flash-lite-latest',
+    model: 'gemini-flash-latest',
     url: 'https://generativelanguage.googleapis.com/v1beta/openai',
     keyUrl: 'https://aistudio.google.com/apikey',
     keywords: ['gemma', 'ai studio'],
@@ -100,7 +100,7 @@ export const AI_PROVIDERS = {
     label: 'Fireworks AI',
     group: 'More providers',
     about: 'Hosted open models',
-    model: 'accounts/fireworks/models/glm-5p3-flash',
+    model: 'accounts/fireworks/models/glm-5p3',
     url: 'https://api.fireworks.ai/inference/v1',
     keyUrl: 'https://app.fireworks.ai',
     keywords: ['open models'],
@@ -118,7 +118,7 @@ export const AI_PROVIDERS = {
     label: 'Mistral AI',
     group: 'More providers',
     about: 'Mistral Small, Medium and Large',
-    model: 'mistral-small-latest',
+    model: 'mistral-large-latest',
     url: 'https://api.mistral.ai/v1',
     keyUrl: 'https://console.mistral.ai',
     keywords: ['magistral', 'ministral', 'codestral', 'le chat'],
@@ -127,7 +127,7 @@ export const AI_PROVIDERS = {
     label: 'Together AI',
     group: 'More providers',
     about: 'Hosted open models',
-    model: 'Qwen/Qwen3.5-9B',
+    model: 'zai-org/GLM-5.3',
     url: 'https://api.together.ai/v1',
     keyUrl: 'https://api.together.ai',
     keywords: ['open models'],
@@ -136,7 +136,7 @@ export const AI_PROVIDERS = {
     label: 'xAI (Grok)',
     group: 'More providers',
     about: 'The Grok models',
-    model: 'grok-4.3',
+    model: 'grok-4.7',
     url: 'https://api.x.ai/v1',
     keyUrl: 'https://console.x.ai',
     keywords: ['twitter'],

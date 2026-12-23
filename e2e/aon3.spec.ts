@@ -222,7 +222,13 @@ test('Settings: search for an AI provider, each keeps its own key', async ({ pag
   const key = page.getByLabel('API key');
   await expect(key).toHaveValue('');
   await key.fill('gsk_new');
-  await page.getByLabel('Model', { exact: true }).focus();
+  // The model follows the provider until the user types one; clearing it goes back.
+  const model = page.getByLabel('Model', { exact: true });
+  await expect(model).toHaveAttribute('placeholder', 'openai/gpt-oss-120b');
+  await model.fill('my-model');
+  await expect(page.getByText('Clear it to go back to openai/gpt-oss-120b.')).toBeVisible();
+  await model.fill('');
+  await expect(page.getByText('Picked for Groq.')).toBeVisible();
   await expect(page.locator('#ai-models option').first()).toHaveAttribute('value', 'model-a');
   await page.getByRole('button', { name: 'Test', exact: true }).click();
   await expect(page.getByText('The key works.')).toBeVisible();
@@ -234,6 +240,7 @@ test('Settings: search for an AI provider, each keeps its own key', async ({ pag
   await expect(picker.getByRole('option', { name: /Anthropic/ })).toContainText('Key added');
   await picker.getByRole('option', { name: /Anthropic/ }).click();
   await expect(key).toHaveValue('sk-ant-old');
+  await expect(model).toHaveAttribute('placeholder', 'claude-opus-5-6');
 });
 
 test('dictation fills the AON chat and a new note, and says where the audio may go', async ({

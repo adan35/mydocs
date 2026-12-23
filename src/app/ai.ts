@@ -167,8 +167,8 @@ export function thinkFilter() {
 
 const localUrl = (base: string) => base.trim().replace(/\/+$/, '') || DEFAULT_LOCAL_URL;
 
-/** Room for hidden reasoning, which most open models count as part of the answer's length. */
-const THINKING_TOKENS = 2048;
+/** Room for hidden reasoning, which today's models count as part of the answer's length. */
+const THINKING_TOKENS = 8192;
 
 interface Reply {
   error?: { message?: string } | string;
@@ -245,7 +245,7 @@ export async function complete(
             headers: { ...authHeaders(provider, key), 'content-type': 'application/json' },
             body: JSON.stringify({
               model: m,
-              max_tokens: maxTokens,
+              max_tokens: maxTokens + THINKING_TOKENS,
               ...(stream ? { stream } : {}),
               ...(req.system ? { system: req.system } : {}),
               messages: req.messages,
@@ -258,7 +258,7 @@ export async function complete(
             body: JSON.stringify({
               model: m,
               ...(provider === 'openai'
-                ? { max_completion_tokens: maxTokens }
+                ? { max_completion_tokens: maxTokens + THINKING_TOKENS }
                 : { max_tokens: local ? maxTokens : maxTokens + THINKING_TOKENS }),
               ...(stream ? { stream } : {}),
               messages: [

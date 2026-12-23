@@ -187,15 +187,21 @@ export function AiSection() {
         hint={
           local
             ? 'The model your server has, for example llama3.2 (see ollama list).'
-            : `Leave empty to use ${info.model}.`
+            : !hasOwn && user && usage?.defaultKey
+              ? `The free allowance uses this site's model. With your own key: ${ai.model.trim() || info.model}.`
+              : ai.model.trim()
+                ? `Your choice. Clear it to go back to ${info.model}.`
+                : `Picked for ${info.label}. Type another to change it.`
         }
       >
         <input
           id="ai-model"
-          className="input"
+          className="input placeholder:text-ink placeholder:opacity-100"
           value={ai.model}
           spellCheck={false}
           autoComplete="off"
+          // The provider's own model, shown as chosen until the user types another.
+          placeholder={info.model}
           list="ai-models"
           onFocus={() => void suggestModels()}
           onChange={(e) => ai.update({ model: e.target.value })}
