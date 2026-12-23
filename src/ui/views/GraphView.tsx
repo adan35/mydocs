@@ -501,15 +501,11 @@ export function GraphView({ focusId }: { focusId?: string }) {
         role="group"
         aria-label="Graph options"
       >
-        <div
-          className="flex rounded-md border border-hairline p-0.5"
-          role="group"
-          aria-label="Scope"
-        >
+        <div className="segmented" role="group" aria-label="Scope">
           <button
             type="button"
             aria-pressed={!local}
-            className={`tap h-6 rounded-sm px-3 text-caption ${!local ? 'bg-ink text-canvas' : 'text-steel hover:bg-hover'}`}
+            className="tap segment"
             onClick={() => navigate({ name: 'graph' }, { replace: true })}
           >
             Whole workspace
@@ -519,7 +515,7 @@ export function GraphView({ focusId }: { focusId?: string }) {
             aria-pressed={local}
             disabled={!localTarget || !tree.get(localTarget)}
             title={localTarget ? undefined : 'Open a document first'}
-            className={`tap h-6 rounded-sm px-3 text-caption disabled:opacity-40 ${local ? 'bg-ink text-canvas' : 'text-steel hover:bg-hover'}`}
+            className="tap segment"
             onClick={() =>
               localTarget && navigate({ name: 'graph', id: localTarget }, { replace: true })
             }
@@ -609,7 +605,7 @@ export function GraphView({ focusId }: { focusId?: string }) {
           role="img"
           aria-label={`Graph of ${graph.ids.length} linked documents. The list below has the same documents.`}
         />
-        <div className="absolute top-2 right-2 flex w-[min(260px,calc(100%-1rem))] items-center gap-1 rounded-lg border border-hairline bg-canvas px-2 shadow-1">
+        <div className="absolute top-2 right-2 flex w-[min(260px,calc(100%-1rem))] items-center gap-1 rounded-lg border border-hairline-strong bg-canvas px-2">
           <Search size={14} className="shrink-0 text-steel" aria-hidden />
           <input
             className="tap h-8 min-w-0 flex-1 bg-transparent text-[13px] outline-none"

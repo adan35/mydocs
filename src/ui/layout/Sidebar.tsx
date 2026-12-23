@@ -103,7 +103,7 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
         className="scroll-area min-h-12 shrink-0"
         style={{ height: navHeight ?? undefined, maxHeight: 'calc(100% - 9rem)' }}
       >
-        <div className="px-2 pt-1 pb-2">
+        <div className="sidebar-nav px-2 pt-1 pb-2">
           <button
             type="button"
             className="sidebar-new mb-1.5"
@@ -114,8 +114,8 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
               void A.chooseNewDocument(undefined, e.shiftKey);
             }}
           >
-            <FilePlus2 size={16} aria-hidden />
-            <span className="flex-1 text-left">New document</span>
+            <FilePlus2 size={16} className="shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1 truncate text-left">New document</span>
             <kbd className="sidebar-hint hidden font-sans text-xs md:inline">
               {formatShortcut(SHORTCUTS.newDoc)}
             </kbd>
@@ -129,8 +129,8 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
               useUi.getState().setOverlay('quickopen');
             }}
           >
-            <Search size={16} aria-hidden />
-            <span className="flex-1 text-left">Search</span>
+            <Search size={16} className="shrink-0" aria-hidden />
+            <span className="min-w-0 flex-1 truncate text-left">Search</span>
             <kbd className="sidebar-hint kbd">{formatShortcut(SHORTCUTS.quickOpen)}</kbd>
           </button>
           <NavItem
@@ -186,10 +186,10 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
               void A.newFromTemplate();
             }}
           >
-            <span className="text-steel" aria-hidden>
+            <span className="shrink-0 text-steel" aria-hidden>
               <LayoutTemplate size={16} />
             </span>
-            <span className="flex-1">Templates</span>
+            <span className="min-w-0 flex-1 truncate">Templates</span>
             <kbd className="sidebar-hint kbd hidden md:inline-flex">
               {formatShortcut(SHORTCUTS.templates)}
             </kbd>
@@ -203,10 +203,10 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
                 toggleAon();
               }}
             >
-              <span className="text-steel" aria-hidden>
+              <span className="shrink-0 text-steel" aria-hidden>
                 <Sparkles size={16} />
               </span>
-              <span className="flex-1">Ask AON</span>
+              <span className="min-w-0 flex-1 truncate">Ask AON</span>
               <kbd className="sidebar-hint kbd hidden md:inline-flex">
                 {formatShortcut(SHORTCUTS.aon)}
               </kbd>
@@ -220,10 +220,10 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
               useUi.getState().setOverlay('palette');
             }}
           >
-            <span className="text-steel" aria-hidden>
+            <span className="shrink-0 text-steel" aria-hidden>
               <Command size={16} />
             </span>
-            <span className="flex-1">Commands</span>
+            <span className="min-w-0 flex-1 truncate">Commands</span>
             <kbd className="sidebar-hint kbd hidden md:inline-flex">
               {formatShortcut(SHORTCUTS.palette)}
             </kbd>
@@ -233,10 +233,10 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
             className="nav-item hidden h-[30px] w-full items-center gap-2 rounded-md px-2 text-left text-[14px] hover:bg-hover md:flex"
             onClick={() => void dialogs.shortcuts()}
           >
-            <span className="text-steel" aria-hidden>
+            <span className="shrink-0 text-steel" aria-hidden>
               <Keyboard size={16} />
             </span>
-            <span className="flex-1">Shortcuts</span>
+            <span className="min-w-0 flex-1 truncate">Shortcuts</span>
             <kbd className="sidebar-hint kbd inline-flex">
               {formatShortcut(SHORTCUTS.shortcuts)}
             </kbd>
@@ -422,10 +422,10 @@ function NavItem({
         navigate(route);
       }}
     >
-      <span className="text-steel" aria-hidden>
+      <span className="shrink-0 text-steel" aria-hidden>
         {icon}
       </span>
-      <span className="flex-1">{label}</span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
       {badge !== undefined && <span className="text-xs text-stone">{badge}</span>}
     </button>
   );

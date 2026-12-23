@@ -32,6 +32,21 @@
   color: var(--primary);
 }
 
+@media (max-width: 479px) {
+  .workspace-safety-quiet {
+    flex-wrap: wrap;
+    padding: 12px 12px 4px;
+  }
+
+  .workspace-safety-quiet > p {
+    flex-basis: calc(100% - 26px);
+  }
+
+  .workspace-safety-quiet .workspace-backup {
+    margin-left: 14px;
+  }
+}
+
 @media (max-width: 767px) {
   .workspace-safety {
     align-items: flex-start;

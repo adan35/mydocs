@@ -185,6 +185,9 @@
   button {
     cursor: pointer;
   }
+  input:is([type='checkbox'], [type='radio']) {
+    accent-color: var(--primary);
+  }
   /* Code fonts show the characters as typed: "!=" stays "!=", not "≠". */
   code,
   pre,
@@ -569,6 +572,83 @@
       min-height: 44px;
     }
   }
+  /* One look for every "pick one of a few" group and every on/off switch. State comes from ARIA. */
+  .segmented {
+    display: flex;
+    align-items: center;
+    padding: 2px;
+    border-radius: var(--radius-md);
+    background: var(--surface);
+  }
+  .segment {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 12px;
+    border-radius: var(--radius-sm);
+    color: var(--steel);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .segment:hover:not(:disabled) {
+    color: var(--ink);
+  }
+  .segment:disabled {
+    opacity: 0.4;
+  }
+  .segment:is([aria-pressed='true'], [aria-checked='true'], [aria-selected='true']) {
+    background: var(--canvas);
+    color: var(--ink);
+    box-shadow: var(--shadow-1);
+  }
+  .switch {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    height: 28px;
+    border-radius: 999px;
+  }
+  .switch-track {
+    width: 36px;
+    height: 20px;
+    padding: 2px;
+    border-radius: 999px;
+    background: var(--hairline-strong);
+    transition: background-color var(--dur) var(--ease);
+  }
+  .switch-knob {
+    display: block;
+    width: 16px;
+    height: 16px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow: var(--shadow-1);
+    transition: transform var(--dur) var(--ease);
+  }
+  .switch[aria-checked='true'] .switch-track {
+    background: var(--primary);
+  }
+  .switch[aria-checked='true'] .switch-knob {
+    transform: translateX(16px);
+  }
+  /* Windows high contrast drops backgrounds, which are all that show what is on. */
+  @media (forced-colors: active) {
+    .switch-track {
+      border: 1px solid ButtonText;
+    }
+    .switch-knob {
+      forced-color-adjust: none;
+      background: ButtonText;
+    }
+    .segment:is([aria-pressed='true'], [aria-checked='true'], [aria-selected='true']) {
+      forced-color-adjust: none;
+      background: Highlight;
+      color: HighlightText;
+    }
+  }
   .kbd {
     display: inline-flex;
     align-items: center;
@@ -680,6 +760,10 @@
   }
   :is(button, a):is(:hover, :focus-visible) > .sidebar-hint {
     opacity: 1;
+  }
+  /* An unseen hint still takes room, so in a narrow sidebar it goes and the label stays whole. */
+  .sidebar-nav {
+    container-type: inline-size;
   }
   /* The sidebar's main action, at the top where it is easy to find. */
   .sidebar-new {
@@ -886,6 +970,12 @@
     from {
       transform: translateX(-100%);
     }
+  }
+}
+
+@container (max-width: 215px) {
+  .sidebar-hint {
+    display: none !important;
   }
 }
 

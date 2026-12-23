@@ -77,7 +77,7 @@ export const DEFAULT_SETTINGS: Settings = {
   syncScroll: true,
   tableRowHeight: 'full',
   liveFolderSync: false,
-  diskDeleteAction: 'ask',
+  diskDeleteAction: 'remove',
   showAon: true,
   showHudhud: true,
   dailyWordsGoal: 500,

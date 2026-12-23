@@ -29,11 +29,7 @@ function Segmented<T extends string | number>({
   label: string;
 }) {
   return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      className="flex w-full max-w-full rounded-md bg-surface p-0.5"
-    >
+    <div role="radiogroup" aria-label={label} className="segmented w-full max-w-full">
       {options.map(([v, l]) => (
         <button
           key={String(v)}
@@ -62,7 +58,7 @@ function Segmented<T extends string | number>({
               e.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="radio"]');
             radios?.[next]?.focus();
           }}
-          className={`tap min-w-0 flex-1 h-7 rounded-sm px-2.5 text-caption font-medium ${value === v ? 'bg-canvas text-ink shadow-1' : 'text-steel hover:text-ink'}`}
+          className="tap segment min-w-0 flex-1 px-1 sm:px-2.5"
           onClick={() => onChange(v)}
         >
           {l}
@@ -178,16 +174,11 @@ function Toggle({
       type="button"
       role="switch"
       aria-checked={checked}
-      className="tap relative h-7 w-9 rounded-full"
+      className="tap switch"
       onClick={() => onChange(!checked)}
     >
-      <span
-        className={`absolute top-1/2 right-0 h-5 w-9 -translate-y-1/2 rounded-full transition-colors ${checked ? 'bg-primary' : 'bg-hairline-strong'}`}
-        aria-hidden
-      >
-        <span
-          className={`absolute top-0.5 left-0.5 size-4 rounded-full bg-white shadow-1 transition-transform ${checked ? 'translate-x-4' : ''}`}
-        />
+      <span className="switch-track" aria-hidden>
+        <span className="switch-knob" />
       </span>
     </button>
   );

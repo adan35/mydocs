@@ -168,17 +168,13 @@ function ImageCardDialog({ request }: { request: { title: string; markdown: stri
       }
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div
-          role="group"
-          aria-label="Card look"
-          className="flex gap-1 rounded-md border border-hairline p-0.5"
-        >
+        <div role="group" aria-label="Card look" className="segmented">
           {(['light', 'dark', 'accent'] as Look[]).map((l) => (
             <button
               key={l}
               type="button"
               aria-pressed={look === l}
-              className={`tap h-7 rounded px-3 text-caption font-medium capitalize ${look === l ? 'bg-active text-ink' : 'text-steel hover:bg-hover'}`}
+              className="tap segment capitalize"
               onClick={() => setLook(l)}
             >
               {l}

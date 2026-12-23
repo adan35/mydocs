@@ -34,6 +34,10 @@
     --font-doc: 'Inter Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     --cp-spring: cubic-bezier(0.34, 1.7, 0.5, 1);
   }
+  /* --hairline-strong is the solid frame colour here, too heavy for scrollbars. */
+  html[data-palette='chonkpop'] * {
+    scrollbar-color: var(--stone) transparent;
+  }
   html[data-palette='chonkpop'] .prose {
     font-family: var(--font-doc);
   }
@@ -117,6 +121,45 @@
       outline-offset: 2px;
     }
 
+    /* Segments and switches: a framed pill as tall as a button; what is on is blurple. */
+    html[data-palette='chonkpop'] .segmented {
+      padding: 0;
+      border: 3px solid var(--cp-frame);
+      border-radius: 999px;
+      background: var(--cp-card);
+    }
+    html[data-palette='chonkpop'] .segment {
+      height: 26px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+    html[data-palette='chonkpop']
+      .segment:is([aria-pressed='true'], [aria-checked='true'], [aria-selected='true']) {
+      background: var(--cp-select);
+      color: #ffffff;
+      box-shadow: none;
+    }
+    html[data-palette='chonkpop'] .switch-track {
+      width: 44px;
+      height: 24px;
+      border: 3px solid var(--cp-frame);
+      background: var(--cp-card);
+    }
+    html[data-palette='chonkpop'] .switch-knob {
+      width: 14px;
+      height: 14px;
+      background: var(--steel);
+      box-shadow: none;
+      transition: transform 300ms var(--cp-spring);
+    }
+    html[data-palette='chonkpop'] .switch[aria-checked='true'] .switch-track {
+      background: var(--cp-select);
+    }
+    html[data-palette='chonkpop'] .switch[aria-checked='true'] .switch-knob {
+      background: #ffffff;
+      transform: translateX(20px);
+    }
+
     /* Fields: thick frame, no shadow; focus is an outline outside the frame. */
     html[data-palette='chonkpop'] .input {
       border: 3px solid var(--cp-frame);
@@ -198,6 +241,9 @@
   html[data-palette='chonkpop'] .menu-item:focus-visible * {
     color: inherit;
   }
+  html[data-palette='chonkpop'] .filter-pill[aria-pressed='true'],
+  html[data-palette='chonkpop'] .note-pill[aria-current='page'],
+  html[data-palette='chonkpop'] .note-pill[aria-pressed='true'],
   html[data-palette='chonkpop'] .sheet-filter-btn.is-on {
     background: var(--cp-select);
     color: #ffffff;
