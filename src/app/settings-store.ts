@@ -56,7 +56,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'system',
-  palette: 'classic',
+  palette: 'chonkpop',
   density: 'comfortable',
   fontSize: 16,
   editorFont: 'mono',
@@ -107,6 +107,9 @@ function load(): Partial<Settings> {
   // Version 3 shows whole table rows by default; earlier saves stored the old one-line
   // default ("default") whether or not it was picked.
   if ((saved.v ?? 1) < 3 && saved.tableRowHeight === 'default') saved.tableRowHeight = 'full';
+  // Version 5 made Chonkpop the default palette; earlier saves stored the old default
+  // ("classic") whether or not it was picked. Keep in step with public/theme-init.js.
+  if ((saved.v ?? 1) < 5 && saved.palette === 'classic') saved.palette = 'chonkpop';
   delete saved.v;
   if (saved.palette !== undefined && !isPaletteId(saved.palette)) delete saved.palette;
   if (saved.tableRowHeight !== undefined && !(saved.tableRowHeight in ROW_LINES))
@@ -126,10 +129,10 @@ export const useSettings = create<SettingsState>((set) => ({
   update(patch) {
     set(patch);
     const { update: _u, reset: _r, ...rest } = useSettings.getState();
-    prefs.set(KEY, { ...rest, v: 4 });
+    prefs.set(KEY, { ...rest, v: 5 });
   },
   reset() {
     set(DEFAULT_SETTINGS);
-    prefs.set(KEY, { ...DEFAULT_SETTINGS, v: 4 });
+    prefs.set(KEY, { ...DEFAULT_SETTINGS, v: 5 });
   },
 }));
