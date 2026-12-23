@@ -82,7 +82,7 @@ test('the theme toggle switches themes, and line numbers follow', async ({ page 
   const gutterBg = await page
     .locator('.cm-gutters')
     .evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect(gutterBg).toBe('rgb(28, 29, 33)');
+  expect(gutterBg).toBe('rgb(24, 18, 38)');
   // Line numbers sit right next to the text.
   const gap = await page.evaluate(() => {
     const gutter = document.querySelector('.cm-gutters')!.getBoundingClientRect();
@@ -141,7 +141,31 @@ test('the theme menu switches palettes, the gutter follows, and the choice survi
   await page.goto('/#/settings');
   await page.getByRole('radio', { name: /Classic/ }).click();
   await expect(html).not.toHaveAttribute('data-palette', /.+/);
+  await page.reload();
+  await expect(page.getByRole('radio', { name: /Classic/ })).toBeChecked();
+  await expect(html).not.toHaveAttribute('data-palette', /.+/);
 });
+
+for (const [name, saved, palette] of [
+  ['a first visit', null, 'chonkpop'],
+  ['the old default saved before version 5', { palette: 'classic', v: 4 }, 'chonkpop'],
+  ['another theme saved before version 5', { palette: 'nord', v: 4 }, 'nord'],
+] as const) {
+  test(`${name} opens in ${palette}, from the first paint`, async ({ page }) => {
+    await page.addInitScript((s) => {
+      if (s) localStorage.setItem('mydoc:settings', JSON.stringify(s));
+      // What theme-init.js set, before the app itself runs.
+      document.addEventListener('DOMContentLoaded', () => {
+        document.documentElement.dataset.firstPalette ??=
+          document.documentElement.dataset.palette ?? 'classic';
+      });
+    }, saved);
+    await freshApp(page);
+    const html = page.locator('html');
+    await expect(html).toHaveAttribute('data-palette', palette);
+    await expect(html).toHaveAttribute('data-first-palette', palette);
+  });
+}
 
 test('Settings has a Back button and Ctrl+Alt+Left/Right walk navigation history', async ({
   page,
