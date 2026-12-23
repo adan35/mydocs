@@ -15,6 +15,7 @@
   },
   "include": [
     "vite.config.ts",
+    "src/app/ai-providers.ts",
     "playwright.config.ts",
     "playwright.production.config.ts",
     "e2e",

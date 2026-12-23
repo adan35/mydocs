@@ -27,7 +27,7 @@ export function Row({
   htmlFor,
 }: {
   label: string;
-  hint?: string;
+  hint?: ReactNode;
   children: ReactNode;
   htmlFor?: string;
 }) {

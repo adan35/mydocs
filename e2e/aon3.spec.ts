@@ -166,7 +166,9 @@ test('Settings: choose a local model, test it, and the key box goes away', async
   );
   await freshApp(page);
   await page.getByRole('button', { name: 'Settings' }).click();
-  await page.getByLabel('Provider').selectOption('local');
+  await page.getByRole('button', { name: /^Provider:/ }).click();
+  await page.keyboard.type('ollama');
+  await page.keyboard.press('Enter');
   await expect(page.getByLabel('API key')).toHaveCount(0);
   await expect(page.getByLabel('Server address')).toHaveValue('http://localhost:11434/v1');
   await page.getByRole('button', { name: 'Test', exact: true }).click();
@@ -174,6 +176,71 @@ test('Settings: choose a local model, test it, and the key box goes away', async
   await page.getByLabel('Model', { exact: true }).fill('llama3.2');
   await page.getByRole('button', { name: 'Test', exact: true }).click();
   await expect(page.getByText('The model answered.')).toBeVisible();
+});
+
+test('Settings: search for an AI provider, each keeps its own key', async ({ page }) => {
+  const auth: (string | undefined)[] = [];
+  await page.route('https://api.groq.com/openai/v1/**', (route) => {
+    auth.push(route.request().headers()['authorization']);
+    return route.fulfill({
+      json: route.request().url().endsWith('/models')
+        ? { data: [{ id: 'model-b' }, { id: 'model-a' }] }
+        : { choices: [{ message: { content: 'ok' } }] },
+    });
+  });
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('mydoc:ai'))
+      localStorage.setItem(
+        'mydoc:ai',
+        JSON.stringify({ provider: 'anthropic', model: '', key: 'sk-ant-old' }),
+      );
+  });
+  await freshApp(page);
+  await page.getByRole('button', { name: 'Settings' }).click();
+  const provider = page.getByRole('button', { name: /^Provider:/ });
+  const picker = page.getByRole('dialog', { name: 'Choose AI provider' });
+
+  await provider.click();
+  await expect(picker.getByRole('option')).toHaveCount(12);
+  await page.keyboard.type('kimi');
+  await expect(picker.getByRole('option')).toHaveCount(1);
+  await expect(picker.getByRole('option')).toContainText('OpenRouter');
+  await expect(picker.getByRole('option')).toContainText('Includes Kimi');
+  await page.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+  await expect(provider).toBeFocused();
+  await expect(provider).toContainText('Anthropic');
+
+  // Opening it and pressing Enter keeps what was chosen.
+  await provider.click();
+  await page.keyboard.press('Enter');
+  await expect(provider).toContainText('Anthropic');
+
+  await provider.click();
+  await page.keyboard.type('groq');
+  await page.keyboard.press('Enter');
+  const key = page.getByLabel('API key');
+  await expect(key).toHaveValue('');
+  await key.fill('gsk_new');
+  // The model follows the provider until the user types one; clearing it goes back.
+  const model = page.getByLabel('Model', { exact: true });
+  await expect(model).toHaveAttribute('placeholder', 'openai/gpt-oss-120b');
+  await model.fill('my-model');
+  await expect(page.getByText('Clear it to go back to openai/gpt-oss-120b.')).toBeVisible();
+  await model.fill('');
+  await expect(page.getByText('Picked for Groq.')).toBeVisible();
+  await expect(page.locator('#ai-models option').first()).toHaveAttribute('value', 'model-a');
+  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await expect(page.getByText('The key works.')).toBeVisible();
+  expect(new Set(auth)).toEqual(new Set(['Bearer gsk_new']));
+
+  await page.reload();
+  await expect(key).toHaveValue('gsk_new');
+  await provider.click();
+  await expect(picker.getByRole('option', { name: /Anthropic/ })).toContainText('Key added');
+  await picker.getByRole('option', { name: /Anthropic/ }).click();
+  await expect(key).toHaveValue('sk-ant-old');
+  await expect(model).toHaveAttribute('placeholder', 'claude-opus-5-6');
 });
 
 test('dictation fills the AON chat and a new note, and says where the audio may go', async ({

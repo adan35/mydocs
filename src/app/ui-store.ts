@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import { prefs } from './prefs';
 import type { ViewMode } from './settings-store';
 
-export type Overlay = 'palette' | 'quickopen' | null;
+export type Overlay = 'palette' | 'quickopen' | 'ai-provider' | null;
 export type RightPanel = 'outline' | 'backlinks' | 'info';
 
 interface UiState {
