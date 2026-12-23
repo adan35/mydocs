@@ -259,7 +259,7 @@ export function FolderView({ id }: { id: EntryId | null }) {
             <ArrowDownUp size={14} aria-hidden />{' '}
             {SORTS.find((s) => s.key === settings.explorerSort)?.label}
           </button>
-          <div role="group" aria-label="View" className="flex rounded-md bg-surface p-0.5">
+          <div role="group" aria-label="View" className="segmented">
             {(
               [
                 ['list', <List size={16} />],
@@ -272,7 +272,7 @@ export function FolderView({ id }: { id: EntryId | null }) {
                 type="button"
                 aria-pressed={settings.explorerView === v}
                 aria-label={`${v} view`}
-                className={`tap flex size-7 items-center justify-center rounded-sm ${settings.explorerView === v ? 'bg-canvas text-ink shadow-1' : 'text-steel'}`}
+                className="tap segment w-7 px-0"
                 onClick={() => settings.update({ explorerView: v })}
               >
                 {icon}

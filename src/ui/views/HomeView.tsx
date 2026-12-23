@@ -159,7 +159,7 @@ export function HomeView() {
         </section>
       )}
 
-      <div className="grid gap-8 lg:grid-cols-[1fr_280px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
         <section>
           <div className="mb-2 flex items-center justify-between">
             <h2 className="section-label flex items-center gap-1.5">

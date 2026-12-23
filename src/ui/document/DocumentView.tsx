@@ -1015,7 +1015,7 @@ function DocHeader({
         <div
           role="group"
           aria-label="View mode"
-          className="document-modes ml-1 flex items-center rounded-md bg-surface p-0.5 max-md:order-1 max-md:ml-0 max-md:w-full max-md:justify-center"
+          className="document-modes segmented ml-1 max-md:order-1 max-md:ml-0 max-md:w-full max-md:justify-center"
         >
           <ModeButton
             label="Source"
@@ -1064,7 +1064,7 @@ function DocHeader({
         <div
           role="group"
           aria-label="View mode"
-          className="document-modes ml-1 flex items-center rounded-md bg-surface p-0.5 max-md:order-1 max-md:ml-0 max-md:w-full max-md:justify-center"
+          className="document-modes segmented ml-1 max-md:order-1 max-md:ml-0 max-md:w-full max-md:justify-center"
         >
           <ModeButton
             label="Sheet"
@@ -1181,7 +1181,7 @@ function ModeButton({
       type="button"
       aria-pressed={active}
       title={shortcut ? `${hint} (${formatShortcut(shortcut)})` : hint}
-      className={`tap flex h-7 items-center gap-1.5 rounded-sm px-2 text-caption font-medium ${active ? 'bg-canvas text-ink shadow-1' : 'text-steel hover:text-ink'}`}
+      className="tap segment px-2"
       onClick={onClick}
     >
       {icon}

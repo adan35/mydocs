@@ -222,8 +222,7 @@ describe('real-time folder sync', () => {
     expect(folderSync.isLive(id)).toBe(false);
   });
 
-  it('picks up new files and edits, and removes deleted files and emptied folders', async () => {
-    useSettings.getState().update({ diskDeleteAction: 'remove' });
+  it('picks up new files and edits, and by default trashes deleted files and emptied folders', async () => {
     const disk: Tree = { proj: { 'a.md': 'one', sub: { 'b.md': 'deep' } } };
     const id = await liveFolder(disk);
     expect(live('proj/a.md')).toBeTruthy();
@@ -249,6 +248,7 @@ describe('real-time folder sync', () => {
   });
 
   it('asks before removing when set to ask', async () => {
+    useSettings.getState().update({ diskDeleteAction: 'ask' });
     const disk: Tree = { proj: { 'a.md': 'one' } };
     const id = await liveFolder(disk);
     const stop = diskRemoved.watch();
@@ -259,7 +259,6 @@ describe('real-time folder sync', () => {
   });
 
   it('never removes files without asking when the whole folder is gone', async () => {
-    useSettings.getState().update({ diskDeleteAction: 'remove' });
     const disk: Tree = { proj: { 'a.md': 'one' } };
     const id = await liveFolder(disk);
     const file = live('proj/a.md')!;

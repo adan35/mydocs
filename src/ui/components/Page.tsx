@@ -37,7 +37,7 @@ export function Page({
           {onBack && (
             <button
               type="button"
-              className="icon-btn mt-0.5 -ml-2"
+              className="icon-btn mt-0.5 -ml-2 pointer-coarse:-mt-2"
               aria-label="Back"
               onClick={onBack}
             >

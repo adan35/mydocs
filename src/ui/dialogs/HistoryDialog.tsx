@@ -62,13 +62,13 @@ function Seg<T extends string | boolean>({
   onChange(v: T): void;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex rounded-md bg-surface p-0.5">
+    <div role="group" aria-label={label} className="segmented">
       {options.map(([v, text]) => (
         <button
           key={String(v)}
           type="button"
           aria-pressed={value === v}
-          className={`h-7 rounded px-2 text-xs font-medium ${value === v ? 'bg-canvas text-ink shadow-[var(--shadow-1)]' : 'text-steel hover:text-ink'}`}
+          className="segment px-2 text-xs"
           onClick={() => onChange(v)}
         >
           {text}
