@@ -1,4 +1,4 @@
-import { ClipboardPaste, Copy, Download, Keyboard } from 'lucide-react';
+import { ArchiveRestore, ClipboardPaste, Copy, Download, Keyboard } from 'lucide-react';
 import { useSettings, type Settings } from '@/app/settings-store';
 import { canWatchFolders } from '@/app/folder-sync';
 import { useApp } from '@/app/app-store';
@@ -16,6 +16,8 @@ import { toast } from '@/app/toast-store';
 import { installedVersion, isNativeApp, updateMode } from '@/platform';
 import { checkNow, installUpdate, useUpdates } from '@/app/updates';
 import { navigate } from '@/app/router';
+import { backup, canBackUpAutomatically, useBackup } from '@/app/backup';
+import { BackupStatus } from '../components/WorkspaceSafety';
 
 function Segmented<T extends string | number>({
   value,
@@ -118,6 +120,114 @@ function ClipperSection() {
   );
 }
 
+/** Automatic backup (or a reminder where the browser can't write files), and restoring one. */
+function BackupRows() {
+  const { folder, state } = useBackup();
+  const reminders = useSettings((s) => s.backupReminders);
+  const update = useSettings((s) => s.update);
+  const picker = useRef<HTMLInputElement>(null);
+  const auto = canBackUpAutomatically();
+  return (
+    <>
+      {auto && (
+        <Row
+          label="Daily backup"
+          hint={
+            <>
+              <BackupStatus />{' '}
+              {folder
+                ? `Saved to “${folder}” on each day something changed. Keeps the last 7 days, and one a month for a year.`
+                : isNativeApp
+                  ? 'Saves a zip to Documents every day you use My Doc and something changed.'
+                  : 'Pick a folder once. My Doc saves a zip there every day you use it and something changed. A folder synced by OneDrive or Google Drive also protects you if this computer breaks.'}
+            </>
+          }
+        >
+          <div className="flex flex-wrap gap-2 sm:justify-end">
+            {folder ? (
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={state === 'running'}
+                  onClick={() => void backup.now()}
+                >
+                  {state === 'needs-permission' ? 'Allow' : 'Back up now'}
+                </button>
+                {!isNativeApp && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={state === 'running'}
+                    onClick={() => void backup.setUp()}
+                  >
+                    Change folder
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  disabled={state === 'running'}
+                  onClick={() => void backup.turnOff()}
+                >
+                  Turn off
+                </button>
+              </>
+            ) : (
+              <button type="button" className="btn btn-primary" onClick={() => void backup.setUp()}>
+                {isNativeApp ? 'Turn on' : 'Choose folder…'}
+              </button>
+            )}
+          </div>
+        </Row>
+      )}
+      {!folder && (
+        <Row
+          label="Backup reminders"
+          hint={
+            <>
+              {!auto && (
+                <>
+                  <BackupStatus /> {isNativeApp ? 'This app' : 'This browser'} can’t save backups by
+                  itself{isNativeApp ? '' : ' (Chrome, Edge and the desktop app can)'}.{' '}
+                </>
+              )}
+              Reminds you once a week, only if something changed since your last backup.
+            </>
+          }
+          htmlFor="backup-reminders"
+        >
+          <Toggle
+            id="backup-reminders"
+            checked={reminders}
+            onChange={(backupReminders) => update({ backupReminders })}
+          />
+        </Row>
+      )}
+      <Row
+        label="Restore a backup"
+        hint="Opens a backup zip as a new workspace. Nothing you have now is changed. Trash, version history and favorites are not part of a backup."
+      >
+        <input
+          ref={picker}
+          type="file"
+          accept=".zip,application/zip"
+          aria-label="Backup file"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) void A.restoreBackup(file);
+          }}
+        />
+        <button type="button" className="btn btn-secondary" onClick={() => picker.current?.click()}>
+          <ArchiveRestore size={16} aria-hidden /> Restore…
+        </button>
+      </Row>
+    </>
+  );
+}
+
 function UpdatesSection() {
   const status = useUpdates((u) => u.status);
   const [version, setVersion] = useState<string | null>(null);
@@ -202,8 +312,9 @@ export function SettingsView() {
       <AiSection />
       <Section
         title="Storage & backups"
-        description="Documents are stored on this device. Export a workspace backup to keep a separate copy."
+        description="Documents are stored on this device. A backup is a zip with a separate copy of them."
       >
+        <BackupRows />
         <Row label="Provider">
           <span className="text-[14px] text-charcoal">
             {isNativeApp ? 'On-device storage (IndexedDB)' : provider.label}

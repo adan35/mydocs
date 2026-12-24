@@ -1,0 +1,81 @@
+import { expect, test, type Page } from '@playwright/test';
+import {
+  freshApp,
+  newDocInRoot,
+  typeInEditor,
+  waitSaved,
+  withoutFileSystemAccess,
+} from './helpers';
+
+/** The picker answers with a real folder handle (the browser's private file system). */
+async function pickerFolder(page: Page) {
+  await page.addInitScript(() => {
+    (window as unknown as Record<string, unknown>).showDirectoryPicker = async () =>
+      (await navigator.storage.getDirectory()).getDirectoryHandle('Backups', { create: true });
+  });
+}
+
+const backups = (page: Page) =>
+  page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const dir = await (
+      await root.getDirectoryHandle('Backups')
+    ).getDirectoryHandle('My Doc backups');
+    const out: { name: string; bytes: number[] }[] = [];
+    for await (const h of (
+      dir as unknown as { values(): AsyncIterable<FileSystemFileHandle> }
+    ).values())
+      out.push({
+        name: h.name,
+        bytes: [...new Uint8Array(await (await h.getFile()).arrayBuffer())],
+      });
+    return out;
+  });
+
+const openSettings = (page: Page) => page.goto('/#/settings');
+
+test('sets up a daily backup, survives a reload, and restores it as a new workspace', async ({
+  page,
+}) => {
+  await pickerFolder(page);
+  await freshApp(page);
+  await newDocInRoot(page, 'Precious.md');
+  await typeInEditor(page, 'Never lose this line.');
+  await waitSaved(page);
+
+  await openSettings(page);
+  await page.getByRole('button', { name: 'Choose folder…' }).click();
+  await expect(page.getByText('Backed up to "Backups".')).toBeVisible();
+  await expect(page.getByText(/Daily backup is on\. Last backup just now/)).toBeVisible();
+  const [file] = await backups(page);
+  expect(file!.name).toMatch(/^My Workspace \(\w{8}\) \d{4}-\d\d-\d\d \d{6}\.zip$/);
+
+  await page.reload();
+  await expect(page.getByText(/Daily backup is on\. Last backup/)).toBeVisible();
+
+  await page.getByLabel('Backup file').setInputFiles({
+    name: file!.name,
+    mimeType: 'application/zip',
+    buffer: Buffer.from(file!.bytes),
+  });
+  await expect(page.getByText(/^Restored \d+ files into a new workspace/)).toBeVisible();
+  await expect(page.getByText(/My Workspace \d{4}-\d\d-\d\d \(restored\)/).first()).toBeVisible();
+  await page.getByRole('treeitem', { name: 'Precious' }).click();
+  await expect(page.locator('.cm-content')).toContainText('Never lose this line.');
+});
+
+test('browsers without folder access remind once a week and offer a download', async ({ page }) => {
+  await withoutFileSystemAccess(page);
+  await page.clock.install();
+  await freshApp(page);
+  await openSettings(page);
+  await expect(page.getByText(/This browser can’t save backups by itself/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Choose folder…' })).toHaveCount(0);
+
+  await page.clock.fastForward(8 * 86_400_000);
+  await expect(page.getByText('Your documents have no recent backup.')).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download', exact: true }).last().click();
+  expect((await download).suggestedFilename()).toBe('My Workspace.zip');
+  await expect(page.getByText(/No backup yet/)).toHaveCount(0);
+});

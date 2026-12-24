@@ -321,6 +321,16 @@ export const editorActions = {
     set({ tabs: [], pinned: [], activeId: null, buffers: {}, closed: [], focusRequest: null });
   },
 
+  /** The current text of every open document, saved or not (for exports and backups). */
+  drafts(): Map<EntryId, string> {
+    return new Map(
+      Object.keys(get().buffers).flatMap((id) => {
+        const text = editorActions.textOf(id);
+        return text === undefined ? [] : [[id, text] as const];
+      }),
+    );
+  },
+
   hasUnsaved(): boolean {
     return Object.values(get().buffers).some(
       (b) => b.status !== 'loading' && b.text !== b.savedText,

@@ -47,7 +47,7 @@ const title = (c: Commit) =>
     ? 'Current version'
     : c.blob
       ? `File copy · ${formatBytes(c.blob.size)}`
-      : c.change!.message;
+      : (c.change?.message ?? 'Text version');
 
 /** A small pill group for choosing one of a few values. */
 function Seg<T extends string | boolean>({

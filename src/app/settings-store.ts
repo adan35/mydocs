@@ -52,6 +52,8 @@ export interface Settings {
   showHudhud: boolean;
   /** Words to write a day; 0 turns the goal off (the streak and chart stay). */
   dailyWordsGoal: number;
+  /** Remind about a backup when there is no automatic one and the last is over a week old. */
+  backupReminders: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -81,6 +83,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showAon: true,
   showHudhud: true,
   dailyWordsGoal: 500,
+  backupReminders: true,
 };
 
 /** Most lines a cell shows at each row height. */

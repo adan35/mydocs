@@ -10,6 +10,9 @@ export const MAX_IMPORT_FILE_BYTES = 100 * 1024 * 1024;
 export const MAX_IMPORT_TOTAL_BYTES = 1024 * 1024 * 1024;
 const MAX_ZIP_BYTES = 200 * 1024 * 1024;
 
+/** The folder daily backups are written to, inside the one the person picked. */
+export const BACKUP_FOLDER = 'My Doc backups';
+
 /** Paths that are never useful to import (OS junk, VCS internals, dependency folders). */
 export const IGNORED_SEGMENTS = new Set([
   '.git',
@@ -20,6 +23,8 @@ export const IGNORED_SEGMENTS = new Set([
   'desktop.ini',
   '.svn',
   '.hg',
+  // Our own daily backups: a synced folder that holds them must not import them back.
+  BACKUP_FOLDER,
 ]);
 
 export interface ImportItem {
@@ -32,6 +37,8 @@ export interface ImportItem {
   root?: FileSystemDirectoryHandle;
   /** The browser refused to open the file while listing the folder. */
   unreadable?: boolean;
+  /** An empty folder (restoring a backup). */
+  folder?: boolean;
 }
 
 /** Shown when a file can't be read; the import carries on without it. */
@@ -99,8 +106,11 @@ export async function expandZips(
       let total = 0;
       const files = unzipSync(new Uint8Array(await item.file.arrayBuffer()), {
         filter: (f) => {
+          if (f.name.endsWith('/')) return false;
           total += f.originalSize;
-          return total <= MAX_IMPORT_TOTAL_BYTES && !f.name.endsWith('/');
+          if (total <= MAX_IMPORT_TOTAL_BYTES) return true;
+          skipped.push({ path: `${item.path}/${f.name}`, reason: 'Import is larger than 1 GB.' });
+          return false;
         },
       });
       for (const [name, data] of Object.entries(files)) {
@@ -157,9 +167,11 @@ export async function importItems(
   rawItems: ImportItem[],
   resolveConflict: ConflictResolver,
   onProgress?: (done: number, total: number) => void,
+  /** Restoring a backup: every item comes back as it was. No size limits, no ignored names, zips stay zips. */
+  exact = false,
 ): Promise<ImportResult> {
   const result: ImportResult = { files: 0, folders: 0, replaced: 0, skipped: [], diskLinks: [] };
-  const expanded = await expandZips(rawItems);
+  const expanded = exact ? { items: rawItems, skipped: [] } : await expandZips(rawItems);
   result.skipped.push(...expanded.skipped);
 
   // Normalize and validate paths before touching the workspace.
@@ -168,6 +180,7 @@ export async function importItems(
     file: Blob;
     handle?: FileSystemFileHandle;
     unreadable?: boolean;
+    folder?: boolean;
   }[] = [];
   let total = 0;
   for (const item of expanded.items) {
@@ -177,17 +190,18 @@ export async function importItems(
       continue;
     }
     const segments = normalized.split('/').map((s) => sanitizeName(s));
-    if (segments.some((s) => IGNORED_SEGMENTS.has(s))) continue;
-    if (item.file.size > MAX_IMPORT_FILE_BYTES) {
+    if (!exact && segments.some((s) => IGNORED_SEGMENTS.has(s))) continue;
+    if (!exact && item.file.size > MAX_IMPORT_FILE_BYTES) {
       result.skipped.push({ path: normalized, reason: 'File is larger than 100 MB.' });
       continue;
     }
     total += item.file.size;
-    if (total > MAX_IMPORT_TOTAL_BYTES) {
+    if (!exact && total > MAX_IMPORT_TOTAL_BYTES) {
       result.skipped.push({ path: normalized, reason: 'Import is larger than 1 GB.' });
       continue;
     }
-    items.push({ segments, file: item.file, handle: item.handle, unreadable: item.unreadable });
+    const { file, handle, unreadable, folder } = item;
+    items.push({ segments, file, handle, unreadable, folder });
   }
 
   const folderCache = new Map<string, EntryId | null>([['', targetId]]);
@@ -252,7 +266,12 @@ export async function importItems(
   };
 
   let applyAll: ConflictChoice | null = null;
-  for (const { segments, file, handle, unreadable } of items) {
+  for (const { segments, file, handle, unreadable, folder } of items) {
+    if (folder) {
+      await folderFor(segments);
+      done++;
+      continue;
+    }
     const name = segments[segments.length - 1]!;
     const read = await readItem(file, handle, !!unreadable);
     if (!read) {

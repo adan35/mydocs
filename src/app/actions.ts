@@ -24,6 +24,8 @@ import { useUi } from './ui-store';
 import { useSettings } from './settings-store';
 import { exportFile, exportHtml, exportText, exportZip } from './exporter';
 import { exportSite } from './publish';
+import { backup } from './backup';
+import { readZip } from './zip-read';
 import { UNREADABLE_REASON, importItems, type ImportItem, type ImportResult } from './importer';
 import { canPrint, canRevealInFileManager, revealInFileManager } from '@/platform';
 import { sourcePaths } from './source-paths';
@@ -721,14 +723,21 @@ export async function exportEntry(
   format: 'file' | 'html' | 'zip' | 'pdf' | 'print' | 'txt' | 'site',
 ) {
   await editorActions.flushAll();
-  const drafts = new Map(
-    Object.keys(useEditor.getState().buffers).flatMap((doc) => {
-      const text = editorActions.textOf(doc);
-      return text === undefined ? [] : [[doc, text] as const];
-    }),
-  );
+  const drafts = editorActions.drafts();
   await guard('Unable to export.', async () => {
-    if (format === 'zip') return exportZip(ws(), id, drafts);
+    if (format === 'zip') {
+      const workspace = ws();
+      const { saved, missing } = await exportZip(workspace, id, drafts);
+      if (missing.length)
+        toast({
+          tone: 'error',
+          message: `${missing.length} file${missing.length === 1 ? '' : 's'} could not be read and ${missing.length === 1 ? 'is' : 'are'} not in the zip.`,
+          detail: missing.slice(0, 5).join(', ') + (missing.length > 5 ? '…' : ''),
+          duration: 20_000,
+        });
+      if (saved && !id) void backup.exported(workspace).catch(console.error);
+      return;
+    }
     if (format === 'site') return exportSite(ws(), { rootId: id, drafts });
     if (!id) return;
     if (format === 'file') return exportFile(ws(), id, drafts.get(id));
@@ -883,6 +892,59 @@ export async function deleteWorkspace() {
     await editorActions.restoreSession();
     navigate({ name: 'home' });
   });
+}
+
+/**
+ * Opens a backup (or any exported zip) as a new workspace, exactly as it was. The current
+ * workspace isn't touched, and nothing is created until the whole zip has been read.
+ */
+export async function restoreBackup(file: File) {
+  const progress = toast({ message: `Reading "${file.name}"…`, duration: 600_000 });
+  try {
+    const items = (await readZip(file)).map(({ path, file }) => ({
+      path,
+      file: file ?? new Blob(),
+      folder: !file,
+    }));
+    if (!items.length) throw new Error('This backup is empty.');
+    const name = file.name
+      .replace(/\.zip$/i, '')
+      .replace(/ \([a-z0-9]{8}\) (\S+) \d{6}.*$/i, ' $1');
+    // Reading a big backup takes a while; save what was typed meanwhile.
+    if (!(await editorActions.saveBeforeAction())) return;
+    await appActions.createWorkspace(`${name} (restored)`);
+    const result = await importItems(
+      ws(),
+      null,
+      items,
+      async () => ({ action: 'keep-both', applyToAll: true }),
+      undefined,
+      true,
+    );
+    await editorActions.restoreSession();
+    navigate({ name: 'home' });
+    toast({
+      message: `Restored ${result.files} file${result.files === 1 ? '' : 's'} into a new workspace.`,
+      detail: result.skipped.length
+        ? `${result.skipped.length} could not be restored: ${result.skipped
+            .slice(0, 3)
+            .map((s) => s.path)
+            .join(', ')}`
+        : 'Your other workspace is unchanged. Switch between them from the workspace menu.',
+      tone: result.skipped.length ? 'error' : 'success',
+      duration: 10_000,
+    });
+  } catch (err) {
+    console.error(err);
+    toast({
+      message: 'The backup could not be restored completely.',
+      detail: err instanceof Error ? err.message : undefined,
+      tone: 'error',
+      duration: 10_000,
+    });
+  } finally {
+    dismissToast(progress);
+  }
 }
 
 /**

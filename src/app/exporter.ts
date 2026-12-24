@@ -1,8 +1,8 @@
-import { zipSync } from 'fflate';
+import { Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 import type { Entry, EntryId } from '@/domain/types';
 import { baseName, isMarkdownName } from '@/domain/names';
 import { saveFile } from '@/platform';
-import type { Workspace } from './workspace';
+import { WorkspaceError, type Workspace } from './workspace';
 import { resolveWikiTarget } from './wiki';
 import { encodeHrefPath, relativePath } from '@/domain/paths';
 import { markdownToPlainText } from './search';
@@ -12,43 +12,134 @@ export function downloadBlob(blob: Blob, filename: string): Promise<boolean> {
   return saveFile(blob, filename);
 }
 
-/** Builds a zip of `rootId` (or the whole workspace when null), preserving structure. */
+/** What a zip holds, and the files that could not be read and so are not in it. */
+export interface ZipResult {
+  /** Files and empty folders written. */
+  items: number;
+  bytes: number;
+  missing: string[];
+}
+
+const ZIP_MAX_ITEMS = 65_000;
+const ZIP_MAX_BYTES = 4_000_000_000;
+const ZIP_CHUNK = 4 * 1024 * 1024;
+
+/**
+ * Writes a zip of `rootId` (or the whole workspace when null) to `sink` piece by piece,
+ * preserving structure. Works through one file at a time and pauses in between, so a big
+ * workspace neither fills memory nor freezes the page. A file that can't be read doesn't
+ * stop the rest: it is left out and reported in `missing`.
+ */
+export async function writeZip(
+  ws: Workspace,
+  rootId: EntryId | null,
+  drafts: ReadonlyMap<EntryId, string>,
+  sink: (chunk: Uint8Array<ArrayBuffer>) => Promise<void> | void,
+): Promise<ZipResult> {
+  const tree = ws.tree;
+  const items: { path: string; entry: Entry }[] = [];
+  const list = (entries: readonly Entry[], prefix: string) => {
+    for (const e of entries) {
+      const path = prefix + e.name;
+      if (e.kind === 'file') items.push({ path, entry: e });
+      else {
+        const children = tree.childrenOf(e.id);
+        if (children.length) list(children, `${path}/`);
+        else items.push({ path: `${path}/`, entry: e });
+      }
+    }
+  };
+  list(tree.childrenOf(rootId), '');
+  // The zip format's own limits; going past them would write an archive nothing can open.
+  if (
+    items.length > ZIP_MAX_ITEMS ||
+    items.reduce((sum, i) => sum + i.entry.size, 0) > ZIP_MAX_BYTES
+  )
+    throw new WorkspaceError(
+      'This is too large for one zip (the limit is 4 GB or 65,000 files). Export folders one at a time.',
+    );
+
+  const result: ZipResult = { items: 0, bytes: 0, missing: [] };
+  let pending: Uint8Array[] = [];
+  let pendingBytes = 0;
+  let failed: Error | null = null;
+  const zip = new Zip((err, chunk) => {
+    if (err) failed = err;
+    else {
+      pending.push(chunk);
+      pendingBytes += chunk.length;
+    }
+  });
+  const flush = async () => {
+    const out = new Uint8Array(pendingBytes);
+    let at = 0;
+    for (const c of pending) {
+      out.set(c, at);
+      at += c.length;
+    }
+    pending = [];
+    pendingBytes = 0;
+    result.bytes += out.length;
+    await sink(out);
+  };
+
+  let paused = performance.now();
+  for (const { path, entry } of items) {
+    let data = new Uint8Array();
+    if (entry.kind === 'file') {
+      try {
+        const text = drafts.get(entry.id);
+        const blob = text === undefined ? await ws.readBlob(entry.id) : new Blob([text]);
+        if (!blob) throw new Error('No content is stored for this file.');
+        data = new Uint8Array(await blob.arrayBuffer());
+      } catch (err) {
+        // The whole database went away (workspace closed): nothing after this can be read.
+        if (err instanceof DOMException && err.name === 'InvalidStateError') throw err;
+        // Deleted for good while the zip was being made: not missing, just gone.
+        if (ws.get(entry.id)) result.missing.push(path);
+        continue;
+      }
+    }
+    // Everything but text is already compressed (Office files, PDFs, pictures, media).
+    const part = ws.isTextEntry(entry)
+      ? new ZipDeflate(path, { level: 6 })
+      : new ZipPassThrough(path);
+    zip.add(part);
+    part.push(data, true);
+    if (failed) throw failed;
+    result.items++;
+    if (pendingBytes >= ZIP_CHUNK) await flush();
+    if (performance.now() - paused > 30) {
+      await new Promise((r) => setTimeout(r));
+      paused = performance.now();
+    }
+  }
+  zip.end();
+  if (failed) throw failed;
+  await flush();
+  return result;
+}
+
+/** A zip of `rootId` (or the whole workspace when null) in memory. */
 export async function buildZip(
   ws: Workspace,
   rootId: EntryId | null,
   drafts: ReadonlyMap<EntryId, string> = new Map(),
-): Promise<Uint8Array> {
-  const tree = ws.tree;
-  const files: Record<string, Uint8Array | Record<string, never>> = Object.create(null);
-  const add = async (e: Entry, prefix: string) => {
-    if (e.trashedAt !== undefined) return;
-    const path = prefix ? `${prefix}/${e.name}` : e.name;
-    if (e.kind === 'folder') {
-      const children = tree.rawChildren(e.id).filter((c) => c.trashedAt === undefined);
-      if (!children.length) files[path] = {};
-      for (const c of children) await add(c, path);
-      return;
-    }
-    const text = drafts.get(e.id);
-    const blob = text === undefined ? await ws.readBlob(e.id) : new Blob([text]);
-    files[path] = blob ? new Uint8Array(await blob.arrayBuffer()) : new Uint8Array();
-  };
-  const roots = rootId ? tree.childrenOf(rootId) : tree.childrenOf(null);
-  for (const e of roots) await add(e, '');
-  return zipSync(files as Parameters<typeof zipSync>[0], { level: 6 });
+): Promise<ZipResult & { blob: Blob }> {
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  const result = await writeZip(ws, rootId, drafts, (c) => void chunks.push(c));
+  return { ...result, blob: new Blob(chunks, { type: 'application/zip' }) };
 }
 
+/** Exports a zip. `saved` is false when the person cancelled. */
 export async function exportZip(
   ws: Workspace,
   rootId: EntryId | null,
   drafts?: ReadonlyMap<EntryId, string>,
-) {
-  const data = await buildZip(ws, rootId, drafts);
+): Promise<ZipResult & { saved: boolean }> {
+  const { blob, ...result } = await buildZip(ws, rootId, drafts);
   const name = rootId ? ws.get(rootId)!.name : ws.name;
-  await downloadBlob(
-    new Blob([data as Uint8Array<ArrayBuffer>], { type: 'application/zip' }),
-    `${name}.zip`,
-  );
+  return { ...result, saved: await downloadBlob(blob, `${name}.zip`) };
 }
 
 export async function exportFile(ws: Workspace, id: EntryId, draft?: string) {
