@@ -2,11 +2,12 @@ import { expect, type Page } from '@playwright/test';
 
 export const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 
-/** Fresh app: first launch seeds the workspace and opens the welcome guide. */
+/** Fresh app: first launch seeds the workspace; opens the welcome guide from Home. */
 export async function freshApp(page: Page) {
   // The one-time question about backups would cover the page after a reload.
   await page.addInitScript(() => localStorage.setItem('mydoc:backup-offered', 'true'));
   await page.goto('/');
+  await page.getByRole('main').getByRole('button', { name: 'Welcome to My Doc' }).click();
   await expect(page.getByRole('heading', { name: 'Welcome to My Doc' })).toBeVisible();
 }
 

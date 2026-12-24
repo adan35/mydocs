@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { mockProvider } from './aon-mock';
-import { freshApp, mod, setDoc } from './helpers';
+import { freshApp, newDocInRoot, mod, setDoc } from './helpers';
 
 /** Holds the model's answer back, so the in-flight poses can be seen. */
 async function slowly(page: Page, ms: number) {
@@ -85,6 +85,8 @@ test('Settings can hide AON everywhere, and Hudhud on his own', async ({ page })
   const calls = await mockProvider(page, () => 'x');
   await freshApp(page);
   await expect(page.getByRole('button', { name: /Ask AON/ })).toBeVisible();
+  // Home shows its AON section once there is a document of your own.
+  await newDocInRoot(page, 'Mine.md');
   await page.getByRole('button', { name: 'Home', exact: true }).click();
   await expect(page.getByRole('region', { name: 'AON' })).toBeVisible();
 

@@ -11,7 +11,9 @@ import {
 import { lazy, Suspense, useMemo } from 'react';
 import type { Entry } from '@/domain/types';
 import { useAonEnabled } from '@/app/aon/enabled';
-import { useApp } from '@/app/app-store';
+import { SEEDED_AT_KEY, useApp } from '@/app/app-store';
+import { useBackup } from '@/app/backup';
+import { prefs } from '@/app/prefs';
 import { useUi } from '@/app/ui-store';
 import { navigate } from '@/app/router';
 import { SHORTCUTS } from '@/app/shortcuts';
@@ -22,6 +24,7 @@ import { EntryList } from '../components/EntryList';
 import { WorkspaceSafety } from '../components/WorkspaceSafety';
 import { WritingCard } from './WritingCard';
 import { GettingStarted } from './GettingStarted';
+import { WelcomeHome } from './WelcomeHome';
 import './workspace-views.css';
 import { openMenuAt } from '../components/Menu';
 import { importSubmenu } from '../entry-menu';
@@ -42,6 +45,21 @@ function greeting() {
 }
 
 export function HomeView() {
+  const tree = useTree()!;
+  const untouched = useMemo(() => {
+    const seededAt = prefs.get(SEEDED_AT_KEY, 0);
+    return tree.liveEntries().every((e) => e.createdAt <= seededAt);
+  }, [tree]);
+  return untouched ? <WelcomeHome /> : <Dashboard />;
+}
+
+function Dashboard() {
+  // A backup that stopped working is said at the top; a healthy one stays out of the way below.
+  const backupProblem = useBackup(
+    (s) =>
+      !!s.folder &&
+      (s.state === 'error' || s.state === 'needs-permission' || !!s.info.missing?.length),
+  );
   const aonOn = useAonEnabled();
   const tree = useTree()!;
   const recents = useApp((s) => s.recents);
@@ -83,6 +101,7 @@ export function HomeView() {
   return (
     <Page title={greeting()} subtitle={`${wsName} · ${total} document${total === 1 ? '' : 's'}`}>
       <WorkspaceSafety only="unsaved" />
+      {backupProblem && <WorkspaceSafety only="safe" />}
       {phone && (
         <button
           type="button"
@@ -118,18 +137,6 @@ export function HomeView() {
         />
       </section>
 
-      <WorkspaceSafety only="safe" />
-
-      <GettingStarted />
-
-      <WritingCard />
-
-      {aonOn && (
-        <Suspense fallback={null}>
-          <AonHome />
-        </Suspense>
-      )}
-
       {continueDoc && (
         <section className="mb-8">
           <h2 className="section-label mb-2">Continue</h2>
@@ -159,7 +166,7 @@ export function HomeView() {
         </section>
       )}
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
+      <div className="mb-10 grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,1fr)_280px]">
         <section>
           <div className="mb-2 flex items-center justify-between">
             <h2 className="section-label flex items-center gap-1.5">
@@ -214,6 +221,18 @@ export function HomeView() {
           )}
         </aside>
       </div>
+
+      <GettingStarted />
+
+      <WritingCard />
+
+      {aonOn && (
+        <Suspense fallback={null}>
+          <AonHome />
+        </Suspense>
+      )}
+
+      {!backupProblem && <WorkspaceSafety only="safe" />}
     </Page>
   );
 }

@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
+import { freshApp } from './helpers';
 
 test('phone layout uses bottom navigation and full-screen views', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Welcome to My Doc' })).toBeVisible();
+  await freshApp(page);
   const nav = page.getByRole('navigation', { name: 'Main' });
   await expect(nav).toBeVisible();
   await nav.getByRole('button', { name: 'Files' }).click();
@@ -19,8 +19,7 @@ test('phone layout uses bottom navigation and full-screen views', async ({ page 
 });
 
 test('phone: usable filter box, and toasts never cover an open sheet', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Welcome to My Doc' })).toBeVisible();
+  await freshApp(page);
   const nav = page.getByRole('navigation', { name: 'Main' });
   await nav.getByRole('button', { name: 'Files' }).click();
   const filter = page.getByRole('searchbox', { name: 'Filter by name' });
@@ -41,8 +40,7 @@ test('phone: usable filter box, and toasts never cover an open sheet', async ({ 
 });
 
 test('phone: the PDF export preview fits the dialog', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Welcome to My Doc' })).toBeVisible();
+  await freshApp(page);
   await page
     .getByRole('navigation', { name: 'Main' })
     .getByRole('button', { name: 'Files' })
@@ -69,8 +67,7 @@ test('phone: the PDF export preview fits the dialog', async ({ page }) => {
 });
 
 test('phone: split view stacks source over preview and scrolls them together', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Welcome to My Doc' })).toBeVisible();
+  await freshApp(page);
   await page
     .getByRole('navigation', { name: 'Main' })
     .getByRole('button', { name: 'Files' })
@@ -100,8 +97,7 @@ test('phone: split view stacks source over preview and scrolls them together', a
 });
 
 test('phone: Reveal in Files opens the files drawer on the file', async ({ page }) => {
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Welcome to My Doc' })).toBeVisible();
+  await freshApp(page);
   await page
     .getByRole('navigation', { name: 'Main' })
     .getByRole('button', { name: 'Files' })
@@ -117,4 +113,20 @@ test('phone: Reveal in Files opens the files drawer on the file', async ({ page 
   await page.getByRole('menuitem', { name: 'Reveal in Files' }).click();
   const drawer = page.getByRole('navigation', { name: 'Workspace' });
   await expect(drawer.getByRole('treeitem', { name: 'Markdown guide.md' })).toBeVisible();
+});
+
+test('phone: a switch is as tall as the filters beside it, and its fill stays inside the frame', async ({
+  page,
+}) => {
+  await page.goto('/#/graph');
+  const scope = page.getByRole('group', { name: 'Scope' });
+  const frame = (await scope.boundingBox())!;
+  const select = (await page.getByLabel('Filter by folder').boundingBox())!;
+  const on = (await scope.getByRole('button', { name: 'Whole workspace' }).boundingBox())!;
+  expect(frame.height).toBe(select.height);
+  expect(frame.y).toBe(select.y);
+  // 3px frame plus a 2px gap, the same on every side.
+  expect(on.x - frame.x).toBeCloseTo(5, 0);
+  expect(on.y - frame.y).toBeCloseTo(5, 0);
+  expect(frame.y + frame.height - on.y - on.height).toBeCloseTo(5, 0);
 });

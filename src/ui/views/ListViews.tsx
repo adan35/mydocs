@@ -24,7 +24,19 @@ export function FavoritesView() {
       {favorites.length ? (
         <EntryList entries={favorites} showPath />
       ) : (
-        <EmptyState icon={<Star />} title="No favorites yet">
+        <EmptyState
+          icon={<Star />}
+          title="No favorites yet"
+          actions={
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => navigate({ name: 'folder', id: null })}
+            >
+              Browse files
+            </button>
+          }
+        >
           Star a document or folder from its menu or header, and it stays here and in the sidebar.
         </EmptyState>
       )}
