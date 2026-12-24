@@ -36,6 +36,9 @@ test('nested menus provide a way back on phones and with the keyboard', async ({
   await page.keyboard.press('Escape');
   await expect(page.getByRole('menu')).toBeHidden();
   await page.getByRole('button', { name: 'Home', exact: true }).click();
+  await page.getByRole('button', { name: /^Start writing/ }).click();
+  await expect(page.locator('.cm-content')).toBeVisible();
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Workspace safety' })).toBeVisible();
 });
 

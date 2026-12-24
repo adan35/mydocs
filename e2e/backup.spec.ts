@@ -90,3 +90,23 @@ test('browsers without folder access remind once a week and offer a download', a
   expect((await download).suggestedFilename()).toBe('My Workspace.zip');
   await expect(page.getByText(/No backup yet/)).toHaveCount(0);
 });
+
+test('Home says it at the top when the daily backup stops, and stays quiet when it works', async ({
+  page,
+}) => {
+  await freshApp(page);
+  await newDocInRoot(page, 'Mine.md');
+  await page.getByRole('button', { name: 'Home', exact: true }).click();
+  const line = page.getByRole('region', { name: 'Workspace safety' });
+  const actions = page.getByRole('region', { name: 'Quick actions' });
+  const gap = async () => (await line.boundingBox())!.y - (await actions.boundingBox())!.y;
+  await expect(line).toBeVisible();
+  expect(await gap()).toBeGreaterThan(0);
+
+  await page.evaluate(
+    `import('/src/app/backup.ts').then((m) => m.useBackup.setState({ folder: 'Backups', state: 'error', error: 'The folder is gone.' }))`,
+  );
+  await expect(line).toHaveCount(1);
+  await expect(line).toContainText('Daily backup failed');
+  expect(await gap()).toBeLessThan(0);
+});

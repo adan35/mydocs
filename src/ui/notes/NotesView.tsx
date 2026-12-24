@@ -132,7 +132,7 @@ export function NotesView({ view, label }: { view?: View; label?: string }) {
         </>
       }
     >
-      <nav aria-label="Notes sections" className="mb-4 flex flex-wrap gap-2">
+      <nav aria-label="Notes sections" className="chip-row mb-4 gap-2">
         <Pill
           current={!view && !label}
           onClick={() => navigate({ name: 'notes' })}
@@ -195,68 +195,70 @@ export function NotesView({ view, label }: { view?: View; label?: string }) {
         )}
       </nav>
 
-      <div className="mb-5 flex flex-col gap-2">
-        <label className="relative block max-w-[600px]">
-          <Search
-            size={16}
-            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-steel"
-            aria-hidden
-          />
-          <input
-            type="search"
-            className="input !pl-9"
-            placeholder="Search notes"
-            aria-label="Search notes"
-            value={filter.query}
-            onChange={(e) => setFilter({ ...filter, query: e.target.value })}
-          />
-        </label>
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Note filters">
-          <Toggle
-            on={!!filter.lists}
-            onClick={() => setFilter({ ...filter, lists: !filter.lists })}
-            icon={<ListChecks size={14} />}
-          >
-            Lists
-          </Toggle>
-          <Toggle
-            on={!!filter.images}
-            onClick={() => setFilter({ ...filter, images: !filter.images })}
-            icon={<ImagePlus size={14} />}
-          >
-            Images
-          </Toggle>
-          <Toggle
-            on={!!filter.reminders}
-            onClick={() => setFilter({ ...filter, reminders: !filter.reminders })}
-            icon={<Bell size={14} />}
-          >
-            Reminders
-          </Toggle>
-          <button
-            type="button"
-            className="note-pill"
-            aria-pressed={!!filter.color}
-            onClick={(e) =>
-              openMenuAt(
-                e.currentTarget,
-                colorMenu(filter.color ?? null, (c) =>
-                  setFilter({ ...filter, color: c === 'default' ? undefined : c }),
-                ),
-                'Color',
-              )
-            }
-          >
-            <Palette size={14} aria-hidden />
-            {filter.color ? colorName(filter.color) : 'Color'}
-          </button>
-          {searching && (
-            <button type="button" className="note-pill" onClick={() => setFilter({ query: '' })}>
-              <X size={14} aria-hidden /> Clear
+      {(everything.length > 0 || searching) && (
+        <div className="mb-5 flex flex-col gap-2">
+          <label className="relative block max-w-[600px]">
+            <Search
+              size={16}
+              className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-steel"
+              aria-hidden
+            />
+            <input
+              type="search"
+              className="input !pl-9"
+              placeholder="Search notes"
+              aria-label="Search notes"
+              value={filter.query}
+              onChange={(e) => setFilter({ ...filter, query: e.target.value })}
+            />
+          </label>
+          <div className="chip-row gap-2" role="group" aria-label="Note filters">
+            <Toggle
+              on={!!filter.lists}
+              onClick={() => setFilter({ ...filter, lists: !filter.lists })}
+              icon={<ListChecks size={14} />}
+            >
+              Lists
+            </Toggle>
+            <Toggle
+              on={!!filter.images}
+              onClick={() => setFilter({ ...filter, images: !filter.images })}
+              icon={<ImagePlus size={14} />}
+            >
+              Images
+            </Toggle>
+            <Toggle
+              on={!!filter.reminders}
+              onClick={() => setFilter({ ...filter, reminders: !filter.reminders })}
+              icon={<Bell size={14} />}
+            >
+              Reminders
+            </Toggle>
+            <button
+              type="button"
+              className="note-pill"
+              aria-pressed={!!filter.color}
+              onClick={(e) =>
+                openMenuAt(
+                  e.currentTarget,
+                  colorMenu(filter.color ?? null, (c) =>
+                    setFilter({ ...filter, color: c === 'default' ? undefined : c }),
+                  ),
+                  'Color',
+                )
+              }
+            >
+              <Palette size={14} aria-hidden />
+              {filter.color ? colorName(filter.color) : 'Color'}
             </button>
-          )}
+            {searching && (
+              <button type="button" className="note-pill" onClick={() => setFilter({ query: '' })}>
+                <X size={14} aria-hidden /> Clear
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {selected.length > 0 && (
         <SelectionBar

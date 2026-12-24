@@ -1,18 +1,32 @@
 import { expect, test } from '@playwright/test';
-import { newDocInRoot } from './helpers';
+import { freshApp, newDocInRoot, typeInEditor, waitSaved } from './helpers';
 
 const WIDTHS = [320, 375, 390, 414, 768, 1024, 1280, 1366, 1440, 1920, 2560];
 
 for (const width of WIDTHS) {
   test(`no horizontal overflow at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width < 768 ? 740 : 900 });
-    await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Welcome to My Doc' })).toBeVisible();
-    for (const hash of ['#/', '#/folder', '#/search?q=markdown', '#/trash', '#/settings']) {
+    await freshApp(page);
+    const overflowNow = () =>
+      page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    await page.goto('/#/');
+    const start = page.getByRole('button', { name: /^Start writing/ });
+    await expect(start).toBeVisible();
+    expect(await overflowNow(), 'overflow on the start screen').toBeLessThanOrEqual(0);
+    await start.click();
+    await expect(page.locator('.cm-content')).toBeVisible();
+    for (const hash of [
+      '#/',
+      '#/folder',
+      '#/search?q=markdown',
+      '#/trash',
+      '#/settings',
+      '#/notes',
+      '#/graph',
+    ]) {
       await page.goto(`/${hash}`);
       await page.waitForTimeout(150);
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-      expect(overflow, `overflow on ${hash}`).toBeLessThanOrEqual(0);
+      expect(await overflowNow(), `overflow on ${hash}`).toBeLessThanOrEqual(0);
     }
   });
 }
@@ -25,12 +39,13 @@ test('the narrowest sidebar keeps "New document" on one line, and Home never scr
     localStorage.setItem('mydoc:settings', JSON.stringify({ palette: 'chonkpop' }));
   });
   await page.setViewportSize({ width: 1100, height: 800 });
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Welcome to My Doc' })).toBeVisible();
+  await freshApp(page);
   await newDocInRoot(
     page,
     'A really long quarterly planning document name that never ends 2026.md',
   );
+  await typeInEditor(page, 'A few words');
+  await waitSaved(page);
   await page.goto('/#/');
   const label = page.locator('.sidebar-new > span');
   await page.locator('.sidebar-new').hover();

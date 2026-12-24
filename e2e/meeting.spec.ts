@@ -167,8 +167,11 @@ test('listening here writes down both sides, and sound that fails to send is kep
   await page.waitForTimeout(1500);
   await dialog.getByRole('button', { name: 'End and write notes' }).click();
   await expect(dialog.getByRole('alert')).toContainText('Overloaded');
+  // The warning can show before the last try ends; the button only comes after it.
+  const again = dialog.getByRole('button', { name: 'Try again' });
+  await expect(again).toBeVisible();
   down = false;
-  await dialog.getByRole('button', { name: 'Try again' }).click();
+  await again.click();
   await expect(page.getByRole('button', { name: 'Add reminders for action items' })).toBeVisible();
   expect(sizes).toHaveLength(2);
   expect(Math.min(...sizes)).toBeGreaterThan(1000);
