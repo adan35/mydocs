@@ -102,10 +102,15 @@ const docIdOf = (state: EditorState) => state.facet(docIdFacet);
  */
 function wikiAndTagCompletion(ctx: CompletionContext): CompletionResult | null {
   const docId = docIdOf(ctx.state);
-  const heading = ctx.matchBefore(/\[\[[^\]\n#|]+#[^\]\n|]*/);
+  const heading = ctx.matchBefore(/\[\[[^\]\n#|]*#[^\]\n|]*/);
   if (heading) {
     const hash = heading.text.indexOf('#');
-    const target = resolveWikiTarget(ws().tree, heading.text.slice(2, hash));
+    const tree = ws().tree;
+    // [[# completes this document's own headings.
+    const target =
+      hash === 2
+        ? tree.get(docId)
+        : resolveWikiTarget(tree, heading.text.slice(2, hash), tree.dirOf(docId));
     if (!target) return null;
     const text =
       target.id === docId ? ctx.state.doc.toString() : (ws().allTexts().get(target.id) ?? '');

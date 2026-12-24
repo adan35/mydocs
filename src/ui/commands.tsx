@@ -31,6 +31,7 @@ import {
   Clock,
   Hash,
   FileArchive,
+  Library,
   RotateCcw,
   Copy,
   Tag,
@@ -80,7 +81,7 @@ const convertible = (name: string) => {
   const f = formatOf(name)?.id;
   return !!f && conversionsFrom(f).length > 0;
 };
-import { pickImport } from './import-pickers';
+import { pickImport, pickVault } from './import-pickers';
 import { reopenClosedTab, sendDocCommand, toggleSidePanel } from './doc-commands';
 import { canInstall, installApp } from '@/pwa/register';
 import { BLOCK_STYLES, TOOLS } from './editor/tools';
@@ -237,6 +238,14 @@ export function getCommands(): Command[] {
       icon: <FileArchive />,
       keywords: 'upload archive',
       run: () => pickImport('zip'),
+    },
+    {
+      id: 'import-obsidian',
+      title: 'Import Obsidian vault…',
+      group: 'Create',
+      icon: <Library />,
+      keywords: 'switch move migrate notes',
+      run: () => pickVault(),
     },
     {
       id: 'quick-open',

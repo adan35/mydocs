@@ -552,20 +552,30 @@ export class Workspace {
       const newDir = newTree.dirOf(id);
       const next = rewriteLinks(text, (link) => {
         if (link.kind === 'wiki') {
-          const target = resolveWikiLink(oldTree, link.target);
+          const target = resolveWikiLink(oldTree, link.target, oldDir);
           if (!target) return null;
-          if (link.target.includes('/')) return null;
-          const newName = newTree.get(target.id)!.name;
+          if (resolveWikiLink(newTree, link.target, newDir)?.id === target.id) return null;
           // [[photo.png]] was written with its extension; [[Note]] without.
-          if (link.target.trim().toLowerCase() === target.name.toLowerCase())
-            return newName === target.name ? null : newName;
-          const newBase = baseName(newName);
-          return baseName(target.name) !== newBase ? newBase : null;
+          const written = link.target.trim().toLowerCase();
+          const as = written.endsWith(target.name.toLowerCase()) ? (n: string) => n : baseName;
+          const parts = as(newTree.pathOf(target.id)).split('/');
+          // The shortest ending of the path that still means this document, so a vault that
+          // is also used in Obsidian keeps links without the vault's own folder name.
+          for (let n = written.includes('/') ? 2 : 1; n <= parts.length; n++) {
+            const short = parts.slice(-n).join('/');
+            if (resolveWikiLink(newTree, short, newDir)?.id === target.id) return short;
+          }
+          return `/${parts.join('/')}`;
         }
         const resolved = resolvePath(oldDir, link.target);
         if (resolved === null) return null;
-        const target = oldTree.findByPath(resolved);
-        if (!target) return null;
+        let target = oldTree.findByPath(resolved);
+        if (!target) {
+          // Found the Obsidian way (see resolveMarkdownLink): rewrite only when that stops working.
+          target = resolveMarkdownLink(oldTree, oldDir, link.target);
+          if (!target || resolveMarkdownLink(newTree, newDir, link.target)?.id === target.id)
+            return null;
+        }
         const oldTargetPath = oldTree.pathOf(target.id);
         const newTargetPath = newTree.pathOf(target.id);
         if (oldDir === newDir && oldTargetPath === newTargetPath) return null;
@@ -780,28 +790,63 @@ function wikiIndex(tree: Tree): Map<string, Entry[]> {
   return index;
 }
 
-/** Every live entry a wiki target could mean (more than one means the link is ambiguous). */
-export function wikiCandidates(tree: Tree, target: string): Entry[] {
-  const t = target.trim().toLowerCase();
-  if (t.includes('/')) {
-    const hit = tree.findByPath(t) ?? tree.findByPath(`${t}.md`);
+/** Live files a wiki target names: by name, or by a path that may start at any folder. */
+function wikiMatches(tree: Tree, target: string, fromDir: string): Entry[] {
+  const written = target.trim().toLowerCase();
+  const t = written.replace(/^\/+/, '');
+  const exact = (path: string) => tree.findByPath(path) ?? tree.findByPath(`${path}.md`);
+  if (written !== t) {
+    // [[/Name]] is the one at the top of the workspace.
+    const top = exact(t);
+    if (top) return [top];
+  }
+  if (!t.includes('/')) return wikiIndex(tree).get(t) ?? [];
+  if (/^\.\.?\//.test(t)) {
+    const path = resolvePath(fromDir, t);
+    const hit = path ? exact(path) : undefined;
     return hit ? [hit] : [];
   }
-  return [...(wikiIndex(tree).get(t) ?? [])];
+  // An imported vault sits in a folder of its own, so its paths start below the root.
+  const below = (wikiIndex(tree).get(t.slice(t.lastIndexOf('/') + 1)) ?? []).filter((e) => {
+    const path = tree.pathOf(e.id).toLowerCase();
+    return path.endsWith(`/${t}`) || path.slice(0, path.lastIndexOf('.')).endsWith(`/${t}`);
+  });
+  const root = exact(t);
+  // The folder the link is written in decides between a root path and the vault's own.
+  return root ? [root, ...below.filter((e) => e.id !== root.id)] : below;
 }
 
-/** Resolves `[[Name]]` / `[[Folder/Name]]` to a live document. */
-export function resolveWikiLink(tree: Tree, target: string): Entry | undefined {
-  const t = target.trim().toLowerCase();
-  if (t.includes('/')) {
-    return tree.findByPath(t) ?? tree.findByPath(`${t}.md`);
-  }
-  let best: Entry | undefined;
-  for (const e of wikiIndex(tree).get(t) ?? []) {
-    // Prefer Markdown files on a tie.
-    if (!best || (isMarkdownName(e.name) && !isMarkdownName(best.name))) best = e;
-  }
-  return best;
+/** Every live entry a wiki target could mean (more than one means the link is ambiguous). */
+export function wikiCandidates(tree: Tree, target: string, fromDir = ''): Entry[] {
+  return [...wikiMatches(tree, target, fromDir)];
+}
+
+/**
+ * Resolves `[[Name]]` / `[[Folder/Name]]` to a live document. Among several matches,
+ * Markdown files win, then the one nearest to `fromDir`: most shared folders, then fewest others.
+ */
+export function resolveWikiLink(tree: Tree, target: string, fromDir = ''): Entry | undefined {
+  const matches = wikiMatches(tree, target, fromDir);
+  if (matches.length < 2) return matches[0];
+  const from = fromDir ? fromDir.split('/') : [];
+  const score = (e: Entry) => {
+    const path = tree.dirOf(e.id);
+    const dir = path ? path.split('/') : [];
+    let shared = 0;
+    while (shared < from.length && dir[shared] === from[shared]) shared++;
+    return (isMarkdownName(e.name) ? 1e6 : 0) + shared * 1000 - dir.length;
+  };
+  return matches.reduce((best, e) => (score(e) > score(best) ? e : best));
+}
+
+/**
+ * Resolves the path of a `[text](path)` link or image: relative to the document, then
+ * the way Obsidian writes them, from the vault's top folder or by file name alone.
+ */
+export function resolveMarkdownLink(tree: Tree, fromDir: string, target: string) {
+  const path = resolvePath(fromDir, target);
+  const hit = path === null ? undefined : (tree.findByPath(path) ?? tree.findByPath(`${path}.md`));
+  return hit ?? (/^\.\.?\//.test(target) ? undefined : resolveWikiLink(tree, target, fromDir));
 }
 
 /** Formats a rewritten href in the same style as the original link. */

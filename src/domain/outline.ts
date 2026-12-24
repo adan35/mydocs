@@ -21,6 +21,51 @@ export function slugify(text: string): string {
   );
 }
 
+/** The anchor a wiki link's `#fragment` means: a heading (`#A#B` is B, inside A) or a `^block`. */
+export function wikiAnchor(fragment: string): string {
+  const last = fragment.slice(fragment.lastIndexOf('#') + 1).trim();
+  return last.startsWith('^') ? last.toLowerCase() : slugify(last);
+}
+
+/**
+ * The part of a Markdown document an embed shows: a heading with everything under it, or
+ * the block marked `^id`. Null when the document has no such part.
+ */
+export function sectionOf(src: string, fragment: string): string | null {
+  const anchor = wikiAnchor(fragment);
+  const lines = src.split('\n');
+  if (!anchor.startsWith('^')) {
+    const headings = extractHeadings(src);
+    const i = headings.findIndex((h) => h.slug === anchor);
+    if (i === -1) return null;
+    const end = headings.slice(i + 1).find((h) => h.level <= headings[i]!.level);
+    return lines.slice(headings[i]!.line, end?.line).join('\n');
+  }
+  const marked = (l: string) => l.trimEnd().toLowerCase().endsWith(anchor);
+  const at = [...proseLines(src)].find(
+    (l) => marked(l.text) && /(^|\s)\^[a-z0-9-]+\s*$/i.test(l.text),
+  )?.index;
+  if (at === undefined) return null;
+  const blank = (n: number) => !lines[n]?.trim();
+  const item = /^\s*([-*+]|\d+[.)])\s/;
+  let from = at;
+  let to = at + 1;
+  if (item.test(lines[at]!)) {
+    // A list item brings the items nested in it.
+    const indent = (l: string) => l.length - l.trimStart().length;
+    while (to < lines.length && !blank(to) && indent(lines[to]!) > indent(lines[at]!)) to++;
+    const depth = indent(lines[at]!);
+    return lines
+      .slice(from, to)
+      .map((l) => l.slice(depth))
+      .join('\n');
+  }
+  // An id on a line of its own marks the block above it (a table, quote or list).
+  if (lines[at]!.trim().toLowerCase() === anchor) while (from > 0 && blank(from - 1)) from--;
+  while (from > 0 && !blank(from - 1) && !/^#{1,6}\s/.test(lines[from - 1]!)) from--;
+  return lines.slice(from, to).join('\n');
+}
+
 export function uniqueSlugger(): (text: string) => string {
   const seen = new Map<string, number>();
   return (text) => {
@@ -36,6 +81,8 @@ export function plainInline(text: string): string {
   return text
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/%%.+?%%/g, '')
+    .replace(/(^|\s)\^[a-z0-9-]+\s*$/i, '')
     .replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, a: string, b?: string) => b ?? a)
     .replace(/[*_~`]+/g, '')
     .replace(/\s+#+\s*$/, '')

@@ -7,6 +7,7 @@
  */
 import markdownIt, { type Token } from 'markdown-it';
 import katex from '@vscode/markdown-it-katex';
+import { obsidianMarkers } from '@/lib/markdown/obsidian';
 import { stripFrontMatter, withFrontMatter, type FrontMatter } from '@/domain/frontmatter';
 import {
   normalizeInlines,
@@ -30,19 +31,20 @@ function parser() {
   if (md) return md;
   md = markdownIt({ html: true, linkify: true });
   md.use(plugin(katex));
+  md.use(obsidianMarkers);
   // [[Target|Label]] → a link to Target.md, the way the app resolves it.
   md.inline.ruler.before('link', 'wikilink', (state, silent) => {
     const src = state.src;
     const start = state.pos;
     if (src.charCodeAt(start) !== 0x5b || src.charCodeAt(start + 1) !== 0x5b) return false;
-    const m = /^\[\[([^\]|#\n]+)(#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]/.exec(src.slice(start));
+    const m = /^\[\[([^\]|#\n]*)(#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]/.exec(src.slice(start));
     if (!m) return false;
     const target = m[1]!.trim();
-    if (!target) return false;
+    const fragment = m[2]?.slice(1).trim();
+    if (!target && !fragment) return false;
     if (!silent) {
-      const fragment = m[2]?.slice(1).trim();
-      const label = m[3]?.trim() || (fragment ? `${target} › ${fragment}` : target);
-      const file = /\.[a-z0-9]+$/i.test(target) ? target : `${target}.md`;
+      const label = m[3]?.trim() || [target, fragment].filter(Boolean).join(' › ');
+      const file = !target || /\.[a-z0-9]+$/i.test(target) ? target : `${target}.md`;
       const open = state.push('link_open', 'a', 1);
       open.attrs = [
         ['href', encodeURI(file) + (fragment ? `#${encodeURIComponent(fragment)}` : '')],

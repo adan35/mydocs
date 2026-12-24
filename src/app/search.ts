@@ -216,8 +216,8 @@ export function markdownToPlainText(src: string): string {
       .replace(/^\s*#{1,6}\s+/, '')
       .replace(/^\s*([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/, '')
       .replace(
-        /!?\[\[([^\]|#\n]+)(#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]/g,
-        (_m, t: string, _f, a?: string) => (a || t).trim(),
+        /!?\[\[([^\]|#\n]*)(#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]/g,
+        (_m, t: string, f?: string, a?: string) => (a || t || (f?.slice(1) ?? '')).trim(),
       )
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
       .replace(/\[\^[^\]]+\]/g, '')
