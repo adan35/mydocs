@@ -35,8 +35,18 @@ const backups = (page: Page) =>
 const openSettings = (page: Page) => page.goto('/#/settings');
 
 test('sets up a daily backup, survives a reload, and restores it as a new workspace', async ({
-  page,
-}) => {
+  playwright,
+  launchOptions,
+  baseURL,
+}, info) => {
+  // A normal profile on disk: the headless browser crashes when a private one reads a stored
+  // folder handle after a reload (Chromium 153, also on a bare page without My Doc).
+  const context = await playwright.chromium.launchPersistentContext(info.outputPath('profile'), {
+    ...launchOptions,
+    baseURL,
+    viewport: { width: 1366, height: 768 },
+  });
+  const page = context.pages()[0]!;
   await pickerFolder(page);
   await freshApp(page);
   await newDocInRoot(page, 'Precious.md');
@@ -62,6 +72,7 @@ test('sets up a daily backup, survives a reload, and restores it as a new worksp
   await expect(page.getByText(/My Workspace \d{4}-\d\d-\d\d \(restored\)/).first()).toBeVisible();
   await page.getByRole('treeitem', { name: 'Precious' }).click();
   await expect(page.locator('.cm-content')).toContainText('Never lose this line.');
+  await context.close();
 });
 
 test('browsers without folder access remind once a week and offer a download', async ({ page }) => {
