@@ -5,11 +5,23 @@
  * never lost.
  */
 export function restoreFocus(previous: Element | null) {
+  if (
+    previous instanceof HTMLElement &&
+    previous.isConnected &&
+    previous !== document.body &&
+    // The overlay's command moved to the other of two documents: stay with that one.
+    !previous.closest('[data-pane="inactive"]')
+  )
+    previous.focus({ preventScroll: true });
+  else focusActivePane();
+}
+
+/** Focuses the document in use (its editor if it has one), or else the main content area. */
+export function focusActivePane() {
   const target =
-    previous instanceof HTMLElement && previous.isConnected && previous !== document.body
-      ? previous
-      : (document.querySelector<HTMLElement>('#main .cm-content') ??
-        document.querySelector<HTMLElement>('#main'));
+    document.querySelector<HTMLElement>('#main [data-pane="active"] .cm-content') ??
+    document.querySelector<HTMLElement>('#main [data-pane="active"]') ??
+    document.querySelector<HTMLElement>('#main');
   target?.focus({ preventScroll: true });
 }
 

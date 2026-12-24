@@ -4,8 +4,7 @@ import { extractLinks, type RawLink } from '@/domain/links';
 import { extractTags } from '@/domain/tags';
 import { baseName, isMarkdownName } from '@/domain/names';
 import { findMentions } from '@/domain/mentions';
-import { resolvePath } from '@/domain/paths';
-import { resolveWikiLink, wikiCandidates } from './workspace';
+import { resolveMarkdownLink, resolveWikiLink, wikiCandidates } from './workspace';
 import { extractAliases } from '@/domain/frontmatter';
 
 interface DocFacts {
@@ -70,8 +69,8 @@ export class KnowledgeIndex {
    * documents claim the same alias, Markdown files win and the first found is used
    * (the Links panel reports the link as ambiguous).
    */
-  resolveWiki(tree: Tree, target: string): Entry | undefined {
-    const byName = resolveWikiLink(tree, target);
+  resolveWiki(tree: Tree, target: string, fromDir = ''): Entry | undefined {
+    const byName = resolveWikiLink(tree, target, fromDir);
     if (byName) return byName;
     if (target.includes('/')) return undefined;
     let best: Entry | undefined;
@@ -125,8 +124,7 @@ export class KnowledgeIndex {
   ): EntryId | undefined {
     let cache = this.resolved.get(tree);
     if (!cache) this.resolved.set(tree, (cache = new Map()));
-    const key =
-      link.kind === 'wiki' ? `w\0${link.target}` : `p\0${tree.dirOf(fromId)}\0${link.target}`;
+    const key = `${link.kind === 'wiki' ? 'w' : 'p'}\0${tree.dirOf(fromId)}\0${link.target}`;
     const hit = cache.get(key);
     if (hit !== undefined) return hit ?? undefined;
     const id = this.resolveUncached(tree, fromId, link);
@@ -139,13 +137,10 @@ export class KnowledgeIndex {
     fromId: EntryId,
     link: Pick<RawLink, 'kind' | 'target'>,
   ): EntryId | undefined {
-    if (link.kind === 'wiki') return this.resolveWiki(tree, link.target)?.id;
-    const path = resolvePath(tree.dirOf(fromId), link.target);
-    if (path === null) return undefined;
-    const hit = tree.findByPath(path);
-    if (hit) return hit.id;
-    // Allow extension-less links: [x](./notes/today) → today.md
-    return tree.findByPath(`${path}.md`)?.id;
+    const dir = tree.dirOf(fromId);
+    return link.kind === 'wiki'
+      ? this.resolveWiki(tree, link.target, dir)?.id
+      : resolveMarkdownLink(tree, dir, link.target)?.id;
   }
 
   /**
@@ -162,7 +157,9 @@ export class KnowledgeIndex {
       seen.add(key);
       const candidates = [
         ...new Set([
-          ...wikiCandidates(tree, link.target).filter((e) => isMarkdownName(e.name)),
+          ...wikiCandidates(tree, link.target, tree.dirOf(id)).filter((e) =>
+            isMarkdownName(e.name),
+          ),
           ...this.aliasCandidates(tree, link.target),
         ]),
       ];

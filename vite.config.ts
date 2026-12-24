@@ -132,6 +132,16 @@ export default defineConfig(({ mode }) => ({
     pdfjsAssetsPlugin(),
     serviceWorkerPlugin(),
   ],
+  server: {
+    proxy: {
+      // Deployed, functions/api/vexa answers these.
+      '/api/vexa': {
+        target: 'https://api.cloud.vexa.ai',
+        changeOrigin: true,
+        rewrite: (path) => path.replace('/api/vexa', ''),
+      },
+    },
+  },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

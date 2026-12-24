@@ -12,6 +12,7 @@ import {
   PanelRight,
   PencilLine,
   Search,
+  SquareSplitHorizontal,
   Star,
   Tag,
   Trash2,
@@ -22,6 +23,7 @@ import {
   FileQuestion,
   BookOpenCheck,
   Users,
+  X,
   FileCode2,
   Link2,
   Link2Off,
@@ -40,7 +42,7 @@ import { textOutline, type TextOutline } from './text-outline';
 import { toggleTaskAt } from '@/domain/tasks';
 import { findFirstMatch } from '@/app/search';
 import { ws } from '@/app/app-store';
-import { editorActions, useEditor } from '@/app/editor-store';
+import { editorActions, useEditor, viewKey } from '@/app/editor-store';
 import { useSettings, type ViewMode } from '@/app/settings-store';
 import { useUi } from '@/app/ui-store';
 import { useAon } from '@/app/aon/chat';
@@ -59,7 +61,9 @@ import { baseName } from '@/domain/names';
 import { ScrollSync } from './scroll-sync';
 import type { RichFocus } from './rich-editing';
 import { openMenu, openMenuAt, type MenuEntry } from '../components/Menu';
-import { formatShortcut, useLayout, useTree } from '../hooks';
+import { formatShortcut, useTree } from '../hooks';
+import { usePane, usePaneLayout } from './pane';
+import { focusActivePane } from '../focus';
 import { copyPathSubmenu, entryMenu, exportSubmenu, showInExplorerItem } from '../entry-menu';
 import { docModel } from '@/app/doc-model';
 import { useImageCard } from '@/app/image-card-store';
@@ -80,13 +84,14 @@ export function DocumentView({ id, anchor }: { id: EntryId; anchor?: string }) {
   const tree = useTree()!;
   const entry = tree.get(id);
   const isOpen = useEditor((s) => s.tabs.includes(id));
+  const { active } = usePane();
 
   const live = !!entry && entry.kind === 'file' && !tree.isTrashed(id);
   useEffect(() => {
     if (!live) return;
-    if (isOpen) editorActions.activate(id);
-    else void editorActions.open(id);
-  }, [id, live, isOpen]);
+    if (!isOpen) void editorActions.open(id, { activate: active });
+    else if (active) editorActions.activate(id);
+  }, [id, live, isOpen, active]);
 
   if (!entry || tree.isTrashed(id)) return <MissingDocument trashed={!!entry} />;
   if (entry.kind === 'folder') {
@@ -100,7 +105,8 @@ export function DocumentView({ id, anchor }: { id: EntryId; anchor?: string }) {
 
 /** Word, Excel, PDF, images and other files that aren't edited as text. */
 function FileDocument({ entry }: { entry: Entry }) {
-  const { wide } = useLayout();
+  const { wide } = usePaneLayout();
+  const { active } = usePane();
   // The docked details panel steps aside while AON's panel is open, so the document keeps its width.
   const aonOpen = useAon((s) => s.open);
   const panelOpen = useUi((s) => s.rightPanelOpen) && !aonOpen;
@@ -110,12 +116,13 @@ function FileDocument({ entry }: { entry: Entry }) {
   const [outlineSheet, setOutlineSheet] = useState(false);
   useEffect(() => setOutlineSheet(false), [entry.id]);
   useEffect(() => {
+    if (!active) return;
     const onCmd = (e: Event) => {
       if ((e as CustomEvent<string>).detail === 'panel-sheet') setOutlineSheet((v) => !v);
     };
     addEventListener('mydoc:doc-command', onCmd);
     return () => removeEventListener('mydoc:doc-command', onCmd);
-  }, []);
+  }, [active]);
   const published = useOutlines((s) => s[entry.id]);
   const outline: DocOutline = published
     ? {
@@ -223,7 +230,9 @@ function TextDocument({ entry, anchor }: { entry: Entry; anchor?: string }) {
   const editorFont = useSettings((s) => s.editorFont);
   const readingWidth = useSettings((s) => s.readingWidth);
   const showToolbar = useSettings((s) => s.formatToolbar);
-  const storedMode = useUi((s) => s.viewModes[id]);
+  const { side, active: inUse } = usePane();
+  const modeKey = useEditor((s) => viewKey(s, id, side));
+  const storedMode = useUi((s) => s.viewModes[modeKey] ?? s.viewModes[id]);
   const focusMode = useUi((s) => s.focusMode);
   const readingMode = useUi((s) => s.readingMode);
   // The docked details panel steps aside while AON's panel is open, so the document keeps its width.
@@ -232,7 +241,7 @@ function TextDocument({ entry, anchor }: { entry: Entry; anchor?: string }) {
   const syncScroll = useSettings((s) => s.syncScroll);
   const splitRatio = useUi((s) => s.splitRatio);
   const panelWidth = useUi((s) => s.rightPanelWidth);
-  const { wide, phone } = useLayout();
+  const { wide, phone } = usePaneLayout();
   /** Phones stack the panes; wider screens put them side by side. */
   const stacked = phone;
   const editorRef = useRef<EditorHandle>(null);
@@ -273,7 +282,7 @@ function TextDocument({ entry, anchor }: { entry: Entry; anchor?: string }) {
       : 'edit';
   if (!isMd && mode !== 'sheet') mode = 'edit';
   if (readingMode && isMd) mode = 'preview';
-  const setMode = (m: ViewMode) => useUi.getState().setViewMode(id, m);
+  const setMode = (m: ViewMode) => useUi.getState().setViewMode(modeKey, m);
   const text = buffer?.text ?? '';
   // Worked out only while the outline can be seen, a beat behind typing.
   const outlineText = useDeferredValue(text);
@@ -342,7 +351,7 @@ function TextDocument({ entry, anchor }: { entry: Entry; anchor?: string }) {
   // Move focus into the document when asked (new documents, quick open, search results).
   // Deferred a frame so it lands on the editor that ends up mounted.
   useEffect(() => {
-    if (focusRequest?.id !== id || !bufferReady) return;
+    if (!inUse || focusRequest?.id !== id || !bufferReady) return;
     // Focus right away so early keystrokes land in the editor, then finish a frame later.
     const hasEditor = mode === 'edit' || mode === 'split';
     const view = hasEditor ? editorRef.current?.view : undefined;
@@ -365,10 +374,11 @@ function TextDocument({ entry, anchor }: { entry: Entry; anchor?: string }) {
     });
     return () => cancelAnimationFrame(raf);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focusRequest, id, buffer?.status, bufferReady, mode]);
+  }, [inUse, focusRequest, id, buffer?.status, bufferReady, mode]);
 
   // Listen for "find" and "toggle mode" commands sent from the shell/palette.
   useEffect(() => {
+    if (!inUse) return;
     const onCmd = (e: Event) => {
       const cmd = (e as CustomEvent<string>).detail;
       if (cmd === 'find') {
@@ -386,7 +396,7 @@ function TextDocument({ entry, anchor }: { entry: Entry; anchor?: string }) {
       else if (cmd === 'split' && isMd) setMode(mode === 'split' ? 'edit' : 'split');
       else if (cmd === 'focus-editor') editorRef.current?.focus();
       else if (cmd === 'share-image' && isMd) {
-        const state = docModel.state(id, buffer?.text ?? '');
+        const state = editorRef.current?.view?.state ?? docModel.state(id, buffer?.text ?? '');
         const text = state ? state.doc.toString() : (buffer?.text ?? '');
         const range = state?.selection.main;
         const markdown = quoteSource(text, range?.from ?? 0, range?.to ?? 0);
@@ -663,12 +673,14 @@ function TextDocument({ entry, anchor }: { entry: Entry; anchor?: string }) {
 }
 
 /** Draggable divider between the source and preview panes (also arrow keys). */
-function SplitHandle({
+export function SplitHandle({
+  label = 'Resize source and preview',
   ratio,
   containerRef,
   onChange,
   vertical = false,
 }: {
+  label?: string;
   ratio: number;
   containerRef: React.RefObject<HTMLDivElement | null>;
   onChange(r: number): void;
@@ -680,7 +692,7 @@ function SplitHandle({
     <div
       role="separator"
       aria-orientation={vertical ? 'horizontal' : 'vertical'}
-      aria-label="Resize source and preview"
+      aria-label={label}
       aria-valuemin={20}
       aria-valuemax={80}
       aria-valuenow={Math.round(ratio * 100)}
@@ -798,7 +810,10 @@ function DocHeader({
   onOutline?: () => void;
 }) {
   const tree = useTree()!;
-  const { phone, wide } = useLayout();
+  const { phone, tablet, wide } = usePaneLayout();
+  const { split, side, active } = usePane();
+  // Two headers on a tablet: the file name needs the room. Both are in the menus too.
+  const tight = split && tablet;
   const focusMode = useUi((s) => s.focusMode);
   const readingMode = useUi((s) => s.readingMode);
   // The docked details panel steps aside while AON's panel is open, so the document keeps its width.
@@ -823,6 +838,16 @@ function DocHeader({
     },
     showInExplorerItem(entry.id),
     { label: 'Copy path', icon: <Link2 />, submenu: copyPathSubmenu(entry) },
+    ...(A.roomForTwo()
+      ? [
+          {
+            label: split ? 'Close side by side' : 'Open side by side',
+            icon: <SquareSplitHorizontal />,
+            shortcut: SHORTCUTS.sideBySide,
+            onSelect: A.toggleSideBySide,
+          },
+        ]
+      : []),
     'separator',
     { label: 'Rename…', icon: <PencilLine />, onSelect: () => void A.renameEntry(entry.id) },
     { label: 'Move to…', icon: <FolderInput />, onSelect: () => void A.moveEntries([entry.id]) },
@@ -968,7 +993,7 @@ function DocHeader({
           </button>
         ))}
       <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-0.5 text-[14px]">
-        {!phone && ancestors.length > 3 && (
+        {!phone && !split && ancestors.length > 3 && (
           <span className="flex shrink-0 items-center gap-0.5">
             <button
               type="button"
@@ -986,6 +1011,7 @@ function DocHeader({
           </span>
         )}
         {!phone &&
+          !split &&
           ancestors.slice(-3).map((a) => (
             <span key={a.id} className="flex min-w-0 shrink items-center gap-0.5">
               <button
@@ -1001,7 +1027,7 @@ function DocHeader({
           ))}
         <button
           type="button"
-          className="min-w-0 truncate rounded px-1.5 py-0.5 font-medium text-ink hover:bg-hover"
+          className={`min-w-0 truncate rounded px-1.5 py-0.5 font-medium hover:bg-hover ${active ? 'text-ink' : 'text-steel'}`}
           title={`${tree.pathOf(entry.id)} (click to rename)`}
           onClick={() => void A.renameEntry(entry.id)}
         >
@@ -1082,7 +1108,7 @@ function DocHeader({
           />
         </div>
       )}
-      {canConvert && !readingMode && !phone && (
+      {canConvert && !readingMode && !phone && !split && (
         <button
           type="button"
           className="btn btn-ghost h-8 shrink-0 px-2 text-steel"
@@ -1093,18 +1119,20 @@ function DocHeader({
         </button>
       )}
       {isMd && mode === 'split' && !readingMode && <SyncScrollButton />}
-      <button
-        type="button"
-        className="icon-btn"
-        aria-pressed={!!entry.favorite}
-        aria-label={entry.favorite ? 'Remove from favorites' : 'Add to favorites'}
-        title={entry.favorite ? 'Remove from favorites' : 'Add to favorites'}
-        onClick={() => void A.toggleFavorite(entry.id)}
-      >
-        <Star size={16} className={entry.favorite ? 'fill-[#f5c84c] text-[#e0a800]' : ''} />
-      </button>
+      {!tight && (
+        <button
+          type="button"
+          className="icon-btn"
+          aria-pressed={!!entry.favorite}
+          aria-label={entry.favorite ? 'Remove from favorites' : 'Add to favorites'}
+          title={entry.favorite ? 'Remove from favorites' : 'Add to favorites'}
+          onClick={() => void A.toggleFavorite(entry.id)}
+        >
+          <Star size={16} className={entry.favorite ? 'fill-[#f5c84c] text-[#e0a800]' : ''} />
+        </button>
+      )}
       {readingMode && !phone && <FullscreenButton />}
-      {!wide && onOutline && (
+      {!wide && onOutline && !tight && (
         <button
           type="button"
           className="icon-btn"
@@ -1137,6 +1165,20 @@ function DocHeader({
       >
         <MoreHorizontal size={16} />
       </button>
+      {split && (
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Close this side"
+          title="Close this side (the document stays open in its tab)"
+          onClick={() => {
+            editorActions.closePane(side);
+            requestAnimationFrame(focusActivePane);
+          }}
+        >
+          <X size={16} />
+        </button>
+      )}
     </header>
   );
 }
@@ -1176,6 +1218,7 @@ function ModeButton({
   icon: React.ReactNode;
   shortcut?: string;
 }) {
+  const { split } = usePane();
   return (
     <button
       type="button"
@@ -1185,8 +1228,14 @@ function ModeButton({
       onClick={onClick}
     >
       {icon}
-      <span className="md:hidden lg:inline">{label}</span>
-      <span className="sr-only hidden md:inline lg:hidden">{label}</span>
+      {split ? (
+        <span className="sr-only">{label}</span>
+      ) : (
+        <>
+          <span className="md:hidden lg:inline">{label}</span>
+          <span className="sr-only hidden md:inline lg:hidden">{label}</span>
+        </>
+      )}
     </button>
   );
 }

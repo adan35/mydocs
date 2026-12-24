@@ -111,7 +111,7 @@ export function Editor({
       dispatchTransactions(trs, v) {
         v.update(trs);
         const id = v.state.facet(docIdFacet);
-        if (id) docModel.viewUpdated(id, trs, v.state);
+        if (id) docModel.viewUpdated(id, trs, v);
         callbacks.current.onUpdate?.(v);
       },
     });

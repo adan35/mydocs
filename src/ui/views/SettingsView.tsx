@@ -10,6 +10,7 @@ import { Page } from '../components/Page';
 import { PaletteGrid } from '../components/ThemePicker';
 import { Row, Section } from '../components/Section';
 import { AccountSection, AiSection } from '../share/AccountSettings';
+import { MeetingSection } from '../aon/MeetingSettings';
 import { useEffect, useRef, useState } from 'react';
 import { bookmarklet } from '@/app/clipper';
 import { toast } from '@/app/toast-store';
@@ -297,6 +298,7 @@ export function SettingsView() {
           </Row>
         )}
       </Section>
+      <MeetingSection />
       <Section title="Appearance">
         <Row label="Theme">
           <Segmented
@@ -398,6 +400,17 @@ export function SettingsView() {
               ['rich', 'Rich'],
               ['preview', 'Read'],
             ]}
+          />
+        </Row>
+        <Row
+          label="Keep single line breaks"
+          hint="Shows each line on its own, as Obsidian does. Off joins the lines of a paragraph, as standard Markdown does."
+          htmlFor="line-breaks"
+        >
+          <Toggle
+            id="line-breaks"
+            checked={s.lineBreaks}
+            onChange={(lineBreaks) => set({ lineBreaks })}
           />
         </Row>
         <Row label="Sync scrolling in split view" htmlFor="sync-scroll">

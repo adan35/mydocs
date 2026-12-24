@@ -3,8 +3,9 @@ import footnote from 'markdown-it-footnote';
 import taskLists from 'markdown-it-task-lists';
 import katex from '@vscode/markdown-it-katex';
 import hljs from 'highlight.js/lib/common';
-import { uniqueSlugger } from '@/domain/outline';
+import { uniqueSlugger, wikiAnchor } from '@/domain/outline';
 import { stripFrontMatter, type FrontMatter } from '@/domain/frontmatter';
+import { obsidianMarkers } from './obsidian';
 import { sanitizeHtml } from './sanitize';
 
 /** Where an editable run of inline content lives in the source (for rich editing). */
@@ -60,11 +61,55 @@ const CALLOUT_KINDS = new Set([
   'failure',
 ]);
 
+/** Obsidian's other names for the kinds above. */
+const CALLOUT_ALIASES: Record<string, string> = {
+  summary: 'abstract',
+  tldr: 'abstract',
+  hint: 'tip',
+  check: 'success',
+  done: 'success',
+  help: 'question',
+  faq: 'question',
+  attention: 'warning',
+  fail: 'failure',
+  missing: 'failure',
+  error: 'danger',
+  cite: 'quote',
+};
+
+/** `[!kind]`, `[!kind|options]`, then `-` (starts folded) or `+` (can be folded). */
+const CALLOUT_MARK = /^\[!([^\]|\n]+)(?:\|[^\]\n]*)?\]([+-]?)[ \t]*/;
+
+const IMAGE_SIZE = /^(\d+)(?:x(\d+))?$/;
+
+/** Splits an image's `Label|300` or `300x200` into its label and size. */
+function splitSize(label: string): { alt: string; size: string } {
+  const bar = label.lastIndexOf('|');
+  const size = label.slice(bar + 1).trim();
+  return IMAGE_SIZE.test(size)
+    ? { alt: label.slice(0, Math.max(bar, 0)).trim(), size }
+    : { alt: label.trim(), size: '' };
+}
+
+const sizeAttrs = (size: string): [string, string][] => {
+  const m = IMAGE_SIZE.exec(size);
+  if (!m) return [];
+  return [
+    ['data-size', size],
+    ['width', m[1]!],
+    ...(m[2] ? [['height', m[2]] as [string, string]] : []),
+  ];
+};
+
 const IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)$/i;
 
 /** CommonJS plugins may arrive wrapped in `{ default }` depending on the bundler. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const plugin = <T>(mod: T): T => ((mod as any)?.default ?? mod) as T;
+
+/** What a wiki link shows when it has no label of its own. */
+export const wikiLabel = (target: string, fragment?: string) =>
+  [target, fragment?.replace(/#/g, ' › ')].filter(Boolean).join(' › ');
 
 function createRenderer(): MarkdownIt {
   const md = markdownIt({
@@ -74,6 +119,7 @@ function createRenderer(): MarkdownIt {
     breaks: false,
   });
   md.use(plugin(footnote));
+  md.use(obsidianMarkers);
   md.use(plugin(taskLists), { enabled: true, label: false });
   // An empty task ("- [ ]", e.g. from a template) is still a checkbox.
   md.core.ruler.before('github-task-lists', 'empty-tasks', (state) => {
@@ -148,6 +194,15 @@ function createRenderer(): MarkdownIt {
     }
   });
 
+  // Comments and block ids aren't shown, so a block holding one is edited as source.
+  md.core.ruler.after('inline', 'hidden_markers', (state) => {
+    for (const t of state.tokens) {
+      const source = (t.meta as { source?: InlineSource } | null)?.source;
+      if (source && t.children?.some((c) => c.type === 'md_comment' || c.type === 'block_id'))
+        source.sourceOnly = true;
+    }
+  });
+
   // Unique heading ids + an anchor link for sharing a section.
   md.core.ruler.push('heading_ids', (state) => {
     const slug = uniqueSlugger();
@@ -180,20 +235,52 @@ function createRenderer(): MarkdownIt {
       if (tokens[i]!.type !== 'blockquote_open') continue;
       const inline = tokens[i + 2];
       if (tokens[i + 1]?.type !== 'paragraph_open' || inline?.type !== 'inline') continue;
-      const m = /^\[!([a-z]+)\][+-]?[ \t]*([^\n]*)/i.exec(inline.content);
-      if (!m || !inline.children?.length) continue;
-      const kind = m[1]!.toLowerCase();
-      const title = m[2]!.trim() || kind[0]!.toUpperCase() + kind.slice(1);
-      tokens[i]!.attrJoin('class', `callout callout-${CALLOUT_KINDS.has(kind) ? kind : 'note'}`);
+      const m = CALLOUT_MARK.exec(inline.content);
+      const children = inline.children;
+      if (!m || !children?.length) continue;
+      const written = m[1]!.trim().toLowerCase();
+      const kind = CALLOUT_ALIASES[written] ?? written;
+      const open = tokens[i]!;
+      open.attrJoin('class', `callout callout-${CALLOUT_KINDS.has(kind) ? kind : 'note'}`);
       const source = (inline.meta as { source?: InlineSource } | null)?.source;
       if (source) source.sourceOnly = true;
       // The whole first line is the marker and title; the body starts after its line break.
-      const children = inline.children!;
       const br = children.findIndex((c) => c.type === 'softbreak' || c.type === 'hardbreak');
-      children.splice(0, br === -1 ? children.length : br + 1);
-      const head = new state.Token('html_inline', '', 0);
-      head.content = `<span class="callout-title">${escapeHtml(title)}</span>`;
-      inline.children!.unshift(head);
+      const title = children.splice(0, br === -1 ? children.length : br + 1);
+      if (br !== -1) title.pop();
+      const first = title[0];
+      if (first?.type === 'text') first.content = first.content.replace(CALLOUT_MARK, '');
+      // HTML in a title is shown as written.
+      for (const t of title) if (t.type === 'html_inline') t.type = 'text';
+      if (!title.some((t) => t.content.trim() || t.type.endsWith('_open'))) {
+        const name = new state.Token('text', '', 0);
+        name.content = written[0]!.toUpperCase() + written.slice(1).replace(/-/g, ' ');
+        title.splice(0, title.length, name);
+      }
+      if (!m[2]) {
+        const head = new state.Token('html_inline', '', 0);
+        head.content = '<span class="callout-title">';
+        const end = new state.Token('html_inline', '', 0);
+        end.content = '</span>';
+        children.unshift(head, ...title, end);
+        continue;
+      }
+      // Foldable: a native disclosure, so it also works in exported pages.
+      const close = tokens.findIndex(
+        (t, k) => k > i && t.type === 'blockquote_close' && t.level === open.level,
+      );
+      open.tag = tokens[close]!.tag = 'details';
+      if (m[2] === '+') open.attrSet('open', '');
+      const summary = new state.Token('summary_open', 'summary', 1);
+      summary.block = true;
+      summary.attrSet('class', 'callout-title');
+      const line = new state.Token('inline', '', 0);
+      line.children = title;
+      line.meta = inline.meta;
+      const end = new state.Token('summary_close', 'summary', -1);
+      end.block = true;
+      // The body keeps its own paragraph, unless the title was all of it.
+      tokens.splice(i + 1, children.length ? 0 : 3, summary, line, end);
     }
   });
 
@@ -202,21 +289,29 @@ function createRenderer(): MarkdownIt {
     const src = state.src;
     const start = state.pos;
     if (src.charCodeAt(start) !== 0x5b || src.charCodeAt(start + 1) !== 0x5b) return false;
-    const m = /^\[\[([^\]|#\n]+)(#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]/.exec(src.slice(start));
+    const m = /^\[\[([^\]|#\n]*)(#[^\]|\n]*)?(?:\|([^\]\n]*))?\]\]/.exec(src.slice(start));
     if (!m) return false;
     const target = m[1]!.trim();
-    if (!target) return false;
+    const fragment = m[2]?.slice(1).trim();
+    // [[#Heading]] points into this document.
+    if (!target && !fragment) return false;
     if (!silent) {
-      const fragment = m[2]?.slice(1).trim();
-      const label = m[3]?.trim() || (fragment ? `${target} › ${fragment}` : target);
-      const file = /\.[a-z0-9]+$/i.test(target) ? target : `${target}.md`;
+      const label = m[3]?.trim() || wikiLabel(target, fragment);
+      const file = !target || /\.[a-z0-9]+$/i.test(target) ? target : `${target}.md`;
       const open = state.push('link_open', 'a', 1);
       open.attrs = [
-        ['href', encodeURI(file) + (fragment ? `#${encodeURIComponent(fragment)}` : '')],
+        [
+          'href',
+          encodeURI(file) + (fragment ? `#${encodeURIComponent(wikiAnchor(fragment))}` : ''),
+        ],
         ['class', 'wiki-link'],
         ['data-wiki', target],
       ];
       if (fragment) open.attrPush(['data-fragment', fragment]);
+      if (src[start - 1] === '!' && src[start - 2] !== '\\' && target) {
+        open.attrJoin('class', 'wiki-embed');
+        open.attrPush(['data-embed', '']);
+      }
       state.push('text', '', 0).content = label;
       state.push('link_close', 'a', -1);
     }
@@ -249,7 +344,7 @@ function createRenderer(): MarkdownIt {
     return true;
   });
 
-  // ![[image.png]] embeds an image found by name; ![[Note]] links to the note.
+  // ![[image.png]] embeds an image found by name; ![[Note]] is a link the preview fills in.
   md.inline.ruler.before('image', 'wikiembed', (state, silent) => {
     const src = state.src;
     const start = state.pos;
@@ -263,13 +358,36 @@ function createRenderer(): MarkdownIt {
       return true;
     }
     if (!silent) {
-      const alt = m[2]?.trim() && !/^\d+(x\d+)?$/.test(m[2].trim()) ? m[2].trim() : target;
+      const { alt, size } = splitSize(m[2] ?? '');
       const token = state.push('html_inline', '', 0);
-      token.content = `<img src="${escapeHtml(encodeURI(target))}" alt="${escapeHtml(alt)}" data-wiki="${escapeHtml(target)}">`;
+      const attrs = [
+        ['src', encodeURI(target)],
+        ['alt', alt || target],
+        ['data-wiki', target],
+        ...sizeAttrs(size),
+      ];
+      token.content = `<img ${attrs.map(([k, v]) => `${k}="${escapeHtml(v!)}"`).join(' ')}>`;
     }
     state.pos += m[0].length;
     return true;
   });
+
+  // ![alt|300](image.png) sets the image's width, and |300x200 its height too.
+  const image = md.renderer.rules.image!;
+  md.renderer.rules.image = (tokens, idx, options, env, self) => {
+    const token = tokens[idx]!;
+    const { alt, size } = splitSize(token.content);
+    // A plain ![1](shot.png) is a label, not a width.
+    if (size && token.content.includes('|')) {
+      for (const [k, v] of sizeAttrs(size)) token.attrSet(k, v);
+      token.children = md.parseInline(alt, {})[0]?.children ?? [];
+    }
+    return image(tokens, idx, options, env, self);
+  };
+
+  // The break itself is enough: the newline after it would count twice where single line
+  // breaks are kept (see `lineBreaks` in the settings).
+  md.renderer.rules.hardbreak = () => '<br>';
 
   md.renderer.rules.fence = (tokens, idx) => {
     const token = tokens[idx]!;

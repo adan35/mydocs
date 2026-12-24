@@ -47,6 +47,8 @@ export function sanitizeHtml(html: string): string {
       'data-heading',
       'data-wiki',
       'data-fragment',
+      'data-embed',
+      'data-size',
       'aria-hidden',
       'target',
       // KaTeX keeps the TeX source in a MathML annotation; rich editing reads it back.

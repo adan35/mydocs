@@ -48,3 +48,29 @@ export function* proseLines(src: string): Generator<Line> {
 export function blankInlineCode(text: string): string {
   return text.replace(/(`+)([\s\S]*?)\1/g, (m) => ' '.repeat(m.length));
 }
+
+/** Removes `%%comments%%` (Obsidian syntax), as the preview does, for text that leaves the app. */
+export function stripComments(src: string): string {
+  if (!src.includes('%%')) return src;
+  const prose = [...proseLines(src)].map((l) => ({ ...l, text: blankInlineCode(l.text) }));
+  const cuts: [number, number][] = [];
+  for (let i = 0; i < prose.length; i++) {
+    const { text, offset } = prose[i]!;
+    for (const m of text.matchAll(/%%.+?%%/g))
+      cuts.push([offset + m.index, offset + m.index + m[0].length]);
+    if (!/^\s*%%/.test(text) || text.split('%%').length !== 2) continue;
+    const start = offset + text.indexOf('%%');
+    const close = src.indexOf('%%', start + 2);
+    const end = close + 2;
+    if (close === -1 || src.slice(end).split('\n', 1)[0]!.trim()) continue;
+    cuts.push([start, end]);
+    while (i + 1 < prose.length && prose[i + 1]!.offset < end) i++;
+  }
+  let out = '';
+  let last = 0;
+  for (const [from, to] of cuts) {
+    out += src.slice(last, from);
+    last = to;
+  }
+  return out + src.slice(last);
+}

@@ -31,9 +31,7 @@ import { useGlobalShortcuts } from './shortcuts';
 import { closeMenu } from '../components/Menu';
 
 // The editor and Markdown renderer are the heaviest code; load them with the first document.
-const DocumentView = lazy(() =>
-  import('../document/DocumentView').then((m) => ({ default: m.DocumentView })),
-);
+const DocPanes = lazy(() => import('../document/DocPanes').then((m) => ({ default: m.DocPanes })));
 
 const HudhudFloat = lazy(() =>
   import('../aon/HudhudFloat').then((m) => ({ default: m.HudhudFloat })),
@@ -117,7 +115,7 @@ function RouteView() {
     case 'doc':
       return (
         <Suspense fallback={<DocumentFallback />}>
-          <DocumentView key="doc" id={route.id} anchor={route.anchor} />
+          <DocPanes key="doc" id={route.id} anchor={route.anchor} />
         </Suspense>
       );
     case 'folder':

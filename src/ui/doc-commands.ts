@@ -1,5 +1,5 @@
 import { useUi } from '@/app/ui-store';
-import { editorActions } from '@/app/editor-store';
+import { editorActions, useEditor } from '@/app/editor-store';
 import { openEntry } from '@/app/actions';
 import type { EditAction } from './editor/clipboard';
 
@@ -25,9 +25,9 @@ export function sendDocCommand(cmd: DocCommand) {
   dispatchEvent(new CustomEvent('mydoc:doc-command', { detail: cmd }));
 }
 
-/** Side panel: docked on wide screens, a sheet over the document on smaller ones. */
+/** Side panel: docked on wide screens, a sheet on smaller ones and beside a second document. */
 export function toggleSidePanel() {
-  if (matchMedia('(min-width: 1280px)').matches) {
+  if (matchMedia('(min-width: 1280px)').matches && !useEditor.getState().panes) {
     const ui = useUi.getState();
     ui.setRightPanel(!ui.rightPanelOpen);
   } else sendDocCommand('panel-sheet');

@@ -20,6 +20,9 @@ export const IGNORED_SEGMENTS = new Set([
   'desktop.ini',
   '.svn',
   '.hg',
+  // An Obsidian vault's settings and deleted notes.
+  '.obsidian',
+  '.trash',
 ]);
 
 export interface ImportItem {
