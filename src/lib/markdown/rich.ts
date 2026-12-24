@@ -7,6 +7,8 @@
  * is edited as source instead, so unsupported syntax is never silently dropped.
  */
 
+import { wikiLabel } from './render';
+
 const SIMPLE_HTML = new Set(['KBD', 'MARK', 'SUB', 'SUP', 'U', 'INS', 'SMALL', 'ABBR']);
 
 export interface SerializeOptions {
@@ -28,6 +30,7 @@ export function escapeText(text: string, opts: SerializeOptions = {}, atStart = 
   if ((text.match(/\$/g) ?? []).length > 1) out = out.replace(/\$/g, '\\$');
   out = out.replace(/~~/g, '\\~\\~');
   out = out.replace(/==/g, '\\=\\=');
+  out = out.replace(/%%/g, '\\%\\%');
   // Underscores only matter at word boundaries ("snake_case" is fine).
   out = out.replace(/(^|[^\p{L}\p{N}])_|_(?=$|[^\p{L}\p{N}])/gu, (m) => m.replace('_', '\\_'));
   if (opts.cell) out = out.replace(/\|/g, '\\|');
@@ -126,8 +129,8 @@ export function serializeInline(root: Node, opts: SerializeOptions = {}): string
           const target = el.dataset.wiki;
           const fragment = el.dataset.fragment;
           const label = el.textContent ?? '';
-          const auto = fragment ? `${target} › ${fragment}` : target;
-          out += `[[${target}${fragment ? `#${fragment}` : ''}${label && label !== auto ? `|${label}` : ''}]]`;
+          const auto = wikiLabel(target, fragment);
+          out += `${el.dataset.embed !== undefined ? '!' : ''}[[${target}${fragment ? `#${fragment}` : ''}${label && label !== auto ? `${opts.cell ? '\\|' : '|'}${label}` : ''}]]`;
           return;
         }
         const href = el.getAttribute('href') ?? '';
@@ -142,13 +145,17 @@ export function serializeInline(root: Node, opts: SerializeOptions = {}): string
       }
       case 'IMG': {
         const img = el as HTMLImageElement;
-        if (img.dataset.wiki !== undefined) {
-          out += `![[${img.dataset.wiki}]]`;
+        const { wiki, size } = img.dataset;
+        const alt = img.classList.contains('img-missing') ? (img.dataset.alt ?? '') : img.alt;
+        // In a table cell the pipe would end the cell.
+        const bar = opts.cell ? '\\|' : '|';
+        if (wiki !== undefined) {
+          const label = [alt === wiki ? '' : alt, size].filter(Boolean).map((p) => bar + p);
+          out += `![[${wiki}${label.join('')}]]`;
           return;
         }
         const src = img.dataset.src ?? img.getAttribute('src') ?? '';
-        const alt = img.classList.contains('img-missing') ? (img.dataset.alt ?? '') : img.alt;
-        out += `![${escapeText(alt)}](${linkDestination(src)}${titlePart(el)})`;
+        out += `![${escapeText(alt)}${size ? bar + size : ''}](${linkDestination(src)}${titlePart(el)})`;
         return;
       }
       case 'SPAN':

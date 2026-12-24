@@ -1,11 +1,12 @@
 import { strToU8, zipSync } from 'fflate';
 import type { Entry, EntryId } from '@/domain/types';
 import { isMarkdownName } from '@/domain/names';
-import { encodeHrefPath, relativePath, resolvePath, safeDecode } from '@/domain/paths';
+import { stripComments } from '@/domain/markdown-scan';
+import { encodeHrefPath, relativePath, safeDecode } from '@/domain/paths';
 import { markdownToPlainText } from './search';
 import { downloadBlob } from './exporter';
 import { resolveWikiTarget } from './wiki';
-import type { Workspace } from './workspace';
+import { resolveMarkdownLink, type Workspace } from './workspace';
 
 /**
  * Publishes a folder (or the whole workspace) as a static website: one page per
@@ -40,7 +41,7 @@ blockquote{margin:1em 0;padding:.2em 1em;border-left:3px solid #c8c4be;color:#5d
 table{border-collapse:collapse;width:100%}th,td{border:1px solid #e5e3df;padding:6px 12px;text-align:left}th{background:#fafaf9}
 img{max-width:100%}.heading-anchor{display:none}.code-lang{display:none}hr{border:0;border-top:1px solid #e5e3df}
 .contains-task-list{list-style:none;padding-left:1em}
-blockquote.callout{border-left-color:#5645d4;background:#f4f2fc;color:#1a1a1a;border-radius:0 8px 8px 0;padding:.6em 1em}.callout-title{display:block;font-weight:600}
+blockquote.callout,details.callout{border-left-color:#5645d4;background:#f4f2fc;color:#1a1a1a;border-radius:0 8px 8px 0;padding:.6em 1em}.callout-title{display:block;font-weight:600}
 .site-bar{display:flex;align-items:center;gap:12px;max-width:760px;margin:0 auto;padding:18px 24px 0;font-size:14px;color:#5d5b54}
 .site-bar a{color:inherit;text-decoration:none;font-weight:600}
 .site-credit{max-width:760px;margin:48px auto 0;padding:16px 24px 0;border-top:1px solid #e5e3df;font-size:13px;color:#8a877e}
@@ -104,9 +105,7 @@ export async function buildSite(
     const fragment = href.match(/#.*$/)?.[0] ?? '';
     const raw = href.slice(0, href.length - fragment.length).split('?')[0] ?? '';
     if (!raw) return fragment || null;
-    const path = resolvePath(tree.dirOf(page.entry.id), safeDecode(raw));
-    if (path === null) return null;
-    const hit = tree.findByPath(path) ?? tree.findByPath(`${path}.md`);
+    const hit = resolveMarkdownLink(tree, tree.dirOf(page.entry.id), safeDecode(raw));
     if (!hit || tree.isTrashed(hit.id) || !inside(tree.pathOf(hit.id))) return null;
     const target = byPath.get(tree.pathOf(hit.id));
     const to = target ? target.file : copyAsset(tree.pathOf(hit.id));
@@ -121,8 +120,13 @@ export async function buildSite(
     for (const el of doc.querySelectorAll<HTMLElement>('[data-wiki]')) {
       const attr = el.tagName === 'IMG' ? 'src' : 'href';
       const fragment = el.getAttribute(attr)?.match(/#.*$/)?.[0] ?? '';
-      const hit = resolveWikiTarget(tree, el.dataset.wiki!);
-      el.setAttribute(attr, (hit ? tree.pathOf(hit.id) : el.dataset.wiki!) + fragment);
+      const hit = resolveWikiTarget(tree, el.dataset.wiki!, tree.dirOf(page.entry.id));
+      // From the workspace root: pages in folders would read a bare path as relative.
+      if (el.dataset.wiki)
+        el.setAttribute(
+          attr,
+          (hit ? `/${encodeHrefPath(tree.pathOf(hit.id))}` : el.dataset.wiki) + fragment,
+        );
     }
     for (const el of doc.querySelectorAll<HTMLAnchorElement>('a[href]')) {
       const href = targetHref(page, el.getAttribute('href')!);
@@ -134,7 +138,9 @@ export async function buildSite(
       if (src === null) el.removeAttribute('src');
       else el.setAttribute('src', src);
     }
-    page.search = markdownToPlainText(text).toLocaleLowerCase().slice(0, MAX_SEARCH_CHARS);
+    page.search = markdownToPlainText(stripComments(text))
+      .toLocaleLowerCase()
+      .slice(0, MAX_SEARCH_CHARS);
     page.title =
       (doc.querySelector('h1')?.textContent ?? '').replace(/\s*#$/, '').trim() ||
       page.entry.name.replace(/\.(md|markdown|mdx)$/i, '');

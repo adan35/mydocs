@@ -10,13 +10,17 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import type { EntryId } from '@/domain/types';
-import { isExternalHref, resolvePath, safeDecode } from '@/domain/paths';
+import { isExternalHref, safeDecode } from '@/domain/paths';
 import { renderMarkdown } from '@/lib/markdown/render';
 import { renderMermaidIn } from '@/lib/markdown/mermaid';
 import { session, ws } from '@/app/app-store';
 import { createLinkedDocument, openEntry } from '@/app/actions';
-import { slugify } from '@/domain/outline';
+import { sectionOf, wikiAnchor } from '@/domain/outline';
+import { stripFrontMatter } from '@/domain/frontmatter';
+import { baseName, isMarkdownName } from '@/domain/names';
+import { resolveMarkdownLink } from '@/app/workspace';
 import { resolveWikiTarget } from '@/app/wiki';
+import { editorActions } from '@/app/editor-store';
 import { toast } from '@/app/toast-store';
 import { useResolvedTheme, useTree } from '../hooks';
 import { useLinkPreview } from './LinkPreview';
@@ -80,13 +84,15 @@ export function Preview({
   const tree = useTree()!;
   const theme = useResolvedTheme();
   const rowHeight = useSettings((s) => s.tableRowHeight);
+  const lineBreaks = useSettings((s) => s.lineBreaks);
   const [zoom, setZoom] = useState<{ src: string; alt: string } | null>(null);
   const rendered = useMemo(() => renderMarkdown(deferred), [deferred]);
   const linkPreview = useLinkPreview((a) => {
-    if (a.dataset.wiki !== undefined) return resolveWiki(a.dataset.wiki);
+    const from = sourceDoc(a, docId);
+    if (a.dataset.wiki) return resolveWiki(from, a.dataset.wiki);
     const href = a.getAttribute('href') ?? '';
     if (!href || href.startsWith('#') || isExternalHref(href)) return undefined;
-    const id = resolveHref(docId, href);
+    const id = resolveHref(from, href);
     return id && id !== docId ? id : undefined;
   });
   const callbacks = useRef({ onToggleTask, onVisibleLine });
@@ -108,6 +114,7 @@ export function Preview({
       const container = scrollParent(root.current);
       const el = nearestLineElement(root.current, line);
       if (!container || !el) return;
+      unfold(el);
       const top =
         el.getBoundingClientRect().top -
         container.getBoundingClientRect().top +
@@ -119,6 +126,7 @@ export function Preview({
       const el = root.current?.querySelector(
         `[data-heading="${CSS.escape(slug)}"], [id="${CSS.escape(slug)}"]`,
       );
+      if (el) unfold(el);
       el?.scrollIntoView({ block: 'start' });
     },
   }));
@@ -128,7 +136,7 @@ export function Preview({
     const el = root.current;
     if (!el) return;
     let cancelled = false;
-    const dir = tree.dirOf(docId);
+    fillEmbeds(el, docId);
     for (const img of el.querySelectorAll<HTMLImageElement>('img[src], img[data-src]')) {
       // The written path is kept in data-src: this effect can run again (Strict Mode, a
       // tree change) after src was cleared or swapped for an object URL.
@@ -136,12 +144,10 @@ export function Preview({
       if (isExternalHref(src) || src.startsWith('data:') || src.startsWith('blob:')) continue;
       img.dataset.src = src;
       const wiki = img.dataset.wiki;
-      const path = wiki ? null : resolvePath(dir, safeDecode(src.split('#')[0]!.split('?')[0]!));
+      const dir = tree.dirOf(sourceDoc(img, docId));
       const target = wiki
-        ? resolveWikiTarget(tree, wiki)
-        : path !== null
-          ? tree.findByPath(path)
-          : undefined;
+        ? resolveWikiTarget(tree, wiki, dir)
+        : resolveMarkdownLink(tree, dir, safeDecode(src.split('#')[0]!.split('?')[0]!));
       if (!img.src.startsWith('blob:')) img.removeAttribute('src');
       if (!target) {
         markMissing(img, src);
@@ -166,7 +172,8 @@ export function Preview({
       const href = a.getAttribute('href') ?? '';
       if (isExternalHref(href) || href.startsWith('#') || a.classList.contains('heading-anchor'))
         continue;
-      const target = a.dataset.wiki ? resolveWiki(a.dataset.wiki) : resolveHref(docId, href);
+      const from = sourceDoc(a, docId);
+      const target = a.dataset.wiki ? resolveWiki(from, a.dataset.wiki) : resolveHref(from, href);
       if (!target) {
         a.classList.add('link-broken');
         a.title = 'This document could not be found';
@@ -214,9 +221,13 @@ export function Preview({
   const onClick = (e: React.MouseEvent) => {
     if (richEditing.onClick(e)) return;
     let target = e.target as HTMLElement;
+    const from = sourceDoc(target, docId);
+    // An embedded document's tasks belong to that document; here they are only shown.
+    if (from !== docId && target instanceof HTMLInputElement) return e.preventDefault();
     // On touch screens a tap anywhere on a task's own text toggles it.
     if (
       target.classList.contains('task-list-item') &&
+      from === docId &&
       matchMedia('(pointer: coarse)').matches &&
       !getSelection()?.toString()
     ) {
@@ -261,22 +272,24 @@ export function Preview({
     if (href.startsWith('#')) {
       e.preventDefault();
       const slug = safeDecode(href.slice(1));
-      root.current
-        ?.querySelector(`[data-heading="${CSS.escape(slug)}"], [id="${CSS.escape(slug)}"]`)
-        ?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      const heading = root.current?.querySelector(
+        `[data-heading="${CSS.escape(slug)}"], [id="${CSS.escape(slug)}"]`,
+      );
+      if (heading) unfold(heading);
+      heading?.scrollIntoView({ block: 'start', behavior: 'smooth' });
       return;
     }
     if (a.dataset.wiki !== undefined) {
       e.preventDefault();
-      const id = resolveWiki(a.dataset.wiki);
-      if (id) void openEntry(id, a.dataset.fragment && slugify(a.dataset.fragment));
+      const id = resolveWiki(from, a.dataset.wiki);
+      if (id) void openEntry(id, a.dataset.fragment && wikiAnchor(a.dataset.fragment));
       else {
         const target = a.dataset.wiki;
         toast({
           message: `"${target}" doesn't exist yet.`,
           action: {
             label: 'Create it',
-            run: () => void createLinkedDocument(docId, { kind: 'wiki', target }),
+            run: () => void createLinkedDocument(from, { kind: 'wiki', target }),
           },
         });
       }
@@ -285,14 +298,14 @@ export function Preview({
     if (isExternalHref(href)) return; // target=_blank + rel=noopener from the sanitizer
     e.preventDefault();
     const [, fragment] = href.split('#');
-    const id = resolveHref(docId, href);
+    const id = resolveHref(from, href);
     if (id) void openEntry(id, fragment ? safeDecode(fragment) : undefined);
     else if (/\.md$|\/[^./]*$|^[^./]+$/i.test(href.split('#')[0]!))
       toast({
         message: `"${safeDecode(href)}" doesn't exist yet.`,
         action: {
           label: 'Create it',
-          run: () => void createLinkedDocument(docId, { kind: 'markdown', target: href }),
+          run: () => void createLinkedDocument(from, { kind: 'markdown', target: href }),
         },
       });
     else
@@ -304,7 +317,7 @@ export function Preview({
       {rendered.frontMatter && <Properties data={rendered.frontMatter} className={className} />}
       <article
         ref={root}
-        className={`prose ${rich ? 'prose-rich' : ''} ${className}`}
+        className={`prose ${rich ? 'prose-rich' : ''} ${lineBreaks ? 'prose-breaks' : ''} ${className}`}
         onClick={(e) => {
           linkPreview.hide();
           onClick(e);
@@ -426,6 +439,8 @@ function Properties({ data, className }: { data: Record<string, unknown>; classN
 }
 
 function markMissing(img: HTMLImageElement, src: string) {
+  // Rich editing writes the alt text back to the document.
+  img.dataset.alt ??= img.alt;
   img.classList.add('img-missing');
   img.alt = `Image not found: ${safeDecode(src)}`;
 }
@@ -436,8 +451,69 @@ function resolveHref(docId: EntryId, href: string): EntryId | undefined {
   return session().knowledge.resolve(tree, docId, { kind: 'markdown', target: safeDecode(path) });
 }
 
-function resolveWiki(target: string): EntryId | undefined {
-  return resolveWikiTarget(ws().tree, target)?.id;
+function resolveWiki(docId: EntryId, target: string): EntryId | undefined {
+  const tree = ws().tree;
+  return resolveWikiTarget(tree, target, tree.dirOf(docId))?.id;
+}
+
+/** The document an element's content comes from: an embedded one, or the one shown. */
+function sourceDoc(el: Element, docId: EntryId): EntryId {
+  return el.closest<HTMLElement>('.embed-body')?.dataset.doc ?? docId;
+}
+
+/** Opens the folded callouts around an element, so scrolling to it shows it. */
+function unfold(el: Element) {
+  for (let d = el.closest('details'); d; d = d.parentElement?.closest('details') ?? null)
+    d.open = true;
+}
+
+const MAX_EMBED_DEPTH = 3;
+
+/** Rendered embeds by their source, so typing in the host document doesn't render them again. */
+const embedHtml = new Map<string, string>();
+
+function embedded(src: string): string {
+  let html = embedHtml.get(src);
+  if (html === undefined) {
+    if (embedHtml.size >= 100) embedHtml.clear();
+    embedHtml.set(src, (html = renderMarkdown(src).html));
+  }
+  return html;
+}
+
+/** Shows the content of each embedded document (`![[Note]]`, `![[Note#Part]]`) below its link. */
+function fillEmbeds(root: HTMLElement, docId: EntryId) {
+  for (const old of root.querySelectorAll('.embed-body')) old.remove();
+  const fill = (scope: HTMLElement, from: EntryId, path: EntryId[]) => {
+    // Bottom up, so several embeds in one paragraph end up in their written order.
+    for (const a of [...scope.querySelectorAll<HTMLAnchorElement>('a[data-embed]')].reverse()) {
+      const id = resolveWiki(from, a.dataset.wiki ?? '');
+      const entry = id ? ws().get(id) : undefined;
+      if (!id || !entry || !isMarkdownName(entry.name) || path.includes(id)) continue;
+      const host = a.closest('p, h1, h2, h3, h4, h5, h6, .li-text');
+      if (!host || a.closest('table, summary')) continue;
+      const text = editorActions.textOf(id) ?? ws().allTexts().get(id) ?? '';
+      const { fragment } = a.dataset;
+      const part = fragment ? sectionOf(text, fragment) : stripFrontMatter(text).body;
+      const body = document.createElement('div');
+      body.className = 'embed-body';
+      body.dataset.doc = id;
+      body.setAttribute('role', 'group');
+      body.setAttribute('aria-label', `From ${baseName(entry.name)}`);
+      if (part === null) body.textContent = 'This part of the document could not be found.';
+      // Sanitized by DOMPurify in renderMarkdown.
+      else body.innerHTML = embedded(part);
+      // Lines, headings and editable runs here are the embedded document's, not this one's.
+      for (const el of body.querySelectorAll('*'))
+        for (const attr of ['data-line', 'data-line-end', 'data-inline', 'data-heading'])
+          el.removeAttribute(attr);
+      for (const el of body.querySelectorAll('.heading-anchor')) el.remove();
+      for (const box of body.querySelectorAll('input')) box.disabled = true;
+      if (path.length < MAX_EMBED_DEPTH) fill(body, id, [...path, id]);
+      host.after(body);
+    }
+  };
+  fill(root, docId, [docId]);
 }
 
 function nearestLineElement(root: HTMLElement | null, line: number): HTMLElement | null {

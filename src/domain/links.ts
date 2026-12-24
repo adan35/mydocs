@@ -45,15 +45,17 @@ export function extractLinks(src: string): RawLink[] {
       });
     }
     for (const m of text.matchAll(WIKI_RE)) {
-      const name = m[2]!.trim();
+      // In a table the label's pipe is escaped: [[Note\\|Label]].
+      const written = m[2]!.replace(/\\$/, '');
+      const name = written.trim();
       const start = line.offset + m.index! + m[1]!.length + 2;
       links.push({
         kind: 'wiki',
         target: name,
-        fragment: m[3]?.slice(1),
+        fragment: m[3]?.slice(1).replace(/\\$/, ''),
         embed: !!m[1] || undefined,
         start,
-        end: start + m[2]!.length,
+        end: start + written.length,
       });
     }
   }

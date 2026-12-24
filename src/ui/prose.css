@@ -481,7 +481,7 @@
 }
 
 /* Callouts: > [!NOTE] Title */
-.prose blockquote.callout {
+.prose .callout {
   --callout: var(--primary);
   border-left: 3px solid var(--callout);
   background: color-mix(in srgb, var(--callout) 8%, transparent);
@@ -489,26 +489,56 @@
   padding: 0.7em 1em;
   color: var(--ink);
 }
-.prose blockquote.callout-tip,
-.prose blockquote.callout-success {
+.prose .callout-tip,
+.prose .callout-success {
   --callout: var(--success);
 }
-.prose blockquote.callout-warning,
-.prose blockquote.callout-caution,
-.prose blockquote.callout-question,
-.prose blockquote.callout-todo {
+.prose .callout-warning,
+.prose .callout-caution,
+.prose .callout-question,
+.prose .callout-todo {
   --callout: var(--warning);
 }
-.prose blockquote.callout-danger,
-.prose blockquote.callout-bug,
-.prose blockquote.callout-failure {
+.prose .callout-danger,
+.prose .callout-bug,
+.prose .callout-failure {
   --callout: var(--danger);
 }
-.prose .callout-title {
+.prose summary.callout-title {
+  display: list-item;
+  cursor: pointer;
+}
+.prose details.callout {
+  margin: 1em 0;
+}
+.prose details.callout:not([open]) > summary {
+  margin-bottom: 0;
+}
+.prose span.callout-title {
   display: block;
+}
+.prose .callout-title {
   font-weight: 600;
   color: var(--callout);
   margin-bottom: 0.25em;
+}
+
+/* Single line breaks kept as written (Settings, and on for an imported Obsidian vault). */
+.prose-breaks :is(p, .li-text) {
+  white-space: pre-line;
+}
+
+/* ![[Note]]: the note's content under its link. */
+.prose .embed-body {
+  margin: 0.5em 0 1em;
+  padding: 0.25em 0 0.25em 1em;
+  border-left: 2px solid var(--hairline-strong);
+}
+.prose .embed-body > :first-child {
+  margin-top: 0;
+}
+.prose .embed-body > :last-child {
+  margin-bottom: 0;
 }
 
 /* Rich editing: blocks are edited in place. Quiet affordances, Notion-like. */
