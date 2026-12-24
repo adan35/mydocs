@@ -33,7 +33,7 @@ export function FolderSyncStatus({ id }: { id: EntryId }) {
     return () => clearInterval(t);
   }, []);
   if (!link) return null;
-  const live = link.live ?? globalLive;
+  const live = link.live ?? (!!link.twoWay && globalLive);
   const act = (tone: string, icon: React.ReactNode, label: string, title: string) => (
     <button
       type="button"
@@ -67,16 +67,21 @@ export function FolderSyncStatus({ id }: { id: EntryId }) {
       'Sync failed · Retry',
       link.error ?? 'Unable to read the folder.',
     );
+  const unsent = link.unsent ?? [];
   const text = link.state === 'syncing' ? 'Syncing…' : `Synced ${ago(link.lastSync, now)}`;
   return (
     <button
       type="button"
       className="status-pill"
-      data-tone={conflicts ? 'warning' : live ? 'primary' : undefined}
+      data-tone={conflicts || unsent.length ? 'warning' : live ? 'primary' : undefined}
       title={
-        live
-          ? `Live sync with "${link.name}" on your computer: edits, new files and deletions are mirrored here.`
-          : `Linked to "${link.name}" on your computer. New files are added when you come back to this window.`
+        unsent.length
+          ? `Not saved to "${link.name}" on your computer, where another file may have the same name: ${unsent.slice(0, 5).join(', ')}${unsent.length > 5 ? '…' : ''}`
+          : live
+            ? link.twoWay
+              ? `In sync with "${link.name}" on your computer: files you add, edit, rename, move or delete change on both sides.`
+              : `Live sync with "${link.name}" on your computer: edits, new files and deletions are mirrored here.`
+            : `Linked to "${link.name}" on your computer. New files are added when you come back to this window.`
       }
       data-testid="folder-sync-status"
       aria-haspopup="menu"
@@ -89,6 +94,7 @@ export function FolderSyncStatus({ id }: { id: EntryId }) {
       )}
       {live ? 'Live sync' : 'Linked'} · {text}
       {conflicts ? ` · ${conflicts} changed on both sides` : ''}
+      {unsent.length ? ` · ${unsent.length} not on disk` : ''}
     </button>
   );
 }

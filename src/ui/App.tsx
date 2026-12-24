@@ -60,7 +60,12 @@ function useLifecycle() {
     // After a restart a document asks for disk access on its first edit (or click, in a linked folder).
     const stopAsking = watchDiskAccess();
     // Folders imported from disk pick up files added there later.
-    void folderSync.load(workspace.id, (id) => !!workspace.get(id));
+    void folderSync
+      .load(workspace.id, (id) => !!workspace.get(id))
+      .then(async () => {
+        if (!cancelled) await folderSync.offerTwoWay();
+        if (!cancelled) await backup.offer();
+      });
     const stopWatchingFolders = folderSync.watch();
     // Files and folders deleted on disk: ask whether to delete them here too.
     const stopWatchingDeletions = diskRemoved.watch();
@@ -82,12 +87,14 @@ function useLifecycle() {
         for (const id of e.ids) {
           const text = diskLinks.isLinked(id) ? workspace.allTexts().get(id) : undefined;
           if (text !== undefined) void diskLinks.write(id, text);
+          else void diskLinks.saved(id);
         }
       }
       if (e.type === 'tree') {
         for (const id of Object.keys(useDiskLinks.getState().links)) {
           if (!workspace.get(id)) void diskLinks.unlink(id);
         }
+        folderSync.changedHere();
       }
     });
     return () => {

@@ -13,6 +13,8 @@ import {
   itemFromFileHandle,
   type ImportItem,
 } from './importer';
+import { dialogs } from './dialog-store';
+import { pendingFor, push } from './folder-push';
 import { toast, toastError } from './toast-store';
 
 /**
@@ -21,7 +23,9 @@ import { toast, toastError } from './toast-store';
  * folder is rescanned when the window regains focus and every minute while it is open;
  * files that appeared on disk since are imported into the folder. Files removed on disk are
  * never deleted silently: `disk-links` marks them missing and `disk-removed` asks.
- * Changes to files that are already imported are handled by `disk-links`.
+ * Changes to files that are already imported are handled by `disk-links`. In a folder synced
+ * both ways (`since` is set) `folder-push` then makes the disk follow what changed here: new
+ * files, renames, moves and deletions.
  *
  * A folder with "Sync folder in real time" on (per folder, or the global default in
  * Settings) is rescanned every few seconds instead, and as soon as the browser reports a
@@ -48,6 +52,10 @@ export interface FolderLink {
   state: FolderLinkState;
   error?: string;
   lastSync?: number;
+  /** Changes made here also go to the folder on disk. */
+  twoWay?: boolean;
+  /** Documents that could not be saved to disk, because another file has their name there. */
+  unsent?: string[];
 }
 
 export const useFolderLinks = create<{ links: Record<EntryId, FolderLink> }>(() => ({
@@ -59,6 +67,8 @@ export interface FolderSyncResult {
   /** Already imported files that had changed on disk. */
   updated: number;
   skipped: number;
+  /** Files made, moved or deleted on disk. */
+  sent: number;
 }
 
 interface DirHandle extends FileSystemDirectoryHandle {
@@ -73,6 +83,15 @@ interface Record_ {
   /** Paths (relative to the folder) already looked at: a file deleted in My Doc isn't re-added. */
   seen: string[];
   lastSync?: number;
+  /**
+   * When sync in both directions began. Missing on folders linked before it existed: those
+   * wait for the person's answer (`offerTwoWay`), because it changes files on their disk.
+   */
+  since?: number;
+  /** The person was asked and prefers one direction. */
+  declined?: boolean;
+  /** Documents deleted on disk that the person chose to keep here only. */
+  localOnly?: EntryId[];
 }
 
 const DB = 'mydoc-folder-links';
@@ -144,7 +163,8 @@ export async function listFolder(
   const out: { path: string; handle: FileSystemFileHandle }[] = [];
   const walk = async (d: DirHandle, prefix: string) => {
     for await (const child of d.values()) {
-      if (IGNORED_SEGMENTS.has(child.name)) continue;
+      // `.crswap` is what the browser itself writes next to a file while saving it.
+      if (IGNORED_SEGMENTS.has(child.name) || child.name.endsWith('.crswap')) continue;
       if (child.kind === 'file') out.push({ path: prefix + child.name, handle: child as never });
       else await walk(child as DirHandle, `${prefix}${child.name}/`);
     }
@@ -180,7 +200,12 @@ function describe(err: unknown): string {
  * Imports the files that are new on disk into a linked folder. Returns null when nothing
  * could be scanned (no permission yet, folder gone, or a scan is already running).
  */
-async function sync(id: EntryId, ask: boolean): Promise<FolderSyncResult | null> {
+async function sync(
+  id: EntryId,
+  ask: boolean,
+  /** Something changed here: files on disk that are already linked aren't read again. */
+  sendOnly = false,
+): Promise<FolderSyncResult | null> {
   const rec = records.get(id);
   const ws = useApp.getState().session?.workspace;
   if (!rec || !ws || running.has(id)) return null;
@@ -199,7 +224,9 @@ async function sync(id: EntryId, ask: boolean): Promise<FolderSyncResult | null>
 
     // Files already imported that changed on disk since.
     let updated = 0;
-    const linked = diskLinks.linkedIds().filter((f) => ws.tree.isWithin(f, id));
+    const linked = sendOnly
+      ? []
+      : diskLinks.linkedIds().filter((f) => ws.tree.isWithin(f, id) && !ws.tree.isTrashed(f));
     for (let i = 0; i < linked.length; i += 8)
       updated += (await Promise.all(linked.slice(i, i + 8).map((f) => diskLinks.check(f)))).filter(
         Boolean,
@@ -231,6 +258,19 @@ async function sync(id: EntryId, ask: boolean): Promise<FolderSyncResult | null>
       result.skipped.filter((s) => s.reason === UNREADABLE_REASON).map((s) => s.path),
     );
     rec.seen = listing.map((f) => f.path).filter((p) => !retry.has(p));
+    let sent = 0;
+    if (isTwoWay(id) && diskLinks.isLoaded() && useApp.getState().session?.workspace === ws) {
+      const todo = await pendingFor(ws, id, rec, nestedIn(id));
+      if (todo.length && !(await granted(rec.handle, false, 'readwrite'))) {
+        patch(id, { state: 'needs-permission' });
+        void persist(id);
+        return null;
+      }
+      const out = await push(ws, id, rec, todo, listing);
+      sent = out.sent;
+      rec.seen.push(...out.paths);
+      patch(id, { unsent: out.unsent });
+    }
     rec.lastSync = Date.now();
     void persist(id);
     cost.set(id, Date.now() - started);
@@ -239,6 +279,7 @@ async function sync(id: EntryId, ask: boolean): Promise<FolderSyncResult | null>
     return {
       added: result.files,
       updated,
+      sent,
       skipped: result.skipped.filter((s) => s.reason !== 'Already exists.').length,
     };
   } catch (err) {
@@ -267,6 +308,8 @@ function report(id: EntryId, r: FolderSyncResult | null, quiet: boolean) {
   const parts = [];
   if (r.added) parts.push(`${plural(r.added, 'new file')} added`);
   if (r.updated) parts.push(`${plural(r.updated, 'file')} updated`);
+  // What was sent is what the person just did here; only "Sync now" counts it back to them.
+  if (r.sent && !quiet) parts.push(`${plural(r.sent, 'change')} sent to disk`);
   if (!parts.length && quiet) return;
   toast({
     message: parts.length ? `"${name}": ${parts.join(', ')}.` : `"${name}" is up to date.`,
@@ -292,7 +335,40 @@ let lastFocusSweep = 0;
 /** Whether a folder mirrors the folder on disk in real time. */
 export function isLive(id: EntryId): boolean {
   const rec = records.get(id);
-  return !!rec && (rec.live ?? useSettings.getState().liveFolderSync);
+  return !!rec && (rec.live ?? (rec.since !== undefined && useSettings.getState().liveFolderSync));
+}
+
+/** Whether changes made here also go to the folder on disk. */
+const isTwoWay = (id: EntryId) => records.get(id)?.since !== undefined && isLive(id);
+
+/** Linked folders inside a linked folder: they look after their own files. */
+function nestedIn(id: EntryId): Set<EntryId> {
+  const tree = useApp.getState().session?.workspace.tree;
+  return new Set([...records.keys()].filter((f) => f !== id && tree?.isWithin(f, id)));
+}
+
+/** Both directions from now on: what was deleted here before this moment stays on disk. */
+function startTwoWay(rec: Record_) {
+  rec.since = Date.now();
+  delete rec.declined;
+}
+
+let sendTimer: ReturnType<typeof setTimeout> | undefined;
+/** Wait for a rename or a bulk action to finish before the disk follows. */
+const SEND_MS = 1500;
+
+async function sendChanges() {
+  const ws = useApp.getState().session?.workspace;
+  if (!ws || !diskLinks.isLoaded()) return;
+  let busy = false;
+  for (const [id, rec] of records) {
+    if (!isTwoWay(id) || !ws.get(id) || ws.tree.isTrashed(id)) continue;
+    if (running.has(id)) busy = true;
+    else if ((await pendingFor(ws, id, rec, nestedIn(id))).length)
+      report(id, await sync(id, false, true), true);
+  }
+  // A scan was under way and may have missed the change.
+  if (busy) folderSync.changedHere();
 }
 
 /** Folders due for a scan: all of them (focus, start), or those whose interval has passed. */
@@ -379,6 +455,7 @@ export const folderSync = {
           live: rec.live,
           state: 'idle',
           lastSync: rec.lastSync,
+          twoWay: rec.since !== undefined,
         };
       }
       if (workspaceId !== wsId) return;
@@ -402,7 +479,13 @@ export const folderSync = {
     const unsub = useSettings.subscribe((st) => {
       if (st.liveFolderSync === was) return;
       was = st.liveFolderSync;
-      for (const id of records.keys()) void observe(id);
+      for (const [id, rec] of records) {
+        if (was && rec.live === undefined && rec.since !== undefined) {
+          startTwoWay(rec);
+          void persist(id);
+        }
+        void observe(id);
+      }
       void sweep();
     });
     return () => {
@@ -417,8 +500,9 @@ export const folderSync = {
 
   /** Links a workspace folder to the folder on disk it was imported from. */
   async link(id: EntryId, handle: FileSystemDirectoryHandle, seen: string[] = []) {
-    records.set(id, { handle: handle as DirHandle, watch: true, seen, lastSync: Date.now() });
-    setLink(id, { name: handle.name, watch: true, state: 'idle', lastSync: Date.now() });
+    const now = Date.now();
+    records.set(id, { handle: handle as DirHandle, watch: true, seen, lastSync: now, since: now });
+    setLink(id, { name: handle.name, watch: true, state: 'idle', lastSync: now, twoWay: true });
     await persist(id);
   },
 
@@ -526,10 +610,52 @@ export const folderSync = {
     const rec = records.get(id);
     if (!rec) return;
     rec.live = live;
-    patch(id, { live });
+    if (live) startTwoWay(rec);
+    patch(id, { live, twoWay: rec.since !== undefined });
     await persist(id);
     void observe(id);
     if (live) report(id, await sync(id, false), true);
+  },
+
+  /** Files or folders changed here: the disk follows in a moment. */
+  changedHere(): void {
+    if (![...records.keys()].some(isTwoWay)) return;
+    clearTimeout(sendTimer);
+    sendTimer = setTimeout(() => void sendChanges(), SEND_MS);
+  },
+
+  /** Keeps a document that was deleted on disk here only: it isn't made on disk again. */
+  async keepHere(fileId: EntryId): Promise<void> {
+    const ws = useApp.getState().session?.workspace;
+    for (const [id, rec] of records) {
+      if (!ws?.tree.isWithin(fileId, id)) continue;
+      rec.localOnly = [...(rec.localOnly ?? []), fileId];
+      await persist(id);
+    }
+  },
+
+  /**
+   * Folders linked before sync went both ways: asks once whether changes made here may go to
+   * the disk too, because that renames and deletes files there.
+   */
+  async offerTwoWay(): Promise<void> {
+    const ask = [...records].filter(
+      ([, rec]) => rec.since === undefined && !rec.declined && rec.live !== false,
+    );
+    if (!ask.length) return;
+    const names = ask.map(([, rec]) => `"${rec.handle.name}"`);
+    const yes = await dialogs.confirm({
+      title: 'Keep your folders in sync both ways?',
+      message: `My Doc can now keep ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''} the same here and on your computer. Files you add, rename, move or delete here change on your computer too, and the other way round. A file deleted on either side stays in Trash here, so you can restore it.`,
+      confirmLabel: 'Keep in sync',
+      cancelLabel: 'Not now',
+    });
+    for (const [id, rec] of ask) {
+      if (!yes) {
+        rec.declined = true;
+        await persist(id);
+      } else await folderSync.setLive(id, true);
+    }
   },
 
   async setWatch(id: EntryId, watch: boolean): Promise<void> {

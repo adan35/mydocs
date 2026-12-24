@@ -1,16 +1,9 @@
-import { save } from '@tauri-apps/plugin-dialog';
-import {
-  BaseDirectory,
-  mkdir,
-  readDir,
-  remove,
-  rename,
-  stat,
-  writeFile,
-} from '@tauri-apps/plugin-fs';
+import { open, save } from '@tauri-apps/plugin-dialog';
+import { mkdir, readDir, remove, rename, stat, writeFile } from '@tauri-apps/plugin-fs';
+import { documentDir, join } from '@tauri-apps/api/path';
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import type { BackupTarget } from '@/app/backup';
+import { isBackupName, type BackupTarget } from '@/app/backup';
 import { BACKUP_FOLDER } from '@/app/importer';
 
 /** Desktop (Tauri) implementations behind `platform/index.ts`. */
@@ -27,41 +20,37 @@ export async function saveFile(blob: Blob, filename: string): Promise<boolean> {
 }
 
 /** `Documents/My Doc backups`: the only folder the app may use without a dialog (see capabilities). */
-const inDocuments = { baseDir: BaseDirectory.Document };
-const backupPath = (name: string) => `${BACKUP_FOLDER}/${name}`;
+export const defaultBackupFolder = async () => join(await documentDir(), BACKUP_FOLDER);
 
-export const backupTarget: BackupTarget = {
+/** A folder the person chooses. The native side remembers that the app may use it. */
+export const pickFolder = () =>
+  open({ directory: true, recursive: true, title: 'Choose a folder for backups' });
+
+export const backupTarget = (folder: string): BackupTarget => ({
   async list() {
-    await mkdir(BACKUP_FOLDER, { ...inDocuments, recursive: true });
-    const files = (await readDir(BACKUP_FOLDER, inDocuments)).filter(
-      (f) => f.isFile && f.name.endsWith('.zip'),
-    );
+    await mkdir(folder, { recursive: true });
+    const files = (await readDir(folder)).filter((f) => f.isFile && isBackupName(f.name));
     return Promise.all(
-      files.map(async ({ name }) => ({
-        name,
-        size: (await stat(backupPath(name), inDocuments)).size,
-      })),
+      files.map(async ({ name }) => ({ name, size: (await stat(await join(folder, name))).size })),
     );
   },
   async open(name) {
-    await mkdir(BACKUP_FOLDER, { ...inDocuments, recursive: true });
+    await mkdir(folder, { recursive: true });
     // What a closed or crashed app left half-written.
-    for (const f of await readDir(BACKUP_FOLDER, inDocuments))
-      if (f.name.endsWith('.zip.part')) await remove(backupPath(f.name), inDocuments);
-    const part = `${backupPath(name)}.part`;
-    await writeFile(part, new Uint8Array(), inDocuments);
+    for (const f of await readDir(folder))
+      if (/\) \d{4}-\d\d-\d\d \d{6}\.zip(\.enc)?\.part$/.test(f.name))
+        await remove(await join(folder, f.name));
+    const path = await join(folder, name);
+    const part = `${path}.part`;
+    await writeFile(part, new Uint8Array());
     return {
-      write: (chunk) => writeFile(part, chunk, { ...inDocuments, append: true }),
-      close: () =>
-        rename(part, backupPath(name), {
-          oldPathBaseDir: BaseDirectory.Document,
-          newPathBaseDir: BaseDirectory.Document,
-        }),
-      abort: () => remove(part, inDocuments),
+      write: (chunk) => writeFile(part, chunk, { append: true }),
+      close: () => rename(part, path),
+      abort: () => remove(part),
     };
   },
-  remove: (name) => remove(backupPath(name), inDocuments),
-};
+  remove: async (name) => remove(await join(folder, name)),
+});
 
 export function openExternal(url: string): Promise<void> {
   return openUrl(url);

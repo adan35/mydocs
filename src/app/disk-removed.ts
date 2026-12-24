@@ -107,7 +107,11 @@ async function run(only?: EntryId[]) {
     danger: true,
   });
   if (yes) await remove(ask);
-  else for (const id of ask) await diskLinks.unlink(id);
+  else
+    for (const id of ask) {
+      await folderSync.keepHere(id);
+      await diskLinks.unlink(id);
+    }
 }
 
 /** Runs one question at a time; anything found meanwhile is asked about afterwards. */

@@ -7,16 +7,17 @@ const native = vi.hoisted(() => ({
 }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ save: vi.fn() }));
 vi.mock('@tauri-apps/plugin-fs', () => ({
-  BaseDirectory: { Document: 6 },
   mkdir: vi.fn(),
   readDir: vi.fn().mockResolvedValue([
-    { name: 'old.zip.part', isFile: true },
+    { name: 'W (abcd1234) 2026-12-01 090000.zip.enc.part', isFile: true },
+    { name: 'download.zip.part', isFile: true },
     { name: 'mine.docx', isFile: true },
   ]),
   remove: vi.fn(),
   rename: vi.fn(),
   writeFile: vi.fn(),
 }));
+vi.mock('@tauri-apps/api/path', () => ({ join: async (...p: string[]) => p.join('/') }));
 vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: vi.fn() }));
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({ onCloseRequested: native.close }),
@@ -54,18 +55,17 @@ describe('native document safety', () => {
   it('gives a desktop backup its name only once it is completely written', async () => {
     const fs = await import('@tauri-apps/plugin-fs');
     const { backupTarget } = await import('./desktop');
-    const out = await backupTarget.open('b.zip');
+    const out = await backupTarget('D:/Safe').open('b.zip');
     // Left behind by a crash; the person's own files stay.
     expect(vi.mocked(fs.remove).mock.calls.map((c) => c[0])).toEqual([
-      'My Doc backups/old.zip.part',
+      'D:/Safe/W (abcd1234) 2026-12-01 090000.zip.enc.part',
     ]);
     await out.write(new Uint8Array([1]));
     expect(vi.mocked(fs.writeFile).mock.calls.map((c) => c[0])).toEqual([
-      'My Doc backups/b.zip.part',
-      'My Doc backups/b.zip.part',
+      'D:/Safe/b.zip.part',
+      'D:/Safe/b.zip.part',
     ]);
     expect(fs.writeFile).toHaveBeenLastCalledWith(expect.anything(), new Uint8Array([1]), {
-      baseDir: 6,
       append: true,
     });
     expect(fs.rename).not.toHaveBeenCalled();

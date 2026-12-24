@@ -20,6 +20,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![open_files::take_open_file])
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        // After fs: it restores the folders the person chose earlier.
+        .plugin(tauri_plugin_persisted_scope::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             #[cfg(desktop)]

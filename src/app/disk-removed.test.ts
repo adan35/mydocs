@@ -215,9 +215,10 @@ describe('real-time folder sync', () => {
   it('follows the global default until a folder chooses', async () => {
     const id = (await workspace.createFolder(null, 'proj')).id;
     await folderSync.link(id, dirAt({ proj: {} }, ['proj']));
+    expect(folderSync.isLive(id)).toBe(true);
+    useSettings.getState().update({ liveFolderSync: false });
     expect(folderSync.isLive(id)).toBe(false);
     useSettings.getState().update({ liveFolderSync: true });
-    expect(folderSync.isLive(id)).toBe(true);
     await folderSync.setLive(id, false);
     expect(folderSync.isLive(id)).toBe(false);
   });

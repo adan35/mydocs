@@ -4,6 +4,8 @@ export const mod = process.platform === 'darwin' ? 'Meta' : 'Control';
 
 /** Fresh app: first launch seeds the workspace and opens the welcome guide. */
 export async function freshApp(page: Page) {
+  // The one-time question about backups would cover the page after a reload.
+  await page.addInitScript(() => localStorage.setItem('mydoc:backup-offered', 'true'));
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Welcome to My Doc' })).toBeVisible();
 }

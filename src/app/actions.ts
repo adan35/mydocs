@@ -931,14 +931,16 @@ export async function deleteWorkspace() {
 export async function restoreBackup(file: File) {
   const progress = toast({ message: `Reading "${file.name}"…`, duration: 600_000 });
   try {
-    const items = (await readZip(file)).map(({ path, file }) => ({
+    const zip = await backup.open(file, file.name);
+    if (!zip) return;
+    const items = (await readZip(zip)).map(({ path, file }) => ({
       path,
       file: file ?? new Blob(),
       folder: !file,
     }));
     if (!items.length) throw new Error('This backup is empty.');
     const name = file.name
-      .replace(/\.zip$/i, '')
+      .replace(/\.zip(\.enc)?$/i, '')
       .replace(/ \([a-z0-9]{8}\) (\S+) \d{6}.*$/i, ' $1');
     // Reading a big backup takes a while; save what was typed meanwhile.
     if (!(await editorActions.saveBeforeAction())) return;
