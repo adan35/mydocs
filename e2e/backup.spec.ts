@@ -50,7 +50,6 @@ test('asks once for a folder and a password, then keeps encrypted backups that r
   page.setDefaultTimeout(8000);
   await pickerFolder(page);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Welcome to My Doc' })).toBeVisible();
   await newDocInRoot(page, 'Precious.md');
   await typeInEditor(page, 'Never lose this line.');
   await waitSaved(page);

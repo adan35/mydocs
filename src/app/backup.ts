@@ -3,7 +3,7 @@ import { create } from 'zustand';
 import { isoDate } from '@/domain/templates';
 import { platform } from '@/platform';
 import { exportEntry } from './actions';
-import { useApp } from './app-store';
+import { SEEDED_AT_KEY, useApp } from './app-store';
 import { textHash } from './disk-links';
 import {
   ENCRYPTED_EXTENSION,
@@ -415,9 +415,12 @@ export const backup = {
     if (!ws || !canBackUpAutomatically() || prefs.get(OFFERED, false)) return;
     // Backups set up before there were passwords are asked for one, too.
     if (await (await db()).get(STORE, 'key')) return;
-    // Not on the visit that made the workspace: trying the app comes first.
-    if (ws.store.info.createdAt > performance.timeOrigin) return;
-    if (!ws.tree.liveFiles().length || useDialogs.getState().stack.length) return;
+    // A first visit is still putting the guides in place.
+    if (useApp.getState().phase !== 'ready') return;
+    // Nothing of the person's own yet: trying the app comes first.
+    const seededAt = prefs.get(SEEDED_AT_KEY, 0);
+    if (ws.tree.liveEntries().every((e) => e.createdAt <= seededAt)) return;
+    if (useDialogs.getState().stack.length) return;
     prefs.set(OFFERED, true);
     await backup.setUp();
   },
