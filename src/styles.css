@@ -573,9 +573,11 @@
     }
   }
   /* One look for every "pick one of a few" group and every on/off switch. State comes from ARIA. */
+  /* The frame sets the height, the same as the buttons and fields beside it. */
   .segmented {
     display: flex;
-    align-items: center;
+    align-items: stretch;
+    height: 32px;
     padding: 2px;
     border-radius: var(--radius-md);
     background: var(--surface);
@@ -585,13 +587,27 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    height: 28px;
     padding: 0 12px;
     border-radius: var(--radius-sm);
     color: var(--steel);
     font-size: 13px;
     font-weight: 500;
     white-space: nowrap;
+  }
+  @media (pointer: coarse) {
+    .segmented {
+      height: 44px;
+    }
+    /* The fill stays inside the frame; the touch area still covers its full height. */
+    .segment {
+      position: relative;
+      min-height: 0;
+    }
+    .segment::after {
+      content: '';
+      position: absolute;
+      inset: -5px 0;
+    }
   }
   .segment:hover:not(:disabled) {
     color: var(--ink);

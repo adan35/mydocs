@@ -123,13 +123,12 @@
 
     /* Segments and switches: a framed pill as tall as a button; what is on is blurple. */
     html[data-palette='chonkpop'] .segmented {
-      padding: 0;
+      padding: 2px;
       border: 3px solid var(--cp-frame);
       border-radius: 999px;
       background: var(--cp-card);
     }
     html[data-palette='chonkpop'] .segment {
-      height: 26px;
       border-radius: 999px;
       font-weight: 700;
     }

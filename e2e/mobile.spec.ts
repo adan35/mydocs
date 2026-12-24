@@ -114,3 +114,19 @@ test('phone: Reveal in Files opens the files drawer on the file', async ({ page 
   const drawer = page.getByRole('navigation', { name: 'Workspace' });
   await expect(drawer.getByRole('treeitem', { name: 'Markdown guide.md' })).toBeVisible();
 });
+
+test('phone: a switch is as tall as the filters beside it, and its fill stays inside the frame', async ({
+  page,
+}) => {
+  await page.goto('/#/graph');
+  const scope = page.getByRole('group', { name: 'Scope' });
+  const frame = (await scope.boundingBox())!;
+  const select = (await page.getByLabel('Filter by folder').boundingBox())!;
+  const on = (await scope.getByRole('button', { name: 'Whole workspace' }).boundingBox())!;
+  expect(frame.height).toBe(select.height);
+  expect(frame.y).toBe(select.y);
+  // 3px frame plus a 2px gap, the same on every side.
+  expect(on.x - frame.x).toBeCloseTo(5, 0);
+  expect(on.y - frame.y).toBeCloseTo(5, 0);
+  expect(frame.y + frame.height - on.y - on.height).toBeCloseTo(5, 0);
+});
