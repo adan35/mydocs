@@ -12,6 +12,7 @@ import { lazy, Suspense, useMemo } from 'react';
 import type { Entry } from '@/domain/types';
 import { useAonEnabled } from '@/app/aon/enabled';
 import { SEEDED_AT_KEY, useApp } from '@/app/app-store';
+import { useBackup } from '@/app/backup';
 import { prefs } from '@/app/prefs';
 import { useUi } from '@/app/ui-store';
 import { navigate } from '@/app/router';
@@ -53,6 +54,12 @@ export function HomeView() {
 }
 
 function Dashboard() {
+  // A backup that stopped working is said at the top; a healthy one stays out of the way below.
+  const backupProblem = useBackup(
+    (s) =>
+      !!s.folder &&
+      (s.state === 'error' || s.state === 'needs-permission' || !!s.info.missing?.length),
+  );
   const aonOn = useAonEnabled();
   const tree = useTree()!;
   const recents = useApp((s) => s.recents);
@@ -94,6 +101,7 @@ function Dashboard() {
   return (
     <Page title={greeting()} subtitle={`${wsName} · ${total} document${total === 1 ? '' : 's'}`}>
       <WorkspaceSafety only="unsaved" />
+      {backupProblem && <WorkspaceSafety only="safe" />}
       {phone && (
         <button
           type="button"
@@ -224,7 +232,7 @@ function Dashboard() {
         </Suspense>
       )}
 
-      <WorkspaceSafety only="safe" />
+      {!backupProblem && <WorkspaceSafety only="safe" />}
     </Page>
   );
 }
