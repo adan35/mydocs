@@ -370,21 +370,8 @@ export class Workspace {
       const previous = await this.readBlob(id);
       const now = Date.now();
       const last = this.snapshotAt.get(id);
-      if (previous && previous.size && (last === undefined || now - last >= VERSION_INTERVAL_MS)) {
-        const versions = await this.store.listVersions(id);
-        const version: Version = {
-          id: createId(),
-          entryId: id,
-          createdAt: entry.updatedAt,
-          text: '',
-          blob: previous,
-          reason: 'edit',
-        };
-        const sorted = [...versions].sort((a, b) => a.createdAt - b.createdAt);
-        const excess = sorted.length + 1 - MAX_VERSIONS_PER_DOC;
-        changes.putVersions = [version];
-        changes.deleteVersions = excess > 0 ? sorted.slice(0, excess).map((v) => v.id) : [];
-      }
+      if (previous && previous.size && (last === undefined || now - last >= VERSION_INTERVAL_MS))
+        Object.assign(changes, await this.blobSnapshot(entry, previous, 'edit'));
       const next: Entry = { ...entry, updatedAt: now, size: blob.size, encoding: 'binary' };
       changes.putEntries = [next];
       changes.putContents = [{ id, data: blob }];
@@ -392,6 +379,24 @@ export class Workspace {
       this.emit({ type: 'content', ids: [id], source: 'save' });
       return next;
     });
+  }
+
+  /** Keeps the bytes of a binary file as a version. */
+  private async blobSnapshot(
+    entry: Entry,
+    blob: Blob,
+    reason: Version['reason'],
+  ): Promise<Pick<ChangeSet, 'putVersions' | 'deleteVersions'>> {
+    const sorted = (await this.store.listVersions(entry.id)).sort(
+      (a, b) => a.createdAt - b.createdAt,
+    );
+    const excess = sorted.length + 1 - MAX_VERSIONS_PER_DOC;
+    return {
+      putVersions: [
+        { id: createId(), entryId: entry.id, createdAt: entry.updatedAt, text: '', blob, reason },
+      ],
+      deleteVersions: excess > 0 ? sorted.slice(0, excess).map((v) => v.id) : [],
+    };
   }
 
   async listVersions(id: EntryId): Promise<Version[]> {
@@ -410,28 +415,33 @@ export class Workspace {
       if (version.blob) {
         // A binary version: keep the current bytes as a version too, then swap.
         const current = await this.readBlob(id);
-        const keep: Version | null = current
-          ? {
-              id: createId(),
-              entryId: id,
-              createdAt: entry.updatedAt,
-              text: '',
-              blob: current,
-              reason: 'restore',
-            }
-          : null;
-        const next: Entry = { ...entry, updatedAt: Date.now(), size: version.blob.size };
+        const keep = current ? await this.blobSnapshot(entry, current, 'restore') : {};
+        const next: Entry = {
+          ...entry,
+          updatedAt: Date.now(),
+          size: version.blob.size,
+          encoding: 'binary',
+        };
         await this.apply({
-          putVersions: keep ? [keep] : [],
+          ...keep,
+          deleteVersions: keep.deleteVersions?.filter((v) => v !== versionId),
           putEntries: [next],
           putContents: [{ id, data: version.blob }],
         });
+        this.texts.delete(id);
         this.emit({ type: 'content', ids: [id], source: 'external' });
         return next;
       }
-      const current = await this.readText(id);
-      const snapshot = await this.maybeSnapshot(entry, current, 'restore', true);
-      const next: Entry = { ...entry, updatedAt: Date.now(), size: textBytes(version.text) };
+      const bytes = this.isTextEntry(entry) ? undefined : await this.readBlob(id);
+      const snapshot = bytes
+        ? await this.blobSnapshot(entry, bytes, 'restore')
+        : await this.maybeSnapshot(entry, await this.readText(id), 'restore', true);
+      const next: Entry = {
+        ...entry,
+        updatedAt: Date.now(),
+        size: textBytes(version.text),
+        encoding: 'text',
+      };
       await this.apply(
         { ...snapshot, putEntries: [next], putContents: [{ id, data: version.text }] },
         new Map([[id, version.text]]),
@@ -441,18 +451,29 @@ export class Workspace {
     });
   }
 
-  /** Overwrites a file's content (used by import "replace"), keeping a version of the old text. */
-  replaceContent(id: EntryId, content: FileContent): Promise<Entry> {
+  /**
+   * Overwrites a file's content (used by import "replace"), keeping a version of what it
+   * held. `keepBinary: false` skips that for a binary file whose old bytes came from disk too.
+   */
+  replaceContent(
+    id: EntryId,
+    content: FileContent,
+    { keepBinary = true }: { keepBinary?: boolean } = {},
+  ): Promise<Entry> {
     return this.serial(async () => {
       const entry = this.entries.get(id);
       if (!entry || entry.kind !== 'file') throw new WorkspaceError('This file no longer exists.');
       const text = typeof content === 'string' ? content : null;
       const changes: ChangeSet = {};
-      if (text !== null && this.isTextEntry(entry)) {
+      if (this.isTextEntry(entry)) {
         Object.assign(
           changes,
           await this.maybeSnapshot(entry, await this.readText(id), 'import', true),
         );
+      } else if (keepBinary) {
+        const previous = await this.readBlob(id);
+        if (previous?.size)
+          Object.assign(changes, await this.blobSnapshot(entry, previous, 'import'));
       }
       const next: Entry = {
         ...entry,

@@ -6,6 +6,7 @@ import { editorActions, writeRecoveryDrafts } from '@/app/editor-store';
 import { diskLinks, useDiskLinks } from '@/app/disk-links';
 import { folderSync } from '@/app/folder-sync';
 import { diskRemoved } from '@/app/disk-removed';
+import { backup } from '@/app/backup';
 import { useRouter, navigate } from '@/app/router';
 import { ownership } from '@/app/ownership';
 import { AppShell } from './layout/AppShell';
@@ -63,6 +64,7 @@ function useLifecycle() {
     const stopWatchingFolders = folderSync.watch();
     // Files and folders deleted on disk: ask whether to delete them here too.
     const stopWatchingDeletions = diskRemoved.watch();
+    const stopBackups = backup.watch();
     let stopOpening: (() => void) | undefined;
     void editorActions.restoreSession().then(() => {
       if (cancelled) return;
@@ -97,6 +99,7 @@ function useLifecycle() {
       stopWatchingFolders();
       stopWatchingDeletions();
       stopClips();
+      stopBackups();
     };
   }, [session]);
 

@@ -9,6 +9,15 @@
     "core:webview:allow-print",
     "dialog:allow-save",
     "fs:allow-write-file",
+    "fs:allow-mkdir",
+    "fs:allow-read-dir",
+    "fs:allow-remove",
+    "fs:allow-rename",
+    "fs:allow-stat",
+    {
+      "identifier": "fs:scope",
+      "allow": [{ "path": "$DOCUMENT/My Doc backups" }, { "path": "$DOCUMENT/My Doc backups/*" }]
+    },
     "opener:allow-open-url",
     "opener:allow-reveal-item-in-dir",
     "updater:default",

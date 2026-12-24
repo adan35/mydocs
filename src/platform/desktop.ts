@@ -1,7 +1,17 @@
 import { save } from '@tauri-apps/plugin-dialog';
-import { writeFile } from '@tauri-apps/plugin-fs';
+import {
+  BaseDirectory,
+  mkdir,
+  readDir,
+  remove,
+  rename,
+  stat,
+  writeFile,
+} from '@tauri-apps/plugin-fs';
 import { openUrl, revealItemInDir } from '@tauri-apps/plugin-opener';
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import type { BackupTarget } from '@/app/backup';
+import { BACKUP_FOLDER } from '@/app/importer';
 
 /** Desktop (Tauri) implementations behind `platform/index.ts`. */
 
@@ -15,6 +25,43 @@ export async function saveFile(blob: Blob, filename: string): Promise<boolean> {
   await writeFile(path, new Uint8Array(await blob.arrayBuffer()));
   return true;
 }
+
+/** `Documents/My Doc backups`: the only folder the app may use without a dialog (see capabilities). */
+const inDocuments = { baseDir: BaseDirectory.Document };
+const backupPath = (name: string) => `${BACKUP_FOLDER}/${name}`;
+
+export const backupTarget: BackupTarget = {
+  async list() {
+    await mkdir(BACKUP_FOLDER, { ...inDocuments, recursive: true });
+    const files = (await readDir(BACKUP_FOLDER, inDocuments)).filter(
+      (f) => f.isFile && f.name.endsWith('.zip'),
+    );
+    return Promise.all(
+      files.map(async ({ name }) => ({
+        name,
+        size: (await stat(backupPath(name), inDocuments)).size,
+      })),
+    );
+  },
+  async open(name) {
+    await mkdir(BACKUP_FOLDER, { ...inDocuments, recursive: true });
+    // What a closed or crashed app left half-written.
+    for (const f of await readDir(BACKUP_FOLDER, inDocuments))
+      if (f.name.endsWith('.zip.part')) await remove(backupPath(f.name), inDocuments);
+    const part = `${backupPath(name)}.part`;
+    await writeFile(part, new Uint8Array(), inDocuments);
+    return {
+      write: (chunk) => writeFile(part, chunk, { ...inDocuments, append: true }),
+      close: () =>
+        rename(part, backupPath(name), {
+          oldPathBaseDir: BaseDirectory.Document,
+          newPathBaseDir: BaseDirectory.Document,
+        }),
+      abort: () => remove(part, inDocuments),
+    };
+  },
+  remove: (name) => remove(backupPath(name), inDocuments),
+};
 
 export function openExternal(url: string): Promise<void> {
   return openUrl(url);
