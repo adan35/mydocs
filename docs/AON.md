@@ -19,11 +19,28 @@ AON helps you find, write and organize inside your own documents. It uses the AI
 - **Daily brief** (Home). "Get my brief" writes a short summary of what is due, which tasks are open and what changed in the last days. It is written when you ask and kept for the day.
 - In chat, AON can also list open checklist items (`tasks`) and documents with no links (`orphans`).
 
+## Notes on a call
+
+"Take notes on a call" (command palette, or Home) follows a live call and saves a document in `Meetings` with Summary, For you, Key moments (with times), Decisions, Action items, Open questions and the full transcript. Then it offers reminders for the action items. There are three ways in:
+
+| Way                     | Works with                                    | Needs              | Who said what       |
+| ----------------------- | --------------------------------------------- | ------------------ | ------------------- |
+| Join with a link        | Teams, Google Meet, Zoom                      | A Vexa key         | Names from the call |
+| Listen on this computer | Any call app, in Chrome or Edge on a computer | OpenAI or Groq key | You and "Others"    |
+| Microphone only         | A meeting in the room, or a phone on speaker  | OpenAI or Groq key | One voice, "Room"   |
+
+- Keys and your name go in **Settings, Calls**. The notes themselves use the key under **AI**.
+- **Join with a link** sends a named guest ("Adan's MyDocs notetaker") through [Vexa](https://vexa.ai). Someone in the call may have to admit it. It stays in the call when you close My Doc, and My Doc picks the call up again when you open it. Vexa's API is not documented to accept calls from a browser, so they pass through this site's own address (`functions/api/vexa`, a Cloudflare Pages Function that deploys with the site). It forwards only the calls the agent needs, and stores and logs nothing. Vexa keeps the transcript until you delete it there; no sound is recorded.
+- **Listening** cuts the sound into clips of 15 to 30 seconds and sends them straight to your speech provider. Silent clips are not sent. A clip that fails is kept and sent again. Muting yourself in the call does not mute AON: use its own microphone button.
+- The transcript is saved on this device as it grows, so a crash or a reload loses at most the last half minute of a call My Doc was listening to. If the AI can't write the notes, the transcript is saved without them.
+- You confirm each time that everyone on the call knows and agrees. Private mode turns the feature off.
+- Not in the desktop and phone apps yet: use the web version.
+
 ## Sheets, voice and private mode
 
 **Ask AON in sheets.** The sheet toolbar (Excel workbooks, CSV and TSV files, and Markdown tables) has an **Ask AON** button. Ask it to explain a formula, write one from a sentence, clean up a column, or categorize rows into a new column. AON sees the column letters and up to 120 rows (the header and your selection when the sheet is longer, up to 40 columns, 100 characters per cell) and answers with a short explanation plus a list of cell changes. You see each change as "before → after" and nothing is written until **Apply**. Applying is one undo step (Ctrl + Z). AON may only change cells in the rows it was shown, or add up to five rows under the data. CSV and TSV files hold values, so a proposed formula is left out and counted. There is deliberately no `=AON()` cell function: it would recalculate unpredictably and could spend your allowance without you noticing.
 
-**Voice.** A microphone button in the AON chat, the new note box, the capture dialog and the sheet dialog types what you say, using the speech recognition built into your browser (Chrome, Edge and Safari have it; Firefox does not, and the button is then hidden). The first use says that some browsers send the audio to their maker's servers. My Doc itself never receives audio. Dictated text is only typed into the box, so you read it before anything happens.
+**Voice.** A microphone button in the AON chat, the new note box, the capture dialog and the sheet dialog types what you say, using the speech recognition built into your browser (Chrome, Edge and Safari have it; Firefox does not, and the button is then hidden). The first use says that some browsers send the audio to their maker's servers. My Doc itself never receives audio (notes on a call, above, are the exception you start yourself). Dictated text is only typed into the box, so you read it before anything happens.
 
 **Private mode.** In Settings, AI, choose "Private: a model on this computer". AON then talks only to a model server on your own computer and nothing leaves it: no provider, no shared allowance, no saved key (the key you saved for a cloud provider is never sent). Voice typing is turned off in this mode because browsers may send audio away.
 

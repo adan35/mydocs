@@ -14,6 +14,7 @@ import { MenuHost } from './components/Menu';
 import { Toaster } from './components/Toaster';
 import { ImageCardHost } from './share/ImageCard';
 import { SprintPill } from './components/SprintPill';
+import { MeetingPill } from './components/MeetingPill';
 import { ClipView } from './clip/ClipView';
 import { listenForClips } from '@/app/clipper';
 import { UpdatePrompt } from './dialogs/UpdateDialog';
@@ -254,6 +255,7 @@ export function App() {
       <Toaster />
       <ImageCardHost />
       <SprintPill />
+      <MeetingPill />
     </>
   );
 }
