@@ -53,6 +53,7 @@ import {
   Link2,
   ArrowLeft,
   ArrowRight,
+  SquareSplitHorizontal,
   Phone,
 } from 'lucide-react';
 import * as A from '@/app/actions';
@@ -651,6 +652,21 @@ export function getCommands(): Command[] {
         keywords: 'center line writing focus',
         run: () => settings.update({ typewriter: !settings.typewriter }),
       },
+      ...(A.roomForTwo()
+        ? [
+            {
+              id: 'side-by-side',
+              title: useEditor.getState().panes
+                ? 'Close side by side'
+                : 'Two documents side by side',
+              group: 'View' as const,
+              icon: <SquareSplitHorizontal />,
+              shortcut: SHORTCUTS.sideBySide,
+              keywords: 'split pane two compare beside window',
+              run: A.toggleSideBySide,
+            },
+          ]
+        : []),
       {
         id: 'focus',
         title: ui.focusMode ? 'Exit focus mode' : 'Focus mode',

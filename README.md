@@ -19,6 +19,7 @@ Your documents stay plain Markdown and text. Everything My Doc adds, like tags a
 - Type `/` for a block menu (headings, lists, checklists, callouts, tables, code, diagrams, math, a table of contents, today's date…), filtered as you type.
 - A visual table editor: add, move, delete and align rows and columns; the result stays plain Markdown.
 - Edit, Split and Preview modes per document, plus Focus mode, Reading mode and optional typewriter scrolling.
+- Two documents side by side (`Alt+\`, or "Open to the side" on any file or tab), both editable, including the same document on both sides. `Alt+O` moves between them.
 - `==Highlight==` marks text in the editor, the preview and rich editing (Highlight button in the ribbon, or Ctrl/Cmd + Shift + H; `/highlight` in the block menu).
 - The preview supports GitHub-style Markdown: tables, task lists (clickable), footnotes, KaTeX math, Mermaid diagrams, syntax-highlighted code with a copy button, and YAML front matter.
 - Paste or drop an image into a document to save it in an `assets/` folder next to the document and link it.
@@ -112,4 +113,4 @@ See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for tests and tooling, and [docs/
 
 ## Not yet built
 
-These are planned and are not in the app today: opening a folder on disk as a live workspace (new files and changes made outside My Doc, through the File System Access API or a folder-backed store in the desktop app), cloud storage and automatic sync, comments, sharing of non-text files, a Typora-style live preview editing mode, two different documents side by side, configurable shortcuts, and AON features beyond what [docs/AON.md](docs/AON.md) lists: capture from photos and PDFs, "what changed" summaries, `@aon` in rich view and notes, and a model that runs inside the browser itself. The AI key settings and a metered default key are described in [docs/SHARING.md](docs/SHARING.md).
+These are planned and are not in the app today: opening a folder on disk as a live workspace (new files and changes made outside My Doc, through the File System Access API or a folder-backed store in the desktop app), cloud storage and automatic sync, comments, sharing of non-text files, a Typora-style live preview editing mode, configurable shortcuts, and AON features beyond what [docs/AON.md](docs/AON.md) lists: capture from photos and PDFs, "what changed" summaries, `@aon` in rich view and notes, and a model that runs inside the browser itself. The AI key settings and a metered default key are described in [docs/SHARING.md](docs/SHARING.md).

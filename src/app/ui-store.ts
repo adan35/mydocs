@@ -18,8 +18,11 @@ interface UiState {
   viewModes: Record<string, ViewMode>;
   /** Share of the width the source pane gets in split view. */
   splitRatio: number;
+  /** Share of the width the left of two documents gets side by side. */
+  paneRatio: number;
   rightPanelWidth: number;
   setSplitRatio(r: number): void;
+  setPaneRatio(r: number): void;
   setRightPanelWidth(w: number): void;
   /** Asks the Files tree to scroll to and highlight an entry. `n` makes repeat requests distinct. */
   revealRequest: { id: string; n: number; at: number } | null;
@@ -47,12 +50,21 @@ const saved = prefs.get<{
   rightPanelOpen?: boolean;
   rightPanel?: RightPanel;
   splitRatio?: number;
+  paneRatio?: number;
   rightPanelWidth?: number;
 }>(KEY, {});
 
 const persist = () => {
-  const { sidebarOpen, rightPanelOpen, rightPanel, splitRatio, rightPanelWidth } = useUi.getState();
-  prefs.set(KEY, { sidebarOpen, rightPanelOpen, rightPanel, splitRatio, rightPanelWidth });
+  const { sidebarOpen, rightPanelOpen, rightPanel, splitRatio, paneRatio, rightPanelWidth } =
+    useUi.getState();
+  prefs.set(KEY, {
+    sidebarOpen,
+    rightPanelOpen,
+    rightPanel,
+    splitRatio,
+    paneRatio,
+    rightPanelWidth,
+  });
 };
 
 export const useUi = create<UiState>((set) => ({
@@ -65,9 +77,14 @@ export const useUi = create<UiState>((set) => ({
   readingMode: false,
   viewModes: prefs.get<Record<string, ViewMode>>(MODES_KEY, {}),
   splitRatio: saved.splitRatio ?? 0.5,
+  paneRatio: saved.paneRatio ?? 0.5,
   rightPanelWidth: saved.rightPanelWidth ?? 272,
   setSplitRatio(splitRatio) {
     set({ splitRatio });
+    persist();
+  },
+  setPaneRatio(paneRatio) {
+    set({ paneRatio });
     persist();
   },
   setRightPanelWidth(rightPanelWidth) {

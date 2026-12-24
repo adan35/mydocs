@@ -39,10 +39,11 @@ import {
   FolderOpen,
   LocateFixed,
   Link2,
+  SquareSplitHorizontal,
 } from 'lucide-react';
 import * as A from '@/app/actions';
 import { ws } from '@/app/app-store';
-import { editorActions, useEditor } from '@/app/editor-store';
+import { editorActions, useEditor, viewKey } from '@/app/editor-store';
 import { navigate, useRouter } from '@/app/router';
 import { useSettings, DEFAULT_SETTINGS, type ViewMode } from '@/app/settings-store';
 import { useUi } from '@/app/ui-store';
@@ -97,8 +98,12 @@ export function appMenus(): AppMenu[] {
   const convertible =
     !!doc && !!formatOf(doc.name) && conversionsFrom(formatOf(doc.name)!.id).length > 0;
   const modes = doc ? viewModes(doc.name) : [];
+  const ed = useEditor.getState();
+  const modeKey = doc ? viewKey(ed, doc.id, ed.pane) : '';
   const currentMode = doc
-    ? (ui.viewModes[doc.id] ?? (isMarkdownName(doc.name) ? settings.defaultViewMode : 'sheet'))
+    ? (ui.viewModes[modeKey] ??
+      ui.viewModes[doc.id] ??
+      (isMarkdownName(doc.name) ? settings.defaultViewMode : 'sheet'))
     : null;
   const edit = (what: string) => () => sendDocCommand(`edit:${what}` as 'edit:cut');
 
@@ -261,7 +266,7 @@ export function appMenus(): AppMenu[] {
     ...modes.map(([mode, label]): MenuEntry => ({
       label,
       checked: currentMode === mode,
-      onSelect: () => doc && ui.setViewMode(doc.id, mode),
+      onSelect: () => doc && ui.setViewMode(modeKey, mode),
     })),
     ...(modes.length ? (['separator'] as const) : []),
     {
@@ -274,11 +279,18 @@ export function appMenus(): AppMenu[] {
           : ui.setSidebar(!ui.sidebarOpen),
     },
     {
-      label: ui.rightPanelOpen ? 'Hide side panel' : 'Show side panel',
+      label: ui.rightPanelOpen && !ed.panes ? 'Hide side panel' : 'Show side panel',
       icon: <PanelRight />,
       shortcut: SHORTCUTS.togglePanel,
       disabled: !doc,
       onSelect: toggleSidePanel,
+    },
+    {
+      label: ed.panes ? 'Close side by side' : 'Two documents side by side',
+      icon: <SquareSplitHorizontal />,
+      shortcut: SHORTCUTS.sideBySide,
+      disabled: !doc || !A.roomForTwo(),
+      onSelect: A.toggleSideBySide,
     },
     {
       label: ui.focusMode ? 'Exit focus mode' : 'Focus mode',
