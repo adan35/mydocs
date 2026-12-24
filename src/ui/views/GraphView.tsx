@@ -496,11 +496,7 @@ export function GraphView({ focusId }: { focusId?: string }) {
         .filter(Boolean)
         .join(' · ')}
     >
-      <div
-        className="mb-3 flex flex-wrap items-center gap-1.5"
-        role="group"
-        aria-label="Graph options"
-      >
+      <div className="chip-row mb-3 items-center gap-1.5" role="group" aria-label="Graph options">
         <div className="segmented" role="group" aria-label="Scope">
           <button
             type="button"

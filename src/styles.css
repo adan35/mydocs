@@ -718,6 +718,33 @@
     font-weight: 500;
     white-space: nowrap;
   }
+  /* Filters and sections: wrap on wide screens, one sideways-scrolling line on phones. */
+  .chip-row {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  @media (max-width: 767px) {
+    .chip-row {
+      flex-wrap: nowrap;
+      /* Reaches the screen edges, with room inside for focus rings. */
+      margin-inline: -16px;
+      padding: 6px 16px;
+      margin-top: -6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .chip-row > * {
+      flex-shrink: 0;
+    }
+  }
+  .start-card {
+    transition:
+      box-shadow 150ms ease,
+      transform 150ms ease;
+  }
+  .start-card:hover {
+    box-shadow: var(--shadow-2);
+  }
   .section-label {
     font-size: 12px;
     font-weight: 600;

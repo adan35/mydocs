@@ -184,6 +184,17 @@
       border-radius: 16px;
       box-shadow: 6px 6px 0 0 var(--cp-shadow);
     }
+    /* Touch keeps :hover after a tap, which would leave the card pressed in. */
+    @media (hover: hover) {
+      html[data-palette='chonkpop'] .start-card:hover {
+        transform: translate(3px, 3px);
+        box-shadow: 3px 3px 0 0 var(--cp-shadow);
+      }
+    }
+    html[data-palette='chonkpop'] .start-card:active {
+      transform: translate(6px, 6px);
+      box-shadow: 0 0 0 0 var(--cp-shadow);
+    }
     html[data-palette='chonkpop'] .popover {
       background-color: var(--cp-card);
       border: 3px solid var(--cp-frame);
@@ -265,6 +276,7 @@
   @media (prefers-reduced-motion: reduce) {
     html[data-palette='chonkpop'] .btn,
     html[data-palette='chonkpop'] .sidebar-new,
+    html[data-palette='chonkpop'] .start-card,
     html[data-palette='chonkpop'] .animate-in {
       transition: none !important;
       transform: none !important;

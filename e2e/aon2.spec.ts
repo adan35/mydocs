@@ -91,6 +91,7 @@ test('capture turns pasted text into a filed document the user checks first', as
     }),
   );
   await freshApp(page);
+  await newDoc(page);
   await goHome(page);
   await page.getByRole('button', { name: 'Capture', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Capture with AON' });
@@ -112,6 +113,7 @@ test('capture turns pasted text into a filed document the user checks first', as
 test('the daily brief is written on request and kept for the day', async ({ page }) => {
   const calls = await mockProvider(page, () => '**Today**\n\nNothing is overdue.');
   await freshApp(page);
+  await newDoc(page);
   await goHome(page);
   await page.getByRole('button', { name: 'Get my brief' }).click();
   await expect(page.getByLabel('AON', { exact: true }).last()).toContainText('Nothing is overdue.');
