@@ -93,6 +93,21 @@ describe('tags', () => {
   });
 });
 
+describe('tag edits keep the rest of the document', () => {
+  it('extends a list whatever its key looks like, numbers included', () => {
+    expect(addTag('---\nTags: [a, 2024]\n---\nx', 'new')).toBe(
+      '---\nTags: [a, "2024", new]\n---\nx',
+    );
+  });
+
+  it('takes only the tag and one space out of a line', () => {
+    expect(removeTag('    - sub #todo here  \r\n| a   | #todo |', 'todo')).toBe(
+      '    - sub here  \r\n| a   | |',
+    );
+    expect(removeTag('done #todo', 'todo')).toBe('done');
+  });
+});
+
 describe('outline', () => {
   it('extracts headings with unique slugs and lines', () => {
     const h = extractHeadings(

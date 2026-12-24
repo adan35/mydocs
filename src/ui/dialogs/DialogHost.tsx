@@ -102,13 +102,14 @@ function PromptDialog({ req }: { req: Extract<DialogRequest, { kind: 'prompt' }>
           id="prompt-input"
           ref={(el) => {
             input.current = el;
-            if (el && !el.dataset.selected) {
+            if (el && options.type !== 'date' && !el.dataset.selected) {
               el.dataset.selected = '1';
               const [a, b] = options.selectRange ?? [0, el.value.length];
               requestAnimationFrame(() => el.setSelectionRange(a, b));
             }
           }}
           className="input"
+          type={options.type ?? 'text'}
           value={value}
           autoComplete="off"
           spellCheck={false}

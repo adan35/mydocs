@@ -1,5 +1,6 @@
 import { blankInlineCode, proseLines } from './markdown-scan';
-import { parseFrontMatter, withFrontMatter } from './frontmatter';
+import { parseFrontMatter } from './frontmatter';
+import { setProperty } from './properties';
 
 /** Tag syntax: `#word`, letters/digits/`_`/`-`/`/`, must contain a letter. */
 const TAG_RE = /(^|[\s([,;])#([\p{L}\p{N}_\-/]*\p{L}[\p{L}\p{N}_\-/]*)/gu;
@@ -12,12 +13,24 @@ export function isValidTag(tag: string): boolean {
   return /^[\p{L}\p{N}_\-/]*\p{L}[\p{L}\p{N}_\-/]*$/u.test(tag);
 }
 
+/** A front matter value, whatever the case of its key: `setProperty` finds it the same way. */
+function field(src: string, key: string): unknown {
+  const fm = parseFrontMatter(src) ?? {};
+  return fm[Object.keys(fm).find((k) => k.toLowerCase() === key) ?? key];
+}
+
 function frontMatterTags(src: string): string[] {
-  const fm = parseFrontMatter(src);
-  const raw = fm?.tags ?? fm?.tag;
+  const raw = field(src, 'tags') ?? field(src, 'tag');
   if (typeof raw === 'string') return raw.split(/[,\s]+/).filter(Boolean);
-  if (Array.isArray(raw)) return raw.filter((t): t is string => typeof t === 'string');
-  return [];
+  // `2024` is no tag, but it is the author's: it has to survive a rewrite of the list.
+  return (Array.isArray(raw) ? raw : [raw])
+    .filter((t) => typeof t === 'string' || typeof t === 'number')
+    .map(String);
+}
+
+/** The field that holds the tags: `tags`, or `tag` where the author wrote that instead. */
+function tagKey(src: string): 'tags' | 'tag' {
+  return (field(src, 'tags') ?? null) === null && field(src, 'tag') ? 'tag' : 'tags';
 }
 
 /** All tags in a document (front matter `tags:` plus inline `#tags`), normalized and unique. */
@@ -39,9 +52,7 @@ export function extractTags(src: string): string[] {
 export function addTag(src: string, tag: string): string {
   const n = normalizeTag(tag);
   if (!isValidTag(n) || extractTags(src).includes(n)) return src;
-  const fm = parseFrontMatter(src) ?? {};
-  const existing = frontMatterTags(src);
-  return withFrontMatter(src, { ...fm, tags: [...existing, n] });
+  return setProperty(src, tagKey(src), [...frontMatterTags(src), n]) ?? src;
 }
 
 /** Removes a tag from front matter and inline occurrences. */
@@ -63,8 +74,7 @@ export function replaceTag(src: string, from: string, to: string | null): string
           .filter((t): t is string => t !== null),
       ),
     ];
-    const { tags: _t, tag: _t2, ...rest } = fm;
-    out = withFrontMatter(src, next.length ? { ...rest, tags: next } : rest);
+    out = setProperty(src, tagKey(src), next.length ? next : null) ?? src;
   }
   // Rewrite inline tags line by line, outside code.
   const lines = out.split('\n');
@@ -75,15 +85,17 @@ export function replaceTag(src: string, from: string, to: string | null): string
     for (const m of masked.matchAll(TAG_RE)) {
       if (normalizeTag(m[2]!) !== target) continue;
       const start = m.index! + m[1]!.length;
-      const end = m.index! + m[0].length;
-      result += line.text.slice(last, start) + (to === null ? '' : `#${to}`);
+      let end = m.index! + m[0].length;
+      let keep = start;
+      // A removed tag takes one space with it; indents, table cells and line breaks stay.
+      if (to === null) {
+        if (/[ \t]/.test(masked[end] ?? '')) end++;
+        else if (start > last && /[ \t]/.test(masked[start - 1] ?? '')) keep--;
+      }
+      result += line.text.slice(last, keep) + (to === null ? '' : `#${to}`);
       last = end;
     }
-    if (last > 0) {
-      let replaced = result + line.text.slice(last);
-      if (to === null) replaced = replaced.replace(/[ \t]{2,}/g, ' ').trimEnd();
-      lines[line.index] = replaced;
-    }
+    if (last > 0) lines[line.index] = result + line.text.slice(last);
   }
   return lines.join('\n');
 }

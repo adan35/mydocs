@@ -42,6 +42,8 @@ const AonPanel = lazy(() => import('../aon/AonPanel').then((m) => ({ default: m.
 const AonDialogs = lazy(() => import('../aon/AonDialogs').then((m) => ({ default: m.AonDialogs })));
 
 // The graph is optional, so its code loads only when it's opened.
+const TableView = lazy(() => import('../views/TableView').then((m) => ({ default: m.TableView })));
+const TasksView = lazy(() => import('../views/TasksView').then((m) => ({ default: m.TasksView })));
 const GraphView = lazy(() => import('../views/GraphView').then((m) => ({ default: m.GraphView })));
 
 function DocumentFallback() {
@@ -140,6 +142,18 @@ function RouteView() {
       return <SharedWithMe />;
     case 'notes':
       return <NotesView view={route.view} label={route.label} />;
+    case 'table':
+      return (
+        <Suspense fallback={<DocumentFallback />}>
+          <TableView />
+        </Suspense>
+      );
+    case 'tasks':
+      return (
+        <Suspense fallback={<DocumentFallback />}>
+          <TasksView />
+        </Suspense>
+      );
     case 'graph':
       return (
         <Suspense fallback={<DocumentFallback />}>
