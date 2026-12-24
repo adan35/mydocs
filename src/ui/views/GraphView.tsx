@@ -496,11 +496,7 @@ export function GraphView({ focusId }: { focusId?: string }) {
         .filter(Boolean)
         .join(' · ')}
     >
-      <div
-        className="mb-3 flex flex-wrap items-center gap-1.5"
-        role="group"
-        aria-label="Graph options"
-      >
+      <div className="chip-row mb-3 items-center gap-1.5" role="group" aria-label="Graph options">
         <div className="segmented" role="group" aria-label="Scope">
           <button
             type="button"
@@ -525,7 +521,7 @@ export function GraphView({ focusId }: { focusId?: string }) {
         </div>
         {local && (
           <select
-            className="input h-7 w-auto rounded-md py-0 text-caption"
+            className="input h-8 w-auto rounded-md py-0 text-caption"
             aria-label="Link depth"
             value={depth}
             onChange={(e) => setDepth(Number(e.target.value))}
@@ -536,7 +532,7 @@ export function GraphView({ focusId }: { focusId?: string }) {
           </select>
         )}
         <select
-          className="input h-7 w-auto max-w-[200px] rounded-md py-0 text-caption"
+          className="input h-8 w-auto max-w-[200px] rounded-md py-0 text-caption"
           aria-label="Filter by folder"
           value={folderId}
           onChange={(e) => setFolderId(e.target.value)}
@@ -549,7 +545,7 @@ export function GraphView({ focusId }: { focusId?: string }) {
           ))}
         </select>
         <select
-          className="input h-7 w-auto max-w-[160px] rounded-md py-0 text-caption"
+          className="input h-8 w-auto max-w-[160px] rounded-md py-0 text-caption"
           aria-label="Filter by tag"
           value={tag}
           onChange={(e) => setTag(e.target.value)}
@@ -562,7 +558,7 @@ export function GraphView({ focusId }: { focusId?: string }) {
           ))}
         </select>
         <select
-          className="input h-7 w-auto max-w-[160px] rounded-md py-0 text-caption"
+          className="input h-8 w-auto max-w-[160px] rounded-md py-0 text-caption"
           aria-label="Filter by type"
           value={docType}
           onChange={(e) => setDocType(e.target.value as DocType | '')}

@@ -7,7 +7,6 @@ import { ownership } from './ownership';
 import { WorkspaceSession } from './session';
 import { prefs } from './prefs';
 import { seedWorkspace } from './seed';
-import { navigate, useRouter } from './router';
 import { useUi } from './ui-store';
 
 export interface RecentItem {
@@ -35,6 +34,8 @@ interface AppState {
 
 const RECENTS_LIMIT = 30;
 let initPromise: Promise<void> | null = null;
+/** When the starter guides were created. */
+export const SEEDED_AT_KEY = 'mydoc:seeded-at';
 const LAST_WS_KEY = 'mydoc:last-workspace';
 const recentsKey = (ws: string) => `mydoc:recents:${ws}`;
 const frequencyKey = (ws: string) => `mydoc:open-counts:${ws}`;
@@ -126,12 +127,9 @@ export const appActions = {
       const s = await openSession(info);
       if (fresh) {
         const welcome = await seedWorkspace(s.workspace);
-        // First launch opens the welcome guide, rendered.
-        if (useRouter.getState().route.name === 'home') {
-          useUi.getState().setViewMode(welcome.id, 'preview');
-          appActions.touchRecent(welcome.id);
-          navigate({ name: 'doc', id: welcome.id }, { replace: true });
-        }
+        // Home shows its first-run screen until something newer than these guides exists.
+        prefs.set(SEEDED_AT_KEY, Date.now());
+        useUi.getState().setViewMode(welcome.id, 'preview');
       }
       set({ phase: 'ready' });
       void requestPersistence();

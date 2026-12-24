@@ -38,7 +38,8 @@ export function WritingCard() {
   }, []);
   const last = useSprint((s) => s.last);
   const sprinting = !!useSprint((s) => s.active);
-  if (!goal && !stats.total) return null;
+  // An empty chart says nothing: the card appears with the first words.
+  if (!stats.total && !last) return null;
 
   const today = dateOf(dayKey(Date.now()));
   const gridStart = new Date(today);
