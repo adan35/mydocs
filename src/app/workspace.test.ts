@@ -407,7 +407,9 @@ describe('import / export', () => {
     const t = await ws.createFile(null, 'gone.md', 'G');
     await ws.createFolder(null, 'Empty');
     await ws.trash([t.id]);
-    const files = unzipSync(await buildZip(ws, null));
+    const { blob, missing } = await buildZip(ws, null);
+    expect(missing).toEqual([]);
+    const files = unzipSync(new Uint8Array(await blob.arrayBuffer()));
     expect(Object.keys(files).sort()).toEqual(['Empty/', 'F/a.md']);
     expect(strFromU8(files['F/a.md']!)).toBe('A');
   });
@@ -443,6 +445,18 @@ describe('schema migrations', () => {
     expect(await store.getMeta('schemaVersion')).toBe(SCHEMA_VERSION);
     await store.setMeta('schemaVersion', SCHEMA_VERSION + 1);
     await expect(Workspace.open(store)).rejects.toThrow(/newer version/);
+  });
+
+  it('keeps the old bytes when an import replaces a binary file, also with text', async () => {
+    const { ws } = await openWs();
+    const f = await ws.createFile(null, 'book.xlsx', new Blob(['old']));
+    await ws.replaceContent(f.id, new Blob(['new']));
+    await ws.replaceContent(f.id, 'now text');
+    const versions = await ws.listVersions(f.id);
+    expect((await Promise.all(versions.map((v) => v.blob!.text()))).sort()).toEqual(['new', 'old']);
+    await ws.restoreVersion(f.id, versions.find((v) => v.blob!.size === 3)!.id);
+    expect(ws.get(f.id)!.encoding).toBe('binary');
+    expect((await ws.listVersions(f.id)).length).toBe(3);
   });
 
   it('saves binary files with versions and restores them', async () => {

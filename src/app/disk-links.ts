@@ -326,10 +326,11 @@ async function applyText(id: EntryId, text: string) {
   await ws.replaceContent(id, text);
 }
 
-async function applyBlob(id: EntryId, blob: Blob): Promise<number | undefined> {
+/** `edited`: the document holds changes made in My Doc, so its bytes are kept as a version. */
+async function applyBlob(id: EntryId, blob: Blob, edited: boolean): Promise<number | undefined> {
   const ws = workspace();
   if (!ws?.get(id)) return undefined;
-  return (await ws.replaceContent(id, blob)).updatedAt;
+  return (await ws.replaceContent(id, blob, { keepBinary: edited })).updatedAt;
 }
 
 /**
@@ -389,7 +390,7 @@ async function check(id: EntryId): Promise<boolean> {
         patch(id, { state: 'conflict' });
         return false;
       }
-      const updatedAt = await applyBlob(id, blob);
+      const updatedAt = await applyBlob(id, blob, known?.syncedAt === undefined);
       setStamp(id, file, { syncedAt: updatedAt ?? entry.updatedAt });
       patch(id, { state: 'synced', error: undefined, refreshedAt: Date.now() });
       return true;
@@ -778,7 +779,7 @@ export const diskLinks = {
     if (keep === 'disk') {
       pendingText.delete(id);
       if (c.blob) {
-        const updatedAt = await applyBlob(id, c.blob);
+        const updatedAt = await applyBlob(id, c.blob, true);
         stamps.set(id, { ...c.stamp, syncedAt: updatedAt });
       } else if (c.text !== undefined) {
         stamps.set(id, { ...c.stamp });

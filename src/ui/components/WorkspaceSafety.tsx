@@ -3,6 +3,69 @@ import { ArrowRight, Download, HardDrive, AlertCircle } from 'lucide-react';
 import { useEditor } from '@/app/editor-store';
 import { exportEntry, openEntry } from '@/app/actions';
 import { navigate } from '@/app/router';
+import { backup, canBackUpAutomatically, useBackup } from '@/app/backup';
+import { relativeTime } from '../hooks';
+
+/** One line that never claims more than what is true: when the last backup was, and what stops the next. */
+export function BackupStatus() {
+  const { folder, state, error, info } = useBackup();
+  if (!folder) {
+    const last = Math.max(info.at ?? 0, info.exportedAt ?? 0);
+    return (
+      <>
+        Your workspace lives on this device.{' '}
+        {last ? `Last backup ${relativeTime(last)}.` : 'No backup yet.'}
+      </>
+    );
+  }
+  const last = info.at ? `Last backup ${relativeTime(info.at)}.` : 'No backup yet.';
+  if (state === 'running') return <>Backing up…</>;
+  if (state === 'needs-permission')
+    return (
+      <span className="text-warning">
+        Daily backup is paused until you allow access to “{folder}”. {last}
+      </span>
+    );
+  if (state === 'error')
+    return (
+      <span className="text-danger">
+        Daily backup failed: {error} {last}
+      </span>
+    );
+  const missing = info.missing ?? [];
+  return (
+    <>
+      Daily backup is on. {last}
+      {missing.length > 0 && (
+        <span className="text-danger">
+          {' '}
+          {missing.length} file{missing.length === 1 ? '' : 's'} could not be read and{' '}
+          {missing.length === 1 ? 'is' : 'are'} not in it: {missing.slice(0, 3).join(', ')}
+          {missing.length > 3 ? '…' : ''}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** The one thing to do about backups right now, if there is one. */
+export function BackupAction() {
+  const { folder, state } = useBackup();
+  if (!canBackUpAutomatically()) return null;
+  const [label, run] = !folder
+    ? (['Set up daily backup', backup.setUp] as const)
+    : state === 'needs-permission'
+      ? (['Allow', backup.now] as const)
+      : state === 'error'
+        ? (['Try again', backup.now] as const)
+        : [null];
+  if (!label) return null;
+  return (
+    <button type="button" className="btn btn-secondary" onClick={() => void run()}>
+      {label}
+    </button>
+  );
+}
 
 /** A clear boundary between a local save and a separate backup. */
 /** `only` picks which state shows: the warning (top of Home) or the calm reassurance (below the actions). */
@@ -26,8 +89,7 @@ export function WorkspaceSafety({ only }: { only?: 'unsaved' | 'safe' }) {
       <section aria-label="Workspace safety" className="workspace-safety-quiet mb-8">
         <HardDrive size={16} className="shrink-0" aria-hidden />
         <p className="min-w-0 flex-1">
-          Your workspace lives on this device.{' '}
-          <span className="max-sm:hidden">No account needed.</span>{' '}
+          <BackupStatus />{' '}
           <button
             type="button"
             className="font-medium text-primary underline-offset-2 hover:underline"
@@ -36,6 +98,7 @@ export function WorkspaceSafety({ only }: { only?: 'unsaved' | 'safe' }) {
             Storage & backups
           </button>
         </p>
+        <BackupAction />
         <button
           type="button"
           className="btn btn-ghost workspace-backup"
