@@ -38,6 +38,8 @@ export interface Settings {
   typewriter: boolean;
   /** Folder path for daily notes ("Daily notes", "Journal/Daily"…). */
   dailyFolder: string;
+  /** Show single line breaks as written, as Obsidian does; standard Markdown joins the lines. */
+  lineBreaks: boolean;
   /** Split view: scrolling one pane moves the other to the same content. */
   syncScroll: boolean;
   /** Row height of tables in documents and of spreadsheet grids. */
@@ -76,6 +78,7 @@ export const DEFAULT_SETTINGS: Settings = {
   toolbarLabels: false,
   typewriter: false,
   dailyFolder: 'Daily notes',
+  lineBreaks: false,
   syncScroll: true,
   tableRowHeight: 'full',
   liveFolderSync: false,

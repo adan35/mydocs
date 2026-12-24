@@ -17,6 +17,7 @@ import {
   Upload,
   Tag,
   FileArchive,
+  Library,
   Globe,
   FileCode,
   Printer,
@@ -29,7 +30,7 @@ import * as A from '@/app/actions';
 import { dialogs } from '@/app/dialog-store';
 import { SHORTCUTS } from '@/app/shortcuts';
 import type { MenuEntry } from './components/Menu';
-import { pickImport } from './import-pickers';
+import { pickImport, pickVault } from './import-pickers';
 import { cloudAvailable } from '@/app/cloud';
 import { canWatchFolders, folderSync, useFolderLinks } from '@/app/folder-sync';
 import { ws } from '@/app/app-store';
@@ -231,5 +232,6 @@ export function importSubmenu(targetId: string | null): MenuEntry[] {
     { label: 'Files…', icon: <FilePlus2 />, onSelect: () => pickImport('files', targetId) },
     { label: 'Folder…', icon: <FolderPlus />, onSelect: () => pickImport('folder', targetId) },
     { label: 'Zip archive…', icon: <FileArchive />, onSelect: () => pickImport('zip', targetId) },
+    { label: 'Obsidian vault…', icon: <Library />, onSelect: () => pickVault(targetId) },
   ];
 }

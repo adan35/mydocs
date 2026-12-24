@@ -8,13 +8,7 @@
  */
 import type { Entry, EntryId } from '@/domain/types';
 import { baseName, extensionOf, isMarkdownName } from '@/domain/names';
-import {
-  encodeHrefPath,
-  isExternalHref,
-  relativePath,
-  resolvePath,
-  safeDecode,
-} from '@/domain/paths';
+import { encodeHrefPath, isExternalHref, relativePath, safeDecode } from '@/domain/paths';
 import { ConversionReport, walkBlocks, type Inline, type ReportData } from '@/lib/convert/doc-ast';
 import { convert } from '@/lib/convert/client';
 import { formatOf, type FormatId } from '@/lib/convert/capabilities';
@@ -40,6 +34,8 @@ import { ATTACHMENTS_FOLDER } from './attachments';
 import { documentHtml, downloadBlob } from './exporter';
 import { markdownToPlainText } from './search';
 import { resolveWikiTarget } from './wiki';
+import { resolveMarkdownLink } from './workspace';
+import { stripComments } from '@/domain/markdown-scan';
 
 export type Preview =
   | { kind: 'markdown'; text: string; media?: Record<string, Blob> }
@@ -120,11 +116,8 @@ async function workspaceImages(
   for (const src of srcs) {
     if (isExternalHref(src) || src.startsWith('data:')) continue;
     const target = src.startsWith(WIKI_IMAGE)
-      ? resolveWikiTarget(tree, src.slice(WIKI_IMAGE.length))
-      : (() => {
-          const path = resolvePath(dir, safeDecode(src.split('#')[0]!.split('?')[0]!));
-          return path !== null ? tree.findByPath(path) : undefined;
-        })();
+      ? resolveWikiTarget(tree, src.slice(WIKI_IMAGE.length), dir)
+      : resolveMarkdownLink(tree, dir, safeDecode(src.split('#')[0]!.split('?')[0]!));
     if (!target) continue;
     const blob = await ws().readBlob(target.id);
     if (blob) out[src] = await bytes(blob);
@@ -213,7 +206,7 @@ export async function runConversion(
       return result(blobOf(html, 'html'), { kind: 'markdown', text: md });
     }
     if (to === 'txt') {
-      const text = markdownToPlainText(md);
+      const text = markdownToPlainText(stripComments(md));
       report.note(
         'All formatting, link destinations and images are left out of plain text.',
         'info',
@@ -432,7 +425,7 @@ async function exportableHtml(id: EntryId, base: string, md: string): Promise<st
   const tree = ws().tree;
   const fromDir = tree.dirOf(id);
   return documentHtml(base, md, (target) => {
-    const hit = resolveWikiTarget(tree, target);
+    const hit = resolveWikiTarget(tree, target, fromDir);
     return hit ? encodeHrefPath(relativePath(fromDir, tree.pathOf(hit.id))) : null;
   });
 }

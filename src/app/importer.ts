@@ -25,6 +25,9 @@ export const IGNORED_SEGMENTS = new Set([
   '.hg',
   // Our own daily backups: a synced folder that holds them must not import them back.
   BACKUP_FOLDER,
+  // An Obsidian vault's settings and deleted notes.
+  '.obsidian',
+  '.trash',
 ]);
 
 export interface ImportItem {

@@ -105,6 +105,63 @@ describe('Workspace', () => {
     expect(await ws.readText(api.id)).toBe('# API\n\nBack to [readme](../docs/README.md).');
   });
 
+  it('resolves an imported vault the way Obsidian does, inside its own folder', async () => {
+    const enc = (path: string, text: string) => ({ path, file: new Blob([text]) });
+    const s = new WorkspaceSession(ws);
+    await ws.createFile(null, 'Index.md', 'mine');
+    await importItems(
+      ws,
+      null,
+      [
+        enc('Vault/Index.md', 'x'),
+        enc('Vault/Projects/Plan.md', '[[People/Ana]] [[Index]] [a](People/Ana.md) [[../Index]]'),
+        enc('Vault/People/Ana.md', 'Ana'),
+        enc('Vault/.obsidian/app.json', '{}'),
+        enc('Vault/.trash/Old.md', 'old'),
+      ],
+      async () => ({ action: 'skip', applyToAll: true }),
+    );
+    await s.ready;
+    const at = (p: string) => ws.tree.findByPath(p)!;
+    expect(at('Vault/.obsidian') ?? at('Vault/.trash')).toBeUndefined();
+    const plan = at('Vault/Projects/Plan.md');
+    const ana = at('Vault/People/Ana.md');
+    const index = at('Vault/Index.md');
+    const targets = () => s.knowledge.outgoing(ws.tree, plan.id).map((o) => o.targetId);
+    expect(targets()).toEqual([ana.id, index.id, ana.id, index.id]);
+
+    // Renaming the vault keeps every link; moving a note away rewrites only what would break.
+    await ws.rename(at('Vault').id, 'Brain');
+    expect(await ws.readText(plan.id)).toContain('[[People/Ana]] [[Index]] [a](People/Ana.md)');
+    const other = await ws.createFolder(null, 'Other');
+    await ws.move([ana.id, plan.id], other.id);
+    expect(targets()).toEqual([ana.id, index.id, ana.id, index.id]);
+    await ws.rename(ana.id, 'Anna.md');
+    expect(targets()).toEqual([ana.id, index.id, ana.id, index.id]);
+  });
+
+  it('keeps wiki links on the same document when names repeat', async () => {
+    const s = new WorkspaceSession(ws);
+    const x = await ws.createFolder(null, 'X');
+    const deep = await ws.createFolder(x.id, 'Deep');
+    await ws.createFile(deep.id, 'Note.md', 'deep');
+    const near = await ws.createFile(x.id, 'Note.md', 'near');
+    const root = await ws.createFile(null, 'Note.md', 'root');
+    const doc = await ws.createFile(null, 'doc.md', '[[Note]]');
+    const sibling = await ws.createFile(x.id, 'sibling.md', '[[Note]]');
+    await s.ready;
+    const target = (id: string) => s.knowledge.outgoing(ws.tree, id)[0]!.targetId;
+    expect([target(doc.id), target(sibling.id)]).toEqual([root.id, near.id]);
+    await ws.move([doc.id], x.id);
+    expect(await ws.readText(doc.id)).toBe('[[/Note]]');
+    expect(target(doc.id)).toBe(root.id);
+    await ws.rename(root.id, 'Main.md');
+    expect(await ws.readText(doc.id)).toBe('[[/Main]]');
+    await ws.rename(near.id, 'Main.md');
+    expect(target(doc.id)).toBe(root.id);
+    expect(target(sibling.id)).toBe(near.id);
+  });
+
   it('rewrites ![[embeds]] of notes and images on rename', async () => {
     await ws.createFile(null, 'Methodology.md', '# Methodology\n\n## Sampling\n');
     const pic = await ws.createFile(null, 'photo.png', '');
