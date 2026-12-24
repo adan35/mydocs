@@ -118,7 +118,9 @@ export async function push(
     let dir = folder.handle;
     let real: string[] = [];
     for (const part of path) {
-      const known = dirs.get(diskKey([...real, part]));
+      // Only a place to write to may be spelled differently: on some disks "Notes" and "notes"
+      // are two folders, and a file must never be removed from the other one.
+      const known = create ? dirs.get(diskKey([...real, part])) : undefined;
       const name = known?.at(-1) ?? part;
       dir = await dir.getDirectoryHandle(name, { create });
       real = [...real, name];

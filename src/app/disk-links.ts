@@ -247,6 +247,14 @@ async function persistMany(ids: EntryId[]) {
   }
 }
 
+/** A file that is already there, unless it belongs to another document. */
+async function unclaimed(dir: FileSystemDirectoryHandle, name: string) {
+  const handle = await dir.getFileHandle(name);
+  for (const h of handles.values())
+    if (h.name === handle.name && (await h.isSameEntry(handle))) return null;
+  return { handle, file: await handle.getFile() };
+}
+
 function setStamp(id: EntryId, file: File, extra: Pick<Stamp, 'hash' | 'syncedAt' | 'unsent'>) {
   stamps.set(id, { lastModified: file.lastModified, size: file.size, ...extra });
   void persist(id);
@@ -832,21 +840,21 @@ export const diskLinks = {
       const text = ws.isTextEntry(entry) ? await ws.readText(id) : undefined;
       const data = text === undefined ? await ws.readBlob(id) : new Blob([text]);
       if (!data) return false;
-      let made = await createFile(dir, name, data);
-      if (!made) {
-        const handle = await dir.getFileHandle(name);
-        const file = await handle.getFile();
+      const created = await createFile(dir, name, data);
+      const made = created ?? (await unclaimed(dir, name));
+      if (!made) return false;
+      if (!created) {
+        const { file } = made;
         const same =
           text === undefined
             ? await sameBytes(file, data)
             : textFromBytes(new Uint8Array(await file.arrayBuffer()), name) === text;
         if (!same) return false;
-        made = { handle, file };
       }
       handles.set(id, made.handle);
       if (text === undefined) {
         binaries.add(id);
-        mayWrite.add(id);
+        if (created) mayWrite.add(id);
       } else binaries.delete(id);
       setLink(id, { fileName: name, state: 'synced', binary: text === undefined });
       setStamp(
@@ -880,11 +888,13 @@ export const diskLinks = {
       if (!file) return false;
       checking.add(id);
       try {
-        const made = await createFile(to.dir, to.name, file);
-        if (!made) return false;
+        const created = await createFile(to.dir, to.name, file);
+        // A complete copy is what a move that was cut off leaves behind.
+        const made = created ?? (await unclaimed(to.dir, to.name));
+        if (!made || (!created && !(await sameBytes(made.file, file)))) return false;
         const now = await handles.get(id)!.getFile();
         if (now.lastModified !== file.lastModified || now.size !== file.size) {
-          await to.dir.removeEntry(to.name);
+          if (created) await to.dir.removeEntry(to.name);
           return false;
         }
         handles.set(id, made.handle);

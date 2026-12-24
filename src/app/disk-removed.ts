@@ -50,8 +50,9 @@ async function pruneEmptyFolders(removed: EntryId[]) {
 }
 
 async function remove(ids: EntryId[]) {
-  for (const id of ids) await diskLinks.unlink(id);
+  // In this order: a document that is neither linked nor in Trash would be made on disk again.
   await trashEntries(ids);
+  for (const id of ids) await diskLinks.unlink(id);
   await pruneEmptyFolders(ids);
 }
 

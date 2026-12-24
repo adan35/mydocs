@@ -609,6 +609,8 @@ export const folderSync = {
   async setLive(id: EntryId, live: boolean): Promise<void> {
     const rec = records.get(id);
     if (!rec) return;
+    // Never for a folder whose owner hasn't agreed to changes on their disk.
+    if (live && rec.since === undefined) return folderSync.offerTwoWay(id);
     rec.live = live;
     if (live) startTwoWay(rec);
     patch(id, { live, twoWay: rec.since !== undefined });
@@ -638,15 +640,16 @@ export const folderSync = {
    * Folders linked before sync went both ways: asks once whether changes made here may go to
    * the disk too, because that renames and deletes files there.
    */
-  async offerTwoWay(): Promise<void> {
+  async offerTwoWay(only?: EntryId): Promise<void> {
     const ask = [...records].filter(
-      ([, rec]) => rec.since === undefined && !rec.declined && rec.live !== false,
+      ([id, rec]) =>
+        rec.since === undefined && (only ? id === only : !rec.declined && rec.live !== false),
     );
     if (!ask.length) return;
     const names = ask.map(([, rec]) => `"${rec.handle.name}"`);
     const yes = await dialogs.confirm({
       title: 'Keep your folders in sync both ways?',
-      message: `My Doc can now keep ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''} the same here and on your computer. Files you add, rename, move or delete here change on your computer too, and the other way round. A file deleted on either side stays in Trash here, so you can restore it.`,
+      message: `My Doc can now keep ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''} the same here and on your computer. Files you add, rename, move or delete here change on your computer too, and the other way round. Documents in these folders that are only in My Doc are saved to your computer now. A file deleted on either side stays in Trash here, so you can restore it.`,
       confirmLabel: 'Keep in sync',
       cancelLabel: 'Not now',
     });
@@ -654,7 +657,10 @@ export const folderSync = {
       if (!yes) {
         rec.declined = true;
         await persist(id);
-      } else await folderSync.setLive(id, true);
+      } else {
+        startTwoWay(rec);
+        await folderSync.setLive(id, true);
+      }
     }
   },
 

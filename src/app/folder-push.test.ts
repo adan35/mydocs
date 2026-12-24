@@ -55,6 +55,7 @@ class Disk {
         };
       },
       queryPermission: async () => this.permission,
+      isSameEntry: async (o: { path: string }) => o.path === path,
     } as unknown as FileSystemFileHandle;
   }
   dir(path = ''): FileSystemDirectoryHandle {
@@ -258,6 +259,58 @@ describe('nothing on disk is lost', () => {
     expect(await disk.text('book.xlsx')).toBe('theirs');
     await diskLinks.resolve(book, 'mine');
     expect(await disk.text('book.xlsx')).toBe('mine');
+  });
+
+  it('deletes from the right folder when two differ only in letter case', async () => {
+    disk.put('Sub/b.md', 'not in My Doc');
+    await ws.trash([id('sub/b.md')]);
+    later();
+    await sync();
+    expect(disk.paths()).toEqual(['Sub/b.md', 'a.md', 'book.xlsx']);
+  });
+
+  it('does not share one file between two documents with the same contents', async () => {
+    // Held back on disk under its old name, which a new document now takes.
+    const book = id('book.xlsx');
+    await ws.saveBlob(book, new Blob(['edited']));
+    await vi.waitFor(() => expect(useDiskLinks.getState().links[book]!.state).toBe('held'));
+    await ws.rename(book, 'renamed.xlsx');
+    const same = await ws.createFile(folder, 'book.xlsx', disk.files.get('book.xlsx')!.data);
+    await sync();
+    expect(diskLinks.isLinked(same.id)).toBe(false);
+    expect(link().unsent).toContain('proj/book.xlsx');
+  });
+
+  it('finishes a move that was cut off after the copy', async () => {
+    await ws.rename(id('a.md'), 'z.md');
+    disk.put('z.md', 'A');
+    await sync();
+    expect(disk.paths()).toEqual(['book.xlsx', 'sub/b.md', 'z.md']);
+    expect(link().unsent).toEqual([]);
+  });
+
+  it('asks before an older linked folder syncs both ways', async () => {
+    const ask = vi.spyOn(dialogs, 'confirm').mockResolvedValue(false);
+    const db = await new Promise<IDBDatabase>((ok) => {
+      const r = indexedDB.open('mydoc-folder-links');
+      r.onsuccess = () => ok(r.result);
+    });
+    await new Promise<void>((ok) => {
+      const tx = db.transaction('links', 'readwrite');
+      tx.objectStore('links').put(
+        { handle: { name: 'proj' }, watch: false, seen: [] },
+        `${ws.id}:${folder}`,
+      );
+      tx.oncomplete = () => ok();
+    });
+    await folderSync.load(ws.id, () => true);
+    expect(folderSync.isLive(folder)).toBe(false);
+    await folderSync.offerTwoWay();
+    await folderSync.offerTwoWay();
+    expect(ask).toHaveBeenCalledTimes(1);
+    await folderSync.setLive(folder, true);
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(link().twoWay).toBe(false);
   });
 
   it('leaves the disk alone when the whole linked folder is deleted here', async () => {

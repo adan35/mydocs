@@ -413,7 +413,8 @@ export const backup = {
   async offer(): Promise<void> {
     const ws = workspace();
     if (!ws || !canBackUpAutomatically() || prefs.get(OFFERED, false)) return;
-    if (await (await db()).get(STORE, 'folder')) return;
+    // Backups set up before there were passwords are asked for one, too.
+    if (await (await db()).get(STORE, 'key')) return;
     // Not on the visit that made the workspace: trying the app comes first.
     if (ws.store.info.createdAt > performance.timeOrigin) return;
     if (!ws.tree.liveFiles().length || useDialogs.getState().stack.length) return;
@@ -467,7 +468,7 @@ export const backup = {
     for (
       let label = `Password of "${name}"`;
       ;
-      label = 'That password does not open it. Try again'
+      label = 'That password does not open it, or the file is damaged. Try again'
     ) {
       const password = await dialogs.prompt({
         title: 'This backup is encrypted',
