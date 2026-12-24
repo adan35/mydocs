@@ -2,6 +2,18 @@ import { extensionOf } from '@/domain/names';
 import { readPackage, resolveTarget } from './convert/package';
 import { attr, descendants, isEl, local, parseXml, textOf, type XmlElement } from './convert/xml';
 
+/** The words inside a file that isn't text itself, for search. */
+export interface FileText {
+  /** Pages, slides or sheets are separated by form feeds; a sheet's first line is its name. */
+  text: string;
+  /** Headings, which count for more than other text. */
+  headings?: string;
+}
+
+// shortcut: text past this many characters (about 600 pages) isn't searchable, raise it if
+// indexing moves off the main thread.
+export const MAX_FILE_TEXT = 2_000_000;
+
 export const OFFICE_TEXT_EXTENSIONS = new Set(['pptx', 'odt', 'ods', 'odp']);
 
 /** Text-only preview: preserves content, without claiming to reproduce page layout. */
@@ -25,7 +37,7 @@ export function officeText(data: Uint8Array, name: string): string[] {
     const slides = descendants(xml('ppt/presentation.xml'), 'sldId');
     return slides.flatMap((slide, i) => {
       const target = relationships.get(slide.attrs['r:id']);
-      if (!target) return [];
+      if (!target) return [`Slide ${i + 1}`];
       const root = xml(resolveTarget('ppt/presentation.xml', target));
       return [
         `Slide ${i + 1}`,

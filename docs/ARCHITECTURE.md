@@ -69,7 +69,8 @@ A future store (real folders on disk, or a server) only has to implement these t
 **`WorkspaceSession`** (`session.ts`) owns the derived indexes and keeps them current from workspace events:
 
 - `KnowledgeIndex` (`knowledge.ts`): tags and links per document, backlinks, broken links. Nothing here is stored; it is rebuilt from the files on open.
-- `SearchIndex` (`search.ts`): MiniSearch over name, path, tags and content with prefix and fuzzy matching, field boosts, filters and snippets. Queries go through `parseQuery`; operators filter the ranked results (or, with no free text, list matching documents newest first).
+- `SearchIndex` (`search.ts`): MiniSearch over name, aliases, path, tags, headings and content. `domain/words.ts` splits documents and queries the same way (accents folded, pairs of characters for scripts without spaces). A query first matches exact words, prefixes and word forms, re-ranked by whether the words stand together; only when that finds little are typos added below, marked `close`. Queries go through `parseQuery`; operators filter the ranked results (or, with no free text, list matching documents newest first).
+- `FileTexts` (`file-texts.ts`): the words inside PDF and Office files. After the indexes are built it reads files one at a time, newest first: Office formats in a second converter worker (`lib/file-text.ts`), PDFs with pdf.js (`lib/pdf-text.ts`). The text is kept under `text:<id>` in the workspace's `meta` store, so each file is read once; it is a cache and is deleted with the file. A form feed separates pages, slides and sheets, which is how a hit knows its place.
 - `KnowledgeIndex` also answers related documents (links, shared tags and link targets, folder) and unlinked mentions, computed on demand when the Links panel is open. `graph.ts` builds the link graph for the lazily loaded graph view.
 
 **Stores** (Zustand):

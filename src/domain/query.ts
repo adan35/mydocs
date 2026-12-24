@@ -1,4 +1,4 @@
-import type { FileType } from './names';
+import { OFFICE_KINDS, type FileType } from './names';
 
 /** A time range in epoch ms; either end may be open. */
 export interface DateRange {
@@ -19,6 +19,8 @@ export interface ParsedQuery {
   tags: string[];
   folders: string[];
   types: FileType[];
+  /** File extensions, as an alternative to `types` (`type:word`, `type:csv`). */
+  exts: string[];
   created?: DateRange;
   modified?: DateRange;
   /** True when any operator other than free text was used. */
@@ -33,14 +35,27 @@ const TYPE_ALIASES: Record<string, FileType[]> = {
   text: ['text'],
   code: ['code'],
   data: ['data'],
-  json: ['data'],
-  csv: ['data'],
   image: ['image'],
   img: ['image'],
   images: ['image'],
   pdf: ['pdf'],
   other: ['binary'],
   binary: ['binary'],
+};
+
+/** `type:` values that mean particular extensions. */
+const EXT_ALIASES: Record<string, string[]> = {
+  ...OFFICE_KINDS,
+  document: OFFICE_KINDS.word,
+  spreadsheet: OFFICE_KINDS.excel,
+  sheet: OFFICE_KINDS.excel,
+  powerpoint: OFFICE_KINDS.slides,
+  presentation: OFFICE_KINDS.slides,
+  ...Object.fromEntries(
+    [...Object.values(OFFICE_KINDS).flat(), 'csv', 'tsv', 'json', 'html', 'png', 'jpg', 'svg'].map(
+      (e) => [e, [e]],
+    ),
+  ),
 };
 
 const DAY = 86_400_000;
@@ -134,6 +149,7 @@ export function parseQuery(q: string, now = Date.now()): ParsedQuery {
     tags: [],
     folders: [],
     types: [],
+    exts: [],
     hasOperators: false,
   };
   const free: string[] = [];
@@ -154,9 +170,12 @@ export function parseQuery(q: string, now = Date.now()): ParsedQuery {
         continue;
       }
       if (key === 'type' || key === 'ext') {
-        const types = TYPE_ALIASES[value.toLowerCase()];
-        if (types) {
-          parsed.types.push(...types);
+        const kind = value.toLowerCase().replace(/^\./, '');
+        const types = TYPE_ALIASES[kind];
+        const exts = EXT_ALIASES[kind];
+        if (types || exts) {
+          parsed.types.push(...(types ?? []));
+          parsed.exts.push(...(exts ?? []));
           parsed.hasOperators = true;
           continue;
         }

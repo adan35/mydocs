@@ -54,7 +54,10 @@ export async function runTool(call: ToolCall): Promise<ToolOutcome> {
     case 'read': {
       const path = str(args.path);
       const entry = tree.findByPath(path) ?? resolveWikiTarget(tree, path.replace(/\.md$/i, ''));
-      const text = entry && aonCanSee(entry.id) ? texts.get(entry.id) : undefined;
+      const text =
+        entry && aonCanSee(entry.id)
+          ? (texts.get(entry.id) ?? session().files.get(entry.id)?.text)
+          : undefined;
       if (!entry || text === undefined) return { result: `No readable document at "${path}".` };
       return {
         result:

@@ -73,6 +73,16 @@ class IndexedDbWorkspaceStore implements WorkspaceStore {
     await this.db.put('meta', { key, value });
   }
 
+  async listMeta<T>(prefix: string): Promise<Map<string, T>> {
+    const rows = await this.db.getAll('meta', IDBKeyRange.bound(prefix, `${prefix}\uffff`));
+    return new Map(rows.map((r) => [r.key, r.value as T]));
+  }
+
+  async deleteMeta(keys: string[]): Promise<void> {
+    const tx = this.db.transaction('meta', 'readwrite');
+    await Promise.all([...keys.map((k) => tx.store.delete(k)), tx.done]);
+  }
+
   close(): void {
     this.db.close();
   }
