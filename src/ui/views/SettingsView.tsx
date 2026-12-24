@@ -10,6 +10,7 @@ import { Page } from '../components/Page';
 import { PaletteGrid } from '../components/ThemePicker';
 import { Row, Section } from '../components/Section';
 import { AccountSection, AiSection } from '../share/AccountSettings';
+import { MeetingSection } from '../aon/MeetingSettings';
 import { useEffect, useRef, useState } from 'react';
 import { bookmarklet } from '@/app/clipper';
 import { toast } from '@/app/toast-store';
@@ -297,6 +298,7 @@ export function SettingsView() {
           </Row>
         )}
       </Section>
+      <MeetingSection />
       <Section title="Appearance">
         <Row label="Theme">
           <Segmented
