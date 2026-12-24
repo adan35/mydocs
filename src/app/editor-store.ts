@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { EntryId } from '@/domain/types';
 import { useApp, ws } from './app-store';
 import { useSettings } from './settings-store';
+import { navigate, useRouter } from './router';
 import { prefs } from './prefs';
 import { toastError, toast } from './toast-store';
 import { ownership } from './ownership';
@@ -25,6 +26,11 @@ export interface Buffer {
   recovering?: boolean;
 }
 
+/** The key a side's view mode is kept under: with one document on both sides, each has its own. */
+export function viewKey(s: EditorState, id: EntryId, side: 0 | 1): string {
+  return side === 1 && s.panes?.[0] === id && s.panes[1] === id ? `${id}:right` : id;
+}
+
 /** Asks the document view to move keyboard focus into a document, optionally at a match. */
 export interface FocusRequest {
   id: EntryId;
@@ -43,7 +49,12 @@ interface EditorState {
   closed: EntryId[];
   buffers: Record<EntryId, Buffer>;
   focusRequest: FocusRequest | null;
+  /** The documents open side by side, left then right. Null when one document is on screen. */
+  panes: Panes | null;
+  /** The side in use. The route and `activeId` always name its document. */
+  pane: 0 | 1;
 }
+export type Panes = [EntryId, EntryId];
 
 export const useEditor = create<EditorState>(() => ({
   tabs: [],
@@ -52,6 +63,8 @@ export const useEditor = create<EditorState>(() => ({
   closed: [],
   buffers: {},
   focusRequest: null,
+  panes: null,
+  pane: 0,
 }));
 
 const get = useEditor.getState;
@@ -72,8 +85,17 @@ function patchBuffer(id: EntryId, patch: Partial<Buffer>) {
 function persistTabs() {
   const s = useApp.getState().session;
   if (!s) return;
-  const { tabs, activeId, pinned } = get();
-  prefs.set(tabsKey(s.workspace.id), { tabs, activeId, pinned });
+  const { tabs, activeId, pinned, panes, pane } = get();
+  prefs.set(tabsKey(s.workspace.id), { tabs, activeId, pinned, panes, pane });
+}
+
+/**
+ * Both sides may show the same document only when it is edited as text: those editors share one
+ * document model. A workbook view keeps its own copy, so two of them would overwrite each other.
+ */
+export function canPair([a, b]: Panes): boolean {
+  const entry = ws().get(a);
+  return a !== b || (!!entry && ws().isEditable(entry));
 }
 
 async function loadBuffer(id: EntryId) {
@@ -192,6 +214,49 @@ export const editorActions = {
 
   activate(id: EntryId | null) {
     set({ activeId: id });
+    persistTabs();
+  },
+
+  /** Shows `id` on the other side of the open document `beside`, and moves there. */
+  openBeside(id: EntryId, beside: EntryId) {
+    const { panes, pane } = get();
+    const next: Panes = pane === 1 && panes ? [id, beside] : [beside, id];
+    set({ panes: next, pane: panes && pane === 1 ? 0 : 1 });
+    persistTabs();
+    navigate({ name: 'doc', id });
+  },
+
+  /** Moves to a side: the route follows, so every command acts on its document. */
+  focusPane(pane: 0 | 1) {
+    const s = get();
+    if (!s.panes || s.pane === pane) return;
+    set({ pane });
+    persistTabs();
+    navigate({ name: 'doc', id: s.panes[pane] }, { replace: true });
+  },
+
+  /** Back to one document: closes a side (the one not in use by default) and keeps the other. */
+  closePane(pane: 0 | 1 = get().pane === 0 ? 1 : 0) {
+    const { panes } = get();
+    if (!panes) return;
+    editorActions.focusPane(pane === 0 ? 1 : 0);
+    // `pane` stays, so the document that remains keeps its editor, scroll position and undo.
+    set({ panes: null });
+    persistTabs();
+  },
+
+  /** The document on the side not in use, if there is one. */
+  otherPane(): EntryId | undefined {
+    const { panes, pane } = get();
+    return panes?.[pane === 0 ? 1 : 0];
+  },
+
+  /** A document was navigated to: go to the side that already shows it, or show it on this one. */
+  placeInPane(id: EntryId) {
+    const { panes, pane } = get();
+    if (!panes || panes[pane] === id) return;
+    if (editorActions.otherPane() === id) set({ pane: pane === 0 ? 1 : 0 });
+    else set({ panes: pane === 0 ? [id, panes[1]] : [panes[0], id] });
     persistTabs();
   },
 
@@ -318,7 +383,16 @@ export const editorActions = {
     timers.clear();
     retries.clear();
     docModel.reset();
-    set({ tabs: [], pinned: [], activeId: null, buffers: {}, closed: [], focusRequest: null });
+    set({
+      tabs: [],
+      pinned: [],
+      activeId: null,
+      buffers: {},
+      closed: [],
+      focusRequest: null,
+      panes: null,
+      pane: 0,
+    });
   },
 
   /** The current text of every open document, saved or not (for exports and backups). */
@@ -360,6 +434,7 @@ export const editorActions = {
         buffers,
         activeId,
         pinned: s.pinned.filter((p) => p !== id),
+        panes: s.panes?.includes(id) ? null : s.panes,
         closed: [id, ...s.closed.filter((c) => c !== id)].slice(0, 20),
       };
     });
@@ -413,7 +488,15 @@ export const editorActions = {
     if (!s) return;
     for (const id of Object.keys(get().buffers)) clearTimeout(timers.get(id));
     docModel.reset();
-    set({ tabs: [], pinned: [], activeId: null, buffers: {}, closed: [] });
+    set({
+      tabs: [],
+      pinned: [],
+      activeId: null,
+      buffers: {},
+      closed: [],
+      panes: null,
+      pane: 0,
+    });
     const tree = s.workspace.tree;
     const drafts = prefs.get<Record<EntryId, { text: string; at: number }>>(
       recoveryKey(s.workspace.id),
@@ -472,13 +555,16 @@ export const editorActions = {
         tone: 'success',
       });
     }
-    const saved = prefs.get<{ tabs: EntryId[]; activeId: EntryId | null; pinned?: EntryId[] }>(
-      tabsKey(s.workspace.id),
-      {
-        tabs: [],
-        activeId: null,
-      },
-    );
+    const saved = prefs.get<{
+      tabs: EntryId[];
+      activeId: EntryId | null;
+      pinned?: EntryId[];
+      panes?: Panes | null;
+      pane?: 0 | 1;
+    }>(tabsKey(s.workspace.id), {
+      tabs: [],
+      activeId: null,
+    });
     const live = [...new Set([...recoveryTabs, ...saved.tabs])].filter(
       (id) => tree.get(id)?.kind === 'file' && !tree.isTrashed(id),
     );
@@ -488,6 +574,13 @@ export const editorActions = {
       pinned,
       activeId: live.includes(saved.activeId ?? '') ? saved.activeId : (live[0] ?? null),
     });
+    if (saved.panes?.every((id) => live.includes(id)) && canPair(saved.panes)) {
+      set({ panes: saved.panes, pane: saved.pane === 1 ? 1 : 0 });
+      // The address decides which document is in use.
+      const { route } = useRouter.getState();
+      if (route.name === 'doc' && tree.get(route.id) && !tree.isTrashed(route.id))
+        editorActions.placeInPane(route.id);
+    }
     for (const id of live) {
       const e = tree.get(id)!;
       if (s.workspace.isEditable(e)) void loadBuffer(id);
@@ -517,6 +610,11 @@ export const editorActions = {
     const tree = ws().tree;
     const gone = get().tabs.filter((id) => !tree.get(id) || tree.isTrashed(id));
     if (!gone.length) return;
+    const { panes } = get();
+    const stays = panes?.find((id) => !gone.includes(id));
+    const { route } = useRouter.getState();
+    if (stays && route.name === 'doc' && gone.includes(route.id))
+      navigate({ name: 'doc', id: stays }, { replace: true });
     set((s) => {
       const tabs = s.tabs.filter((t) => !gone.includes(t));
       const buffers = { ...s.buffers };
@@ -530,7 +628,10 @@ export const editorActions = {
         buffers,
         pinned: s.pinned.filter((p) => !gone.includes(p)),
         activeId:
-          s.activeId && gone.includes(s.activeId) ? (tabs[tabs.length - 1] ?? null) : s.activeId,
+          s.activeId && gone.includes(s.activeId)
+            ? (stays ?? tabs[tabs.length - 1] ?? null)
+            : s.activeId,
+        panes: s.panes?.some((id) => gone.includes(id)) ? null : s.panes,
       };
     });
     persistTabs();
@@ -539,3 +640,7 @@ export const editorActions = {
 
 // Every change to an open document, from any mode, lands in its buffer and is autosaved.
 docModel.onChange((id, text) => editorActions.setText(id, text));
+
+useRouter.subscribe(({ route }) => {
+  if (route.name === 'doc') editorActions.placeInPane(route.id);
+});

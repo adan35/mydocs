@@ -17,7 +17,7 @@ import {
 import { isValidTag, normalizeTag } from '@/domain/tags';
 import { appActions, session, useApp, ws } from './app-store';
 import { dialogs } from './dialog-store';
-import { editorActions, useEditor } from './editor-store';
+import { canPair, editorActions, useEditor } from './editor-store';
 import { navigate, useRouter } from './router';
 import { toast, toastError, useToasts } from './toast-store';
 import { useUi } from './ui-store';
@@ -72,6 +72,34 @@ export async function openEntry(id: EntryId, anchor?: string) {
   navigate({ name: 'doc', id, anchor });
   await opening;
 }
+
+/** Opens a file next to the document on screen (or on its own when there is none). */
+export async function openToSide(id: EntryId) {
+  const route = useRouter.getState().route;
+  const beside = route.name === 'doc' ? route.id : useEditor.getState().activeId;
+  if (!beside || !ws().get(beside) || (beside === id && route.name !== 'doc')) return openEntry(id);
+  if (!canPair([id, beside])) {
+    toast({
+      message: 'This file can be open on one side only.',
+      detail: 'To compare it, open another file to the side from Files.',
+    });
+    return;
+  }
+  appActions.touchRecent(id);
+  editorActions.openBeside(id, beside);
+  editorActions.requestFocus(id);
+  await editorActions.open(id);
+}
+
+/** The document on screen on both sides, or back to one when two are open. */
+export function toggleSideBySide() {
+  const route = useRouter.getState().route;
+  if (useEditor.getState().panes) editorActions.closePane();
+  else if (route.name === 'doc') void openToSide(route.id);
+}
+
+/** Two documents fit side by side from tablet size up. */
+export const roomForTwo = () => matchMedia('(min-width: 768px)').matches;
 
 /** Shows an entry in the Files panel: opens the panel (drawer on small screens), expands its folders, scrolls to it. */
 export function revealInFiles(id: EntryId) {
@@ -438,7 +466,8 @@ export async function closeTab(id: EntryId) {
   if (!dirty && route.name === 'doc' && route.id === id) {
     const { tabs } = useEditor.getState();
     const rest = tabs.filter((t) => t !== id);
-    const next = rest[Math.min(tabs.indexOf(id), rest.length - 1)];
+    const other = editorActions.otherPane();
+    const next = other && other !== id ? other : rest[Math.min(tabs.indexOf(id), rest.length - 1)];
     navigate(next ? { name: 'doc', id: next } : { name: 'home' }, { replace: true });
   }
   await editorActions.close(id);
@@ -456,7 +485,8 @@ export async function closeTabs(ids: EntryId[], keep?: EntryId) {
   const route = useRouter.getState().route;
   if (route.name === 'doc' && closing.includes(route.id)) {
     const rest = useEditor.getState().tabs.filter((t) => !closing.includes(t));
-    const next = keep && rest.includes(keep) ? keep : rest[rest.length - 1];
+    const other = editorActions.otherPane();
+    const next = [keep, other].find((t) => t && rest.includes(t)) ?? rest[rest.length - 1];
     navigate(next ? { name: 'doc', id: next } : { name: 'home' }, { replace: true });
   }
   for (const t of closing) await editorActions.close(t);

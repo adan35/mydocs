@@ -3,6 +3,7 @@ import {
   Compartment,
   EditorState,
   Facet,
+  type StateEffect,
   type Extension,
   Transaction,
   type TransactionSpec,
@@ -31,6 +32,9 @@ export const docIdFacet = Facet.define<string, string>({ combine: (v) => v[0] ??
 /** Marks a change that came from a collaborator, so it is not sent back to them. */
 export const remoteChange = Annotation.define<boolean>();
 
+/** Marks a change copied from the other editor showing the same document, so it isn't copied back. */
+const mirrored = Annotation.define<boolean>();
+
 /** Where a shared document's collaboration extensions (remote cursors) live in its state. */
 const collabComp = new Compartment();
 
@@ -44,6 +48,8 @@ export interface DocView {
   readonly state: EditorState;
   dispatch(tr: Transaction): void;
   dispatch(...specs: TransactionSpec[]): void;
+  setState(state: EditorState): void;
+  scrollSnapshot(): StateEffect<unknown>;
 }
 
 type ChangeListener = (id: EntryId, text: string) => void;
@@ -51,6 +57,11 @@ type FormatListener = (id: EntryId, formats: DocFormats) => void;
 
 const states = new Map<EntryId, EditorState>();
 const views = new Map<EntryId, DocView>();
+/**
+ * The second editor of a document open on both sides. Edits made in it are applied to the editor
+ * in `views`, which alone holds the undo history and reports changes, and it copies that one's.
+ */
+const mirrors = new Map<EntryId, DocView>();
 const listeners = new Set<ChangeListener>();
 const formatListeners = new Set<FormatListener>();
 const NO_FORMATS: DocFormats = {};
@@ -128,19 +139,52 @@ export const docModel = {
 
   /** An editor starts showing this document; it now applies its transactions. */
   attach(id: EntryId, view: DocView) {
+    const main = views.get(id);
+    if (main && main !== view) {
+      mirrors.set(id, view);
+      return;
+    }
     views.set(id, view);
     states.delete(id);
   },
 
   /** The editor stops showing it; its state (history, selection) is kept here. */
   detach(id: EntryId, view: DocView) {
+    if (mirrors.get(id) === view) mirrors.delete(id);
     if (views.get(id) !== view) return;
+    const mirror = mirrors.get(id);
+    if (mirror) {
+      // The other editor takes over, with the full undo history and its own cursor and scroll.
+      mirrors.delete(id);
+      views.set(id, mirror);
+      const scroll = mirror.scrollSnapshot();
+      mirror.setState(view.state.update({ selection: mirror.state.selection }).state);
+      mirror.dispatch({ effects: scroll });
+      return;
+    }
     views.delete(id);
     states.set(id, view.state);
   },
 
   /** Called by an attached editor after it applied transactions. */
-  viewUpdated(id: EntryId, transactions: readonly Transaction[], state: EditorState) {
+  viewUpdated(id: EntryId, transactions: readonly Transaction[], view: DocView) {
+    const main = views.get(id);
+    const isMirror = !!main && main !== view;
+    const other = isMirror ? main : mirrors.get(id);
+    if (other)
+      for (const tr of transactions) {
+        if (!tr.docChanged || tr.annotation(mirrored)) continue;
+        other.dispatch({
+          changes: tr.changes,
+          // No user event: the other editor must not scroll or open completions for this typing.
+          annotations: isMirror
+            ? mirrored.of(true)
+            : [mirrored.of(true), Transaction.addToHistory.of(false)],
+          filter: false,
+        });
+      }
+    if (isMirror) return;
+    const state = view.state;
     notifyFormats(id, transactions, state);
     if (!transactions.some((tr) => tr.docChanged)) return;
     syncs.get(id)?.local(transactions);
@@ -190,6 +234,8 @@ export const docModel = {
     const view = views.get(id);
     if (view) {
       view.dispatch(spec);
+      // Text reaches the second editor through viewUpdated; app state (AON, colors) comes from here.
+      if (spec.effects) mirrors.get(id)?.dispatch({ effects: spec.effects });
       return true;
     }
     const s = states.get(id);
@@ -235,6 +281,9 @@ export const docModel = {
   /** Forgets a closed document. */
   drop(id: EntryId) {
     states.delete(id);
+    // An editor still on screen must not bring this state back when it is removed.
+    views.delete(id);
+    mirrors.delete(id);
     syncs.delete(id);
     locked.delete(id);
   },

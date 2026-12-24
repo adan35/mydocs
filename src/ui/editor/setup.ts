@@ -17,7 +17,7 @@ import {
   type EditorView as CMEditorView,
   type ViewUpdate,
 } from '@codemirror/view';
-import { defaultKeymap, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { defaultKeymap, historyKeymap, indentWithTab, redo, undo } from '@codemirror/commands';
 import { searchKeymap, highlightSelectionMatches, search } from '@codemirror/search';
 import {
   autocompletion,
@@ -443,7 +443,14 @@ export function documentExtensions(): Extension {
       ...closeBracketsKeymap,
       ...completionKeymap,
       ...searchKeymap,
-      ...historyKeymap,
+      // Through the model: with the document open on both sides, one editor holds the history.
+      ...historyKeymap.map((b) =>
+        b.run === undo
+          ? { ...b, run: (v: EditorView) => docModel.undo(docIdOf(v.state)) }
+          : b.run === redo
+            ? { ...b, run: (v: EditorView) => docModel.redo(docIdOf(v.state)) }
+            : b,
+      ),
       ...defaultKeymap,
       indentWithTab,
     ]),

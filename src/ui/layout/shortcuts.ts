@@ -129,6 +129,11 @@ export function useGlobalShortcuts() {
         if (m(SHORTCUTS.richMode)) return run(() => sendDocCommand('rich'));
         if (m(SHORTCUTS.focusMode)) return run(() => ui.setFocusMode(!ui.focusMode));
         if (k('readingMode')) return run(() => ui.setReadingMode(!ui.readingMode));
+        if (m(SHORTCUTS.sideBySide) && A.roomForTwo()) return run(A.toggleSideBySide);
+        if (m(SHORTCUTS.otherSide) && useEditor.getState().panes)
+          return run(() => {
+            editorActions.focusPane(useEditor.getState().pane === 0 ? 1 : 0);
+          });
         if (m(SHORTCUTS.closeTab)) {
           const id = useEditor.getState().activeId;
           if (id) return run(() => void A.closeTab(id));

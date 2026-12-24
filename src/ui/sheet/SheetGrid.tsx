@@ -324,7 +324,9 @@ export function SheetGrid({
     if (onEdit && value !== editValue(active)) onEdit(selection.r, selection.c, value);
     setEditing(null);
     if (then) move(then[0], then[1]);
-    scroller.current?.focus({ preventScroll: true });
+    // Clicking into a second document ends the edit too: focus stays over there.
+    if (!scroller.current?.closest('[data-pane="inactive"]'))
+      scroller.current?.focus({ preventScroll: true });
   };
 
   const onGridKey = (e: React.KeyboardEvent) => {

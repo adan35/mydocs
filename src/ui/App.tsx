@@ -15,6 +15,7 @@ import { MenuHost } from './components/Menu';
 import { Toaster } from './components/Toaster';
 import { ImageCardHost } from './share/ImageCard';
 import { SprintPill } from './components/SprintPill';
+import { MeetingPill } from './components/MeetingPill';
 import { ClipView } from './clip/ClipView';
 import { listenForClips } from '@/app/clipper';
 import { UpdatePrompt } from './dialogs/UpdateDialog';
@@ -147,7 +148,7 @@ function useLifecycle() {
   // Printing / "Export as PDF" prints only the rendered document.
   useEffect(() => {
     const before = () => {
-      const source = document.querySelector('.print-source .prose');
+      const source = document.querySelector('[data-pane="active"] .print-source .prose');
       if (!source) return;
       const root = document.createElement('div');
       root.id = 'print-root';
@@ -257,6 +258,7 @@ export function App() {
       <Toaster />
       <ImageCardHost />
       <SprintPill />
+      <MeetingPill />
     </>
   );
 }

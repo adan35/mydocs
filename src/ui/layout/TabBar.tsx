@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pin, X } from 'lucide-react';
 import { useEditor, editorActions } from '@/app/editor-store';
 import { useRouter } from '@/app/router';
-import { copyPathSubmenu } from '../entry-menu';
+import { copyPathSubmenu, openToSideItem } from '../entry-menu';
 import {
   closeAllTabs,
   closeOtherTabs,
@@ -24,6 +24,7 @@ export function TabBar() {
   const tabs = useEditor((s) => s.tabs);
   const activeId = useEditor((s) => s.activeId);
   const pinned = useEditor((s) => s.pinned);
+  const panes = useEditor((s) => s.panes);
   const route = useRouter((s) => s.route);
   const tree = useTree()!;
   const [dragIndex, setDragIndex] = useState<number | null>(null);
@@ -100,7 +101,7 @@ export function TabBar() {
             className={`group relative flex h-8 ${isPinned ? 'max-w-[160px] min-w-0' : 'max-w-[220px] min-w-[96px]'} shrink-0 cursor-pointer items-center gap-1.5 rounded-t-md pr-1 pl-2.5 text-[13px] select-none transition-colors duration-150 ${
               selected
                 ? 'bg-hover text-ink after:absolute after:inset-x-0 after:-bottom-px after:h-[3px] after:rounded-full after:bg-[var(--primary)] after:animate-[tab-line_180ms_ease-out]'
-                : 'text-steel hover:bg-hover hover:text-charcoal'
+                : `hover:bg-hover hover:text-charcoal ${onDoc && panes?.includes(id) ? 'bg-hover text-charcoal' : 'text-steel'}`
             } ${dragIndex === i ? 'opacity-50' : ''}`}
             onClick={() => void openEntry(id)}
             onAuxClick={(ev) => ev.button === 1 && void close(id)}
@@ -148,6 +149,7 @@ export function TabBar() {
                     shortcut: SHORTCUTS.reopenTab,
                     onSelect: () => void reopenClosedTab(),
                   },
+                  ...openToSideItem(id),
                   { label: 'Reveal in Files', onSelect: () => revealInFiles(id) },
                   { label: 'Show in File Explorer', onSelect: () => void showInFileExplorer(id) },
                   { label: 'Copy path', submenu: copyPathSubmenu(e) },

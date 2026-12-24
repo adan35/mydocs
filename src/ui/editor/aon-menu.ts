@@ -67,7 +67,7 @@ export function openAonMenu(ctx: ToolContext) {
           }),
     },
   ];
-  const button = document.querySelector<HTMLElement>('[data-tool="aon"]');
+  const button = document.querySelector<HTMLElement>('[data-pane="active"] [data-tool="aon"]');
   if (button) openMenuAt(button, items, 'AON');
   else openMenu({ items, at: { x: innerWidth / 2, y: innerHeight / 3 }, label: 'AON' });
 }

@@ -53,13 +53,16 @@ import {
   Link2,
   ArrowLeft,
   ArrowRight,
+  SquareSplitHorizontal,
+  Phone,
 } from 'lucide-react';
 import * as A from '@/app/actions';
 import { toast } from '@/app/toast-store';
 import { useSprint } from '@/app/sprint';
 import { openAonFile, toggleAon, useAon } from '@/app/aon/chat';
-import { openCapture, openTidy } from '@/app/aon/dialog';
+import { openCapture, openMeeting, openTidy } from '@/app/aon/dialog';
 import { aonEnabled } from '@/app/aon/enabled';
+import { meetingsAvailable } from '@/app/meeting/settings';
 import { ws } from '@/app/app-store';
 import { editorActions, useEditor } from '@/app/editor-store';
 import { goBack, goForward, navigate, useRouter } from '@/app/router';
@@ -120,6 +123,19 @@ export function getCommands(): Command[] {
       keywords: 'ai paste email meeting notes organize file inbox',
       run: () => openCapture(),
     },
+    ...(meetingsAvailable
+      ? [
+          {
+            id: 'aon-meeting',
+            title: 'Take notes on a call',
+            group: 'Create' as const,
+            icon: <Phone />,
+            keywords:
+              'ai aon meeting agent join teams google meet zoom record transcript minutes summary',
+            run: openMeeting,
+          },
+        ]
+      : []),
     {
       id: 'aon-tidy',
       title: 'Tidy up with AON',
@@ -636,6 +652,21 @@ export function getCommands(): Command[] {
         keywords: 'center line writing focus',
         run: () => settings.update({ typewriter: !settings.typewriter }),
       },
+      ...(A.roomForTwo()
+        ? [
+            {
+              id: 'side-by-side',
+              title: useEditor.getState().panes
+                ? 'Close side by side'
+                : 'Two documents side by side',
+              group: 'View' as const,
+              icon: <SquareSplitHorizontal />,
+              shortcut: SHORTCUTS.sideBySide,
+              keywords: 'split pane two compare beside window',
+              run: A.toggleSideBySide,
+            },
+          ]
+        : []),
       {
         id: 'focus',
         title: ui.focusMode ? 'Exit focus mode' : 'Focus mode',
