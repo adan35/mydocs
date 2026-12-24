@@ -400,6 +400,17 @@ export function SettingsView() {
             ]}
           />
         </Row>
+        <Row
+          label="Keep single line breaks"
+          hint="Shows each line on its own, as Obsidian does. Off joins the lines of a paragraph, as standard Markdown does."
+          htmlFor="line-breaks"
+        >
+          <Toggle
+            id="line-breaks"
+            checked={s.lineBreaks}
+            onChange={(lineBreaks) => set({ lineBreaks })}
+          />
+        </Row>
         <Row label="Sync scrolling in split view" htmlFor="sync-scroll">
           <Toggle
             id="sync-scroll"

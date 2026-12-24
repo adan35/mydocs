@@ -4,6 +4,7 @@ import { baseName, isMarkdownName } from '@/domain/names';
 import { saveFile } from '@/platform';
 import type { Workspace } from './workspace';
 import { resolveWikiTarget } from './wiki';
+import { stripComments } from '@/domain/markdown-scan';
 import { encodeHrefPath, relativePath } from '@/domain/paths';
 import { markdownToPlainText } from './search';
 
@@ -68,7 +69,7 @@ blockquote{margin:1em 0;padding:.2em 1em;border-left:3px solid #c8c4be;color:#5d
 table{border-collapse:collapse;width:100%}th,td{border:1px solid #e5e3df;padding:6px 12px;text-align:left}th{background:#fafaf9}
 img{max-width:100%}.heading-anchor{display:none}.code-lang{display:none}hr{border:0;border-top:1px solid #e5e3df}
 .contains-task-list{list-style:none;padding-left:1em}
-blockquote.callout{border-left-color:#5645d4;background:#f4f2fc;color:#1a1a1a;border-radius:0 8px 8px 0;padding:.6em 1em}.callout-title{display:block;font-weight:600}
+blockquote.callout,details.callout{border-left-color:#5645d4;background:#f4f2fc;color:#1a1a1a;border-radius:0 8px 8px 0;padding:.6em 1em}.callout-title{display:block;font-weight:600}
 `;
 
 /** Standalone HTML (sanitized, no scripts) that opens anywhere. */
@@ -112,7 +113,7 @@ export async function exportHtml(ws: Workspace, id: EntryId, draft?: string) {
   const tree = ws.tree;
   const fromDir = tree.dirOf(id);
   const resolveWiki = (target: string) => {
-    const hit = resolveWikiTarget(tree, target);
+    const hit = resolveWikiTarget(tree, target, fromDir);
     return hit ? encodeHrefPath(relativePath(fromDir, tree.pathOf(hit.id))) : null;
   };
   const html = isMarkdownName(e.name)
@@ -126,7 +127,7 @@ export async function exportText(ws: Workspace, id: EntryId, draft?: string) {
   const e = ws.get(id);
   if (!e) return;
   const text = draft ?? (await ws.readText(id));
-  const plain = isMarkdownName(e.name) ? markdownToPlainText(text) : text;
+  const plain = isMarkdownName(e.name) ? markdownToPlainText(stripComments(text)) : text;
   await downloadBlob(
     new Blob([plain], { type: 'text/plain;charset=utf-8' }),
     `${baseName(e.name)}.txt`,
