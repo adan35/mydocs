@@ -20,6 +20,7 @@ import {
   Globe,
   FileCode,
   Printer,
+  SquareSplitHorizontal,
   FileText,
   Users,
 } from 'lucide-react';
@@ -41,6 +42,19 @@ export function showInExplorerItem(id: string): MenuEntry {
     icon: <FolderOpen />,
     onSelect: () => void A.showInFileExplorer(id),
   };
+}
+
+/** Shows the file next to the open document, where the screen has room for two. */
+export function openToSideItem(id: string): MenuEntry[] {
+  return A.roomForTwo()
+    ? [
+        {
+          label: 'Open to the side',
+          icon: <SquareSplitHorizontal />,
+          onSelect: () => void A.openToSide(id),
+        },
+      ]
+    : [];
 }
 
 /** The context menu for a multi-selection in the tree. */
@@ -73,7 +87,7 @@ export function entryMenu(e: Entry): MenuEntry[] {
       icon: <LocateFixed />,
       onSelect: () => A.revealInFiles(e.id),
     },
-    ...(e.kind === 'file' ? [showInExplorerItem(e.id)] : []),
+    ...(e.kind === 'file' ? [...openToSideItem(e.id), showInExplorerItem(e.id)] : []),
     'separator',
   ];
   if (e.kind === 'folder') {

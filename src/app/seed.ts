@@ -100,6 +100,8 @@ Press **Ctrl/Cmd + /** anywhere to see and search every shortcut. None of them c
 | Close tab / reopen closed tab | Alt + W / Alt + Shift + W |
 | Switch source / read | Ctrl/Cmd + Alt + S |
 | Reading mode | Alt + R |
+| Two documents side by side | Alt + \\ |
+| Go to the other side | Alt + O |
 | Save now | Ctrl/Cmd + S |
 | Find in document | Ctrl/Cmd + F |
 | Bold / Italic | Ctrl/Cmd + B / I |
