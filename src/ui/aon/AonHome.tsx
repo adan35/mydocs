@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { aiSource } from '@/app/ai';
 import { makeBrief, savedBrief, type Brief } from '@/app/aon/brief';
-import { openCapture, openTidy } from '@/app/aon/dialog';
+import { openCapture, openMeeting, openTidy } from '@/app/aon/dialog';
 import { toggleAon } from '@/app/aon/chat';
+import { meetingsAvailable } from '@/app/meeting/settings';
 import { navigate } from '@/app/router';
 import { renderMarkdown } from '@/lib/markdown/render';
 
@@ -85,6 +86,11 @@ export default function AonHome() {
               onClick={() => void run()}
             >
               {busy ? 'Writing…' : brief ? 'Refresh brief' : 'Get my brief'}
+            </button>
+          )}
+          {meetingsAvailable && (
+            <button type="button" className="btn btn-secondary" onClick={openMeeting}>
+              Notes on a call
             </button>
           )}
           <button type="button" className="btn btn-secondary" onClick={() => openCapture()}>

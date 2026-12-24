@@ -9,12 +9,14 @@ import { applyTidy, planTidy, type TidyOp, type TidyResult } from '@/app/aon/tid
 import { MAX_CAPTURE_CHARS, planCapture, saveCapture, type CapturePlan } from '@/app/aon/capture';
 import { officeText, OFFICE_TEXT_EXTENSIONS } from '@/lib/office-text';
 import { toastError } from '@/app/toast-store';
+import { MeetingDialog } from './MeetingDialog';
 import { MicButton } from './MicButton';
 
 export function AonDialogs() {
   const kind = useAonDialog((s) => s.kind);
   if (kind === 'tidy') return <TidyDialog />;
   if (kind === 'capture') return <CaptureDialog />;
+  if (kind === 'meeting') return <MeetingDialog />;
   return null;
 }
 
