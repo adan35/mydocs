@@ -115,12 +115,7 @@ describe('backup and restore', () => {
     // One flipped byte inside a picture, which is stored without compression.
     await ws.createFile(null, 'pic.png', new Blob([new Uint8Array(100).fill(7)]));
     const raw = new Uint8Array(await (await buildZip(ws, null)).blob.arrayBuffer());
-    raw[
-      raw.indexOf(
-        7,
-        raw.findIndex((_, i) => raw[i] === 7 && raw[i + 50] === 7),
-      ) + 20
-    ] = 8;
+    raw[raw.findIndex((_, i) => raw.subarray(i, i + 100).every((b) => b === 7)) + 20] = 8;
     await expect(readZip(new Blob([raw]))).rejects.toThrow(/damaged/);
     await expect(readZip(new Blob(['not a zip']))).rejects.toThrow(/damaged/);
   });
