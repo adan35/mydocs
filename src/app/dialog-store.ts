@@ -7,6 +7,8 @@ import type { FormatId } from '@/lib/convert/capabilities';
 export interface PromptOptions {
   title: string;
   label: string;
+  /** `date` shows the date picker; the value is `YYYY-MM-DD`. */
+  type?: 'date';
   initial?: string;
   confirmLabel?: string;
   /** Text range to preselect, e.g. the name without its extension. */

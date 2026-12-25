@@ -1,12 +1,12 @@
-import { stripFrontMatter } from '@/domain/frontmatter';
+import { extractTasks } from '@/domain/tasks';
 
 /** Pure pieces of AON: recognizing a request in a document, tool calls and prompts. */
 
 /** Open `- [ ]` items from recently edited documents. */
 export function openTasks(text: string): string[] {
-  return [...stripFrontMatter(text).body.matchAll(/^\s*[-*] \[ \] (.+)$/gm)].map((m) =>
-    m[1]!.trim(),
-  );
+  return extractTasks(text)
+    .filter((t) => !t.done)
+    .map((t) => t.text);
 }
 
 export interface AonRequest {

@@ -22,6 +22,8 @@ import {
   CalendarDays,
   Palette,
   StickyNote,
+  Table2,
+  ListChecks,
 } from 'lucide-react';
 import { useResolvedTheme } from '../hooks';
 import { toggleTheme } from '../components/ThemeToggle';
@@ -119,6 +121,8 @@ export function MobileNav() {
               },
               { label: 'Tags', icon: <Hash />, onSelect: () => navigate({ name: 'tags' }) },
               { label: 'Notes', icon: <StickyNote />, onSelect: () => navigate({ name: 'notes' }) },
+              { label: 'Table', icon: <Table2 />, onSelect: () => navigate({ name: 'table' }) },
+              { label: 'Tasks', icon: <ListChecks />, onSelect: () => navigate({ name: 'tasks' }) },
               { label: 'Trash', icon: <Trash2 />, onSelect: () => navigate({ name: 'trash' }) },
               'separator',
               {
