@@ -476,7 +476,7 @@ export const backup = {
       const password = await dialogs.prompt({
         title: 'This backup is encrypted',
         label,
-        password: true,
+        type: 'password',
         confirmLabel: 'Open',
       });
       if (password === null) return null;

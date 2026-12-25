@@ -341,38 +341,41 @@ export async function newFromTemplate(parentId: EntryId | null = contextFolderId
 }
 
 /**
- * Opens today's note (YYYY-MM-DD.md in the daily notes folder), creating it from
- * the daily template if needed.
+ * Today's note (YYYY-MM-DD.md in the daily notes folder), created from the daily template
+ * if needed.
  */
-export async function openDailyNote() {
+export async function ensureDailyNote(): Promise<{ entry: Entry; created: boolean }> {
   const date = isoDate();
+  let parentId: EntryId | null = null;
+  const segments = useSettings
+    .getState()
+    .dailyFolder.split('/')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  for (const seg of segments) parentId = (await ws().ensureFolder(parentId, seg)).id;
+  const existing = ws()
+    .tree.childrenOf(parentId)
+    .find((e) => e.kind === 'file' && e.name.toLowerCase() === `${date}.md`);
+  if (existing) return { entry: existing, created: false };
+  const template = TEMPLATES.find((t) => t.id === 'daily')!;
+  const entry = await ws().createFile(
+    parentId,
+    `${date}.md`,
+    expandTemplate(template.body, { title: date, date }),
+    { uniquify: false },
+  );
+  return { entry, created: true };
+}
+
+/** Opens today's note, creating it if needed. */
+export async function openDailyNote() {
   return guard("Unable to open today's note.", async () => {
-    let parentId: EntryId | null = null;
-    const segments = useSettings
-      .getState()
-      .dailyFolder.split('/')
-      .map((s) => s.trim())
-      .filter(Boolean);
-    for (const seg of segments) parentId = (await ws().ensureFolder(parentId, seg)).id;
-    const tree = ws().tree;
-    const existing = tree
-      .childrenOf(parentId)
-      .find((e) => e.kind === 'file' && e.name.toLowerCase() === `${date}.md`);
-    if (existing) {
-      editorActions.requestFocus(existing.id, { end: true });
-      await openEntry(existing.id);
-      return existing;
+    const { entry, created } = await ensureDailyNote();
+    if (created) {
+      if (entry.parentId) appActions.setExpanded(entry.parentId, true);
+      if (useSettings.getState().defaultViewMode === 'preview')
+        useUi.getState().setViewMode(entry.id, 'edit');
     }
-    const template = TEMPLATES.find((t) => t.id === 'daily')!;
-    const entry = await ws().createFile(
-      parentId,
-      `${date}.md`,
-      expandTemplate(template.body, { title: date, date }),
-      { uniquify: false },
-    );
-    if (parentId) appActions.setExpanded(parentId, true);
-    if (useSettings.getState().defaultViewMode === 'preview')
-      useUi.getState().setViewMode(entry.id, 'edit');
     editorActions.requestFocus(entry.id, { end: true });
     await openEntry(entry.id);
     return entry;

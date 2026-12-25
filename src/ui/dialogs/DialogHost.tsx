@@ -68,7 +68,7 @@ function PromptDialog({ req }: { req: Extract<DialogRequest, { kind: 'prompt' }>
   const error = options.validate?.(value) ?? null;
   const submit = () => {
     setTouched(true);
-    if (!error) resolve(options.password ? value : value.trim());
+    if (!error) resolve(options.type === 'password' ? value : value.trim());
   };
   return (
     <Dialog
@@ -105,14 +105,14 @@ function PromptDialog({ req }: { req: Extract<DialogRequest, { kind: 'prompt' }>
           id="prompt-input"
           ref={(el) => {
             input.current = el;
-            if (el && !el.dataset.selected) {
+            if (el && options.type !== 'date' && !el.dataset.selected) {
               el.dataset.selected = '1';
               const [a, b] = options.selectRange ?? [0, el.value.length];
               requestAnimationFrame(() => el.setSelectionRange(a, b));
             }
           }}
           className="input"
-          type={options.password ? 'password' : 'text'}
+          type={options.type ?? 'text'}
           value={value}
           autoComplete="off"
           spellCheck={false}

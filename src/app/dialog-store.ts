@@ -7,12 +7,12 @@ import type { FormatId } from '@/lib/convert/capabilities';
 export interface PromptOptions {
   title: string;
   label: string;
+  /** `date` gives `YYYY-MM-DD`; `password` hides what is typed and keeps it exactly as typed. */
+  type?: 'date' | 'password';
   initial?: string;
   confirmLabel?: string;
   /** Text range to preselect, e.g. the name without its extension. */
   selectRange?: [number, number];
-  /** Hides what is typed, and keeps it exactly as typed. */
-  password?: boolean;
   validate?: (value: string) => string | null;
 }
 
