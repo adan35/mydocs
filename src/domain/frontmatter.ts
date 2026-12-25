@@ -4,9 +4,18 @@ import { splitFrontMatter } from './markdown-scan';
 
 export type FrontMatter = Record<string, unknown>;
 
+/** Indexing one document reads its front matter for tags, aliases and properties in turn. */
+let last: { raw: string; data: FrontMatter | null } | null = null;
+
+/** The front matter as data. Shared between callers: copy it before changing it. */
 export function parseFrontMatter(src: string): FrontMatter | null {
   const { raw } = splitFrontMatter(src);
   if (raw === null) return null;
+  if (last?.raw !== raw) last = { raw, data: read(raw) };
+  return last.data;
+}
+
+function read(raw: string): FrontMatter | null {
   try {
     const data: unknown = parse(raw, { maxAliasCount: 10 });
     return data && typeof data === 'object' && !Array.isArray(data) ? (data as FrontMatter) : null;

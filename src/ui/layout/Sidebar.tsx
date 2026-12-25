@@ -21,6 +21,8 @@ import {
   Keyboard,
   PencilLine,
   StickyNote,
+  Table2,
+  ListChecks,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -32,6 +34,8 @@ import { useUi } from '@/app/ui-store';
 import { SHORTCUTS } from '@/app/shortcuts';
 import { dialogs } from '@/app/dialog-store';
 import * as A from '@/app/actions';
+import { useTasks } from '@/app/doc-edits';
+import { isoDate } from '@/domain/templates';
 import { toggleAon } from '@/app/aon/chat';
 import { useAonEnabled } from '@/app/aon/enabled';
 import { openMenuAt, type MenuEntry } from '../components/Menu';
@@ -47,6 +51,7 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
   const tree = useTree()!;
   const route = useRouter((s) => s.route);
   const aonOn = useAonEnabled();
+  const dueNow = useTasks().filter((t) => !t.done && t.due && t.due <= isoDate()).length;
   const trashCount = tree.trashedRoots().length;
   const favorites = tree
     .liveEntries()
@@ -157,6 +162,19 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
             label="Notes"
             route={{ name: 'notes' }}
             current={route.name === 'notes'}
+          />
+          <NavItem
+            icon={<Table2 size={16} />}
+            label="Table"
+            route={{ name: 'table' }}
+            current={route.name === 'table'}
+          />
+          <NavItem
+            icon={<ListChecks size={16} />}
+            label="Tasks"
+            route={{ name: 'tasks' }}
+            current={route.name === 'tasks'}
+            badge={dueNow || undefined}
           />
           <NavItem
             icon={<Hash size={16} />}

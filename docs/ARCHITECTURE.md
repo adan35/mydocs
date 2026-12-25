@@ -28,7 +28,8 @@ Pure functions with unit tests in `domain.test.ts`.
 | `frontmatter.ts`   | YAML front matter parsing.                                                                                        |
 | `templates.ts`     | Document templates.                                                                                               |
 | `diff.ts`          | Line diff for version history.                                                                                    |
-| `tasks.ts`         | Task checkbox toggling and word counts.                                                                           |
+| `tasks.ts`         | Finds task lines and their due dates, edits one line, word counts.                                                |
+| `properties.ts`    | Reads `status` and `due` from front matter and changes one key in place.                                          |
 | `table.ts`         | GFM table parsing, editing operations and padded serializing for the table editor.                                |
 | `query.ts`         | Search query parsing: free text, `"phrases"`, `-exclusions`, `tag:`, `folder:`, `type:`, date ranges.             |
 | `mentions.ts`      | Plain-text mentions of a document name outside code and links, and linking the first one.                         |
@@ -68,7 +69,8 @@ A future store (real folders on disk, or a server) only has to implement these t
 
 **`WorkspaceSession`** (`session.ts`) owns the derived indexes and keeps them current from workspace events:
 
-- `KnowledgeIndex` (`knowledge.ts`): tags and links per document, backlinks, broken links. Nothing here is stored; it is rebuilt from the files on open.
+- `KnowledgeIndex` (`knowledge.ts`): tags, links, tasks and status/due per document, backlinks, broken links. Nothing here is stored; it is rebuilt from the files on open.
+- `doc-edits.ts`: the rows of the Table and Tasks pages, and their edits. An open document changes through its editor, a closed one in the workspace, and each change has an undo that only applies while its lines are still there.
 - `SearchIndex` (`search.ts`): MiniSearch over name, aliases, path, tags, headings and content. `domain/words.ts` splits documents and queries the same way (accents folded, pairs of characters for scripts without spaces). A query first matches exact words, prefixes and word forms, re-ranked by whether the words stand together; only when that finds little are typos added below, marked `close`. Queries go through `parseQuery`; operators filter the ranked results (or, with no free text, list matching documents newest first).
 - `FileTexts` (`file-texts.ts`): the words inside PDF and Office files. After the indexes are built it reads files one at a time, newest first: Office formats in a second converter worker (`lib/file-text.ts`), PDFs with pdf.js (`lib/pdf-text.ts`). The text is kept under `text:<id>` in the workspace's `meta` store, so each file is read once; it is a cache and is deleted with the file. A form feed separates pages, slides and sheets, which is how a hit knows its place.
 - `KnowledgeIndex` also answers related documents (links, shared tags and link targets, folder) and unlinked mentions, computed on demand when the Links panel is open. `graph.ts` builds the link graph for the lazily loaded graph view.

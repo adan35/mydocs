@@ -115,6 +115,23 @@ test('phone: Reveal in Files opens the files drawer on the file', async ({ page 
   await expect(drawer.getByRole('treeitem', { name: 'Markdown guide.md' })).toBeVisible();
 });
 
+test('phone: Table and Tasks fit, and the document opens as a sheet', async ({ page }) => {
+  await freshApp(page);
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  for (const name of ['Tasks', 'Table']) {
+    await nav.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menuitem', { name }).click();
+    await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  }
+  await page.locator('.name-btn').first().click();
+  const sheet = page.getByRole('complementary', { name: /^Document: / });
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole('button', { name: 'Close document' }).click();
+  await expect(sheet).toBeHidden();
+});
+
 test('phone: a switch is as tall as the filters beside it, and its fill stays inside the frame', async ({
   page,
 }) => {

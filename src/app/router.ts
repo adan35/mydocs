@@ -18,6 +18,10 @@ export type Route =
   | { name: 'shared' }
   /** Keep-style notes; `view` picks Reminders, Archive or Trash, `label` one label. */
   | { name: 'notes'; view?: 'reminders' | 'archive' | 'trash'; label?: string }
+  /** Every document with its status, tags and due date. */
+  | { name: 'table' }
+  /** Every checkbox from every document. */
+  | { name: 'tasks' }
   /** `id` shows the local graph around one document. */
   | { name: 'graph'; id?: string }
   /** Opened by the clipper bookmarklet with a page to save: `title`, `url`, `text` (selected text). */
@@ -65,6 +69,9 @@ export function parseHash(hash: string): Route {
       return rest[0] === 'reminders' || rest[0] === 'archive' || rest[0] === 'trash'
         ? { name: 'notes', view: rest[0] }
         : { name: 'notes' };
+    case 'table':
+    case 'tasks':
+      return { name: head };
     case 'graph':
       return rest[0] ? { name: 'graph', id: rest[0] } : { name: 'graph' };
     case 'clip':

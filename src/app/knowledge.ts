@@ -6,11 +6,15 @@ import { baseName, isMarkdownName } from '@/domain/names';
 import { findMentions } from '@/domain/mentions';
 import { resolveMarkdownLink, resolveWikiLink, wikiCandidates } from './workspace';
 import { extractAliases } from '@/domain/frontmatter';
+import { extractTasks, type Task } from '@/domain/tasks';
+import { readProps, type DocProps } from '@/domain/properties';
 
 interface DocFacts {
   links: RawLink[];
   tags: string[];
   aliases: string[];
+  tasks: Task[];
+  props: DocProps;
 }
 
 /**
@@ -35,7 +39,13 @@ export class KnowledgeIndex {
       this.facts.delete(id);
       return;
     }
-    this.facts.set(id, { links: extractLinks(text), tags: extractTags(text), aliases: [] });
+    this.facts.set(id, {
+      links: extractLinks(text),
+      tags: extractTags(text),
+      aliases: [],
+      tasks: extractTasks(text),
+      props: readProps(text),
+    });
     for (const a of extractAliases(text, name)) {
       const key = a.toLowerCase();
       this.facts.get(id)!.aliases.push(a);
@@ -96,6 +106,15 @@ export class KnowledgeIndex {
 
   tagsOf(id: EntryId): string[] {
     return this.facts.get(id)?.tags ?? [];
+  }
+
+  tasksOf(id: EntryId): readonly Task[] {
+    return this.facts.get(id)?.tasks ?? [];
+  }
+
+  /** Status and due date, from the document's front matter. */
+  propsOf(id: EntryId): DocProps | undefined {
+    return this.facts.get(id)?.props;
   }
 
   /** All tags with counts, over live documents only. */
