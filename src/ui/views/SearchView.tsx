@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X, Clock, Star } from 'lucide-react';
-import type { FileType } from '@/domain/names';
+import { OFFICE_KINDS, type FileType } from '@/domain/names';
 import { session } from '@/app/app-store';
 import { navigate } from '@/app/router';
 import { openEntry } from '@/app/actions';
@@ -9,7 +9,7 @@ import { getSavedSearches, toggleSavedSearch, unsaveSearch } from '@/app/saved-s
 import { markMilestone } from '@/app/milestones';
 import { useUi } from '@/app/ui-store';
 import { editorActions } from '@/app/editor-store';
-import type { SearchHit } from '@/app/search';
+import { highlightsIn, type Place, type SearchHit } from '@/app/search';
 import { Page } from '../components/Page';
 import { FileIcon } from '../components/FileIcon';
 import { Highlight } from '../components/Highlight';
@@ -28,21 +28,52 @@ const OPERATORS: [string, string][] = [
   ['-word', 'Leave out documents with a word'],
   ['tag:idea or #idea', 'Documents with a tag'],
   ['folder:Projects', 'Inside a folder'],
-  ['type:md', 'md, txt, code, data, image or pdf'],
+  ['type:pdf', 'pdf, word, excel, slides, md, txt, code, data or image'],
   ['modified:week', 'today, week, month, 7d, 2026-10, >2026-09-01'],
   ['created:2026', 'Same values as modified'],
 ];
-const TYPE_FILTERS: { label: string; types: FileType[] }[] = [
+const TYPE_FILTERS: { label: string; types?: FileType[]; exts?: string[] }[] = [
   { label: 'Markdown', types: ['markdown'] },
+  { label: 'PDF', types: ['pdf'] },
+  { label: 'Word', exts: OFFICE_KINDS.word },
+  { label: 'Excel', exts: [...OFFICE_KINDS.excel, 'csv', 'tsv'] },
+  { label: 'Slides', exts: OFFICE_KINDS.slides },
   { label: 'Text & code', types: ['text', 'code', 'data'] },
   { label: 'Images', types: ['image'] },
-  { label: 'Other', types: ['pdf', 'binary'] },
 ];
 
-/** Opens a result and, for content matches, jumps to the first match. */
+/** Opens a result and, for content matches, jumps to the match. */
 function openHit(hit: SearchHit) {
-  if (hit.fields.includes('content')) editorActions.requestFocus(hit.id, { find: hit.terms });
+  if (hit.fields.includes('content'))
+    editorActions.requestFocus(hit.id, {
+      find: hit.terms,
+      place: hit.place,
+      match: hit.snippet?.match,
+    });
   void openEntry(hit.id);
+}
+
+function placeLabel(p: Place): string {
+  if (p.kind === 'page') return `Page ${p.n}`;
+  if (p.kind === 'slide') return `Slide ${p.n}`;
+  return `${p.name || `Sheet ${p.n}`}${p.row ? `, row ${p.row}` : ''}`;
+}
+
+/** How far reading PDF and Office files is, and which of them search can't see into. */
+function FilesStatus() {
+  useIndexVersion();
+  const { total, left, unreadable } = session().files.progress();
+  const files = (n: number) => `${n.toLocaleString()} file${n === 1 ? '' : 's'}`;
+  const text = left
+    ? `Reading inside PDF and Office files: ${left.toLocaleString()} of ${files(total)} left. You can search meanwhile.`
+    : unreadable
+      ? `${files(unreadable)} can only be found by name: scanned, locked, damaged or over 100 MB.`
+      : null;
+  return (
+    <p role="status" className={text ? 'mb-3 text-caption text-steel' : 'sr-only'}>
+      {text}
+    </p>
+  );
 }
 
 export function SearchView({ q }: { q: string }) {
@@ -95,6 +126,7 @@ export function SearchView({ q }: { q: string }) {
       tree,
       {
         types: typeIdx !== null ? TYPE_FILTERS[typeIdx]!.types : undefined,
+        exts: typeIdx !== null ? TYPE_FILTERS[typeIdx]!.exts : undefined,
         tag: tag || undefined,
         folderId: folderId || undefined,
         modifiedAfter: days ? new Date().setHours(0, 0, 0, 0) - (days - 1) * DAY : undefined,
@@ -223,6 +255,7 @@ export function SearchView({ q }: { q: string }) {
         )}
       </div>
 
+      <FilesStatus />
       {!debounced.trim() && saved.length ? (
         <section className="mb-6">
           <h2 className="section-label mb-2">Saved searches</h2>
@@ -277,8 +310,8 @@ export function SearchView({ q }: { q: string }) {
           </section>
         ) : (
           <p className="text-[14px] text-steel">
-            Search matches file names, folder paths, #tags and the full text of every document.
-            Typos are forgiven.
+            Search matches file names, folder paths, #tags and the full text of every document,
+            including PDF, Word, Excel and PowerPoint files. Typos are forgiven.
           </p>
         )
       ) : null}
@@ -334,20 +367,16 @@ export function SearchView({ q }: { q: string }) {
             </div>
           ) : (
             <ul className="divide-y divide-hairline-soft overflow-hidden rounded-lg border border-hairline">
-              {results.hits.map((hit) => {
+              {results.hits.map((hit, i) => {
                 const e = tree.get(hit.id);
                 if (!e) return null;
-                const termRe = hit.terms.length
-                  ? new RegExp(
-                      hit.terms.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'),
-                      'gi',
-                    )
-                  : null;
-                const nameRanges: [number, number][] = termRe
-                  ? [...e.name.matchAll(termRe)].map((m) => [m.index!, m.index! + m[0].length])
-                  : [];
                 return (
                   <li key={hit.id}>
+                    {hit.close && !results.hits[i - 1]?.close && (
+                      <h2 className="border-b border-hairline-soft bg-surface-soft px-3 py-2 text-caption text-steel">
+                        {i ? 'Close matches' : `No exact match for "${debounced}". Close matches:`}
+                      </h2>
+                    )}
                     <button
                       type="button"
                       className="flex w-full items-start gap-3 px-3 py-3 text-left hover:bg-surface-soft"
@@ -356,9 +385,15 @@ export function SearchView({ q }: { q: string }) {
                       <FileIcon entry={e} className="mt-0.5 shrink-0 text-steel" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[14px] font-medium text-ink">
-                          <Highlight text={e.name} ranges={nameRanges} />
+                          <Highlight text={e.name} ranges={highlightsIn(e.name, hit.terms)} />
                         </span>
                         <span className="block truncate text-xs text-steel">
+                          {hit.place && (
+                            <span className="font-medium text-charcoal">
+                              {placeLabel(hit.place)}
+                              {' · '}
+                            </span>
+                          )}
                           {tree.dirOf(hit.id).split('/').join(' / ') || 'Workspace root'}
                         </span>
                         {hit.snippet && (

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Download, ExternalLink } from 'lucide-react';
 import type { Entry } from '@/domain/types';
 import { fileTypeOf, formatBytes, mimeOf, mediaKindOf, extensionOf } from '@/domain/names';
@@ -8,6 +8,7 @@ import { ws } from '@/app/app-store';
 import { exportEntry } from '@/app/actions';
 import { FileIcon } from '../components/FileIcon';
 import { useTree } from '../hooks';
+import { showText, useSearchTarget } from './search-target';
 
 /** Files My Doc can't edit as text: shown honestly, with a preview where safe. */
 export function BinaryView({ entry }: { entry: Entry }) {
@@ -67,6 +68,12 @@ export function BinaryView({ entry }: { entry: Entry }) {
       if (u) URL.revokeObjectURL(u);
     };
   }, [entry.id, entry.updatedAt, entry.mime, entry.name]);
+
+  const textRef = useRef<HTMLElement>(null);
+  const target = useSearchTarget(entry.id);
+  useEffect(() => {
+    if (documentText.length && target?.match) showText(textRef.current, target.match);
+  }, [documentText, target]);
 
   const rows: [string, string][] = [
     ['Type', entry.mime || mimeOf(entry.name)],
@@ -152,6 +159,7 @@ export function BinaryView({ entry }: { entry: Entry }) {
         </dl>
         {!!documentText.length && (
           <section
+            ref={textRef}
             aria-label="Document text preview"
             className="card w-full space-y-3 p-5 text-charcoal"
           >
