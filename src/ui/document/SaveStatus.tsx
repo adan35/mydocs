@@ -14,6 +14,7 @@ import { useEditor } from '@/app/editor-store';
 import { editorActions } from '@/app/editor-store';
 import { allowDiskAccess } from '@/app/disk-access';
 import { diskLinks, useDiskLinks } from '@/app/disk-links';
+import { dialogs } from '@/app/dialog-store';
 import { diskRemoved } from '@/app/disk-removed';
 import { ws } from '@/app/app-store';
 import type { EntryId } from '@/domain/types';
@@ -122,7 +123,7 @@ export function DiskStatus({ id }: { id: EntryId }) {
                 onSelect: () => void diskLinks.resolve(id, 'disk'),
               },
               {
-                label: link.binary ? 'Keep the version in My Doc' : 'Keep mine and save it to disk',
+                label: 'Keep mine and save it to disk',
                 icon: <HardDriveUpload />,
                 onSelect: () => void diskLinks.resolve(id, 'mine'),
               },
@@ -132,6 +133,30 @@ export function DiskStatus({ id }: { id: EntryId }) {
         }
       >
         <AlertTriangle size={14} aria-hidden /> Changed on disk
+      </button>
+    );
+  }
+  if (link.state === 'held') {
+    const save = async () => {
+      const yes = await dialogs.confirm({
+        title: `Save your edits to "${link.fileName}"?`,
+        message:
+          'My Doc keeps values, formulas, number formats and colors. Fonts, bold text, borders and frozen panes in the file on your computer would be lost. The original stays in version history here. From then on, edits to this workbook are saved to the file by themselves.',
+        confirmLabel: 'Save to the file',
+        cancelLabel: 'Not now',
+      });
+      if (yes) await diskLinks.writeHeld(id);
+    };
+    return (
+      <button
+        type="button"
+        className="status-pill"
+        data-tone="warning"
+        title={`Your edits are saved in My Doc. "${link.fileName}" on your computer is unchanged. Click to save them there too.`}
+        data-testid="disk-held"
+        onClick={() => void save()}
+      >
+        <HardDriveUpload size={14} aria-hidden /> Not in the file yet · Save
       </button>
     );
   }
@@ -159,7 +184,7 @@ export function DiskStatus({ id }: { id: EntryId }) {
         title={
           permissionNeeded
             ? link.binary
-              ? `Allow access to "${link.fileName}" on your computer so changes made there show here.`
+              ? `Allow access to "${link.fileName}" on your computer, so changes made there show here and edits made here are saved to it.`
               : `Your edits are saved in My Doc. Allow access to also save them to "${link.fileName}" on your computer, and to see changes made there.`
             : `${link.error ?? 'Unable to write the file.'} Your edits are still saved in My Doc.`
         }

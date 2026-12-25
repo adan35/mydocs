@@ -34,7 +34,7 @@ const backups = (page: Page) =>
 
 const openSettings = (page: Page) => page.goto('/#/settings');
 
-test('sets up a daily backup, survives a reload, and restores it as a new workspace', async ({
+test('asks once for a folder and a password, then keeps encrypted backups that restore', async ({
   playwright,
   launchOptions,
   baseURL,
@@ -47,27 +47,51 @@ test('sets up a daily backup, survives a reload, and restores it as a new worksp
     viewport: { width: 1366, height: 768 },
   });
   const page = context.pages()[0]!;
+  page.setDefaultTimeout(8000);
   await pickerFolder(page);
-  await freshApp(page);
+  await page.goto('/');
   await newDocInRoot(page, 'Precious.md');
   await typeInEditor(page, 'Never lose this line.');
   await waitSaved(page);
 
-  await openSettings(page);
-  await page.getByRole('button', { name: 'Choose folder…' }).click();
+  // The next start asks, now that there is something to lose.
+  await page.reload();
+  const setup = page.getByRole('dialog', { name: 'Protect your documents with a backup' });
+  await setup.getByRole('button', { name: 'Choose folder…' }).click();
+  await expect(setup.getByTestId('backup-folder')).toHaveText('Backups');
+  const start = setup.getByRole('button', { name: 'Start backing up' });
+  await setup.getByLabel('Password', { exact: true }).fill('correct horse');
+  await setup.getByLabel('Repeat the password').fill('correct hors');
+  await expect(setup.getByRole('alert')).toHaveText('The two passwords are not the same.');
+  await expect(start).toBeDisabled();
+  await setup.getByLabel('Repeat the password').fill('correct horse');
+  await start.click();
   await expect(page.getByText('Backed up to "Backups".')).toBeVisible();
+  await openSettings(page);
   await expect(page.getByText(/Daily backup is on\. Last backup just now/)).toBeVisible();
   const [file] = await backups(page);
-  expect(file!.name).toMatch(/^My Workspace \(\w{8}\) \d{4}-\d\d-\d\d \d{6}\.zip$/);
+  expect(file!.name).toMatch(/^My Workspace \(\w{8}\) \d{4}-\d\d-\d\d \d{6}\.zip\.enc$/);
+
+  expect(Buffer.from(file!.bytes).includes('Precious')).toBe(false);
 
   await page.reload();
   await expect(page.getByText(/Daily backup is on\. Last backup/)).toBeVisible();
+  await expect(setup).toHaveCount(0);
+
+  // As on another computer, which doesn't know the password.
+  await page.getByRole('button', { name: 'Turn off' }).click();
 
   await page.getByLabel('Backup file').setInputFiles({
     name: file!.name,
     mimeType: 'application/zip',
     buffer: Buffer.from(file!.bytes),
   });
+  const unlock = page.getByRole('dialog', { name: 'This backup is encrypted' });
+  await unlock.locator('input').fill('wrong password');
+  await unlock.getByRole('button', { name: 'Open' }).click();
+  await expect(unlock).toContainText('That password does not open it');
+  await unlock.locator('input').fill('correct horse');
+  await unlock.getByRole('button', { name: 'Open' }).click();
   await expect(page.getByText(/^Restored \d+ files into a new workspace/)).toBeVisible();
   await expect(page.getByText(/My Workspace \d{4}-\d\d-\d\d \(restored\)/).first()).toBeVisible();
   await page.getByRole('treeitem', { name: 'Precious' }).click();
@@ -81,7 +105,7 @@ test('browsers without folder access remind once a week and offer a download', a
   await freshApp(page);
   await openSettings(page);
   await expect(page.getByText(/This browser can’t save backups by itself/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Choose folder…' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Set up…' })).toHaveCount(0);
 
   await page.clock.fastForward(8 * 86_400_000);
   await expect(page.getByText('Your documents have no recent backup.')).toBeVisible();

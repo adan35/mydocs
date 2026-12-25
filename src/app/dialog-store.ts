@@ -7,8 +7,8 @@ import type { FormatId } from '@/lib/convert/capabilities';
 export interface PromptOptions {
   title: string;
   label: string;
-  /** `date` shows the date picker; the value is `YYYY-MM-DD`. */
-  type?: 'date';
+  /** `date` gives `YYYY-MM-DD`; `password` hides what is typed and keeps it exactly as typed. */
+  type?: 'date' | 'password';
   initial?: string;
   confirmLabel?: string;
   /** Text range to preselect, e.g. the name without its extension. */
@@ -57,6 +57,7 @@ export type DialogRequest =
   | { kind: 'shortcuts'; resolve: (v: void) => void }
   | { kind: 'table'; table: Table; isNew: boolean; resolve: (v: Table | null) => void }
   | { kind: 'convert'; entryId: EntryId; to?: FormatId; resolve: (v: void) => void }
+  | { kind: 'backup-setup'; resolve: (v: void) => void }
   | { kind: 'formats'; resolve: (v: void) => void }
   | { kind: 'share'; entryId: EntryId; resolve: (v: void) => void }
   | { kind: 'share-history'; entryId: EntryId; resolve: (v: void) => void };
@@ -108,6 +109,7 @@ export const dialogs = {
     request<Table | null>((resolve) => ({ kind: 'table', table, isNew, resolve })),
   convert: (entryId: EntryId, to?: FormatId) =>
     request<void>((resolve) => ({ kind: 'convert', entryId, to, resolve })),
+  backupSetup: () => request<void>((resolve) => ({ kind: 'backup-setup', resolve })),
   formats: () => request<void>((resolve) => ({ kind: 'formats', resolve })),
   share: (entryId: EntryId) => request<void>((resolve) => ({ kind: 'share', entryId, resolve })),
   shareHistory: (entryId: EntryId) =>

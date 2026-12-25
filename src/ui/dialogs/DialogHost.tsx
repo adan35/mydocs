@@ -8,6 +8,7 @@ import type { EntryId } from '@/domain/types';
 import { Dialog } from '../components/Dialog';
 import { FileIcon } from '../components/FileIcon';
 import { useTree } from '../hooks';
+import { BackupSetupDialog } from './BackupSetupDialog';
 import { HistoryDialog } from './HistoryDialog';
 import { ShortcutsDialog } from './ShortcutsDialog';
 import { TableDialog } from './TableDialog';
@@ -48,6 +49,8 @@ function DialogFor({ req }: { req: DialogRequest }) {
       return <TableDialog initial={req.table} isNew={req.isNew} onClose={req.resolve} />;
     case 'convert':
       return <ConvertDialog entryId={req.entryId} initial={req.to} onClose={() => req.resolve()} />;
+    case 'backup-setup':
+      return <BackupSetupDialog onClose={() => req.resolve()} />;
     case 'formats':
       return <FormatsDialog onClose={() => req.resolve()} />;
     case 'share':
@@ -65,7 +68,7 @@ function PromptDialog({ req }: { req: Extract<DialogRequest, { kind: 'prompt' }>
   const error = options.validate?.(value) ?? null;
   const submit = () => {
     setTouched(true);
-    if (!error) resolve(value.trim());
+    if (!error) resolve(options.type === 'password' ? value : value.trim());
   };
   return (
     <Dialog

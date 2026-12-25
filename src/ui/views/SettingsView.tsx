@@ -123,7 +123,7 @@ function ClipperSection() {
 
 /** Automatic backup (or a reminder where the browser can't write files), and restoring one. */
 function BackupRows() {
-  const { folder, state } = useBackup();
+  const { folder, state, encrypted } = useBackup();
   const reminders = useSettings((s) => s.backupReminders);
   const update = useSettings((s) => s.update);
   const picker = useRef<HTMLInputElement>(null);
@@ -137,10 +137,8 @@ function BackupRows() {
             <>
               <BackupStatus />{' '}
               {folder
-                ? `Saved to “${folder}” on each day something changed. Keeps the last 7 days, and one a month for a year.`
-                : isNativeApp
-                  ? 'Saves a zip to Documents every day you use My Doc and something changed.'
-                  : 'Pick a folder once. My Doc saves a zip there every day you use it and something changed. A folder synced by OneDrive or Google Drive also protects you if this computer breaks.'}
+                ? `Saved to “${folder}” on each day something changed. Keeps the last 7 days, and one a month for a year. ${encrypted ? 'Encrypted with your password.' : 'Not encrypted: choose Change to add a password.'}`
+                : 'Pick a folder and a password once. Every day you use My Doc and something changed, it saves an encrypted copy there. A folder synced by OneDrive or Google Drive also protects you if this computer breaks.'}
             </>
           }
         >
@@ -155,16 +153,14 @@ function BackupRows() {
                 >
                   {state === 'needs-permission' ? 'Allow' : 'Back up now'}
                 </button>
-                {!isNativeApp && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    disabled={state === 'running'}
-                    onClick={() => void backup.setUp()}
-                  >
-                    Change folder
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={state === 'running'}
+                  onClick={() => void backup.setUp()}
+                >
+                  Change…
+                </button>
                 <button
                   type="button"
                   className="btn btn-ghost"
@@ -176,7 +172,7 @@ function BackupRows() {
               </>
             ) : (
               <button type="button" className="btn btn-primary" onClick={() => void backup.setUp()}>
-                {isNativeApp ? 'Turn on' : 'Choose folder…'}
+                Set up…
               </button>
             )}
           </div>
@@ -207,12 +203,12 @@ function BackupRows() {
       )}
       <Row
         label="Restore a backup"
-        hint="Opens a backup zip as a new workspace. Nothing you have now is changed. Trash, version history and favorites are not part of a backup."
+        hint="Opens a backup as a new workspace, with its password if it is encrypted. Nothing you have now is changed. Trash, version history and favorites are not part of a backup."
       >
         <input
           ref={picker}
           type="file"
-          accept=".zip,application/zip"
+          accept=".zip,.enc,application/zip"
           aria-label="Backup file"
           className="hidden"
           onChange={(e) => {
@@ -608,7 +604,7 @@ export function SettingsView() {
         >
           <Row
             label="Sync folders in real time"
-            hint="Mirror the folder on disk: edits, new files and deleted files show up here within seconds."
+            hint="Keeps each folder the same here and on your computer. Files you add, edit, rename, move or delete change on both sides."
             htmlFor="live-folders"
           >
             <Toggle

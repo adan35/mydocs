@@ -11,7 +11,8 @@ vi.mock('@/platform', async (original) => ({
   platform: 'desktop',
 }));
 vi.mock('@/platform/desktop', () => ({
-  backupTarget: {
+  defaultBackupFolder: async () => 'C:/Documents/My Doc backups',
+  backupTarget: () => ({
     list: async () => [...disk.files].map(([name, b]) => ({ name, size: b.length })),
     open: async (name: string) => {
       const chunks: number[] = [];
@@ -26,12 +27,14 @@ vi.mock('@/platform/desktop', () => ({
       };
     },
     remove: async (name: string) => void disk.files.delete(name),
-  },
+  }),
 }));
 
 import { MemoryProvider } from '@/storage/memory';
 import { useApp } from './app-store';
 import { backup, expired, useBackup } from './backup';
+import { decrypt, encryptor, keyFor, makeKey } from './backup-crypt';
+import { dialogs } from './dialog-store';
 import { buildZip } from './exporter';
 import { importItems } from './importer';
 import { WorkspaceSession } from './session';
@@ -112,14 +115,59 @@ describe('backup and restore', () => {
     // One flipped byte inside a picture, which is stored without compression.
     await ws.createFile(null, 'pic.png', new Blob([new Uint8Array(100).fill(7)]));
     const raw = new Uint8Array(await (await buildZip(ws, null)).blob.arrayBuffer());
-    raw[
-      raw.indexOf(
-        7,
-        raw.findIndex((_, i) => raw[i] === 7 && raw[i + 50] === 7),
-      ) + 20
-    ] = 8;
+    raw[raw.findIndex((_, i) => raw.subarray(i, i + 100).every((b) => b === 7)) + 20] = 8;
     await expect(readZip(new Blob([raw]))).rejects.toThrow(/damaged/);
     await expect(readZip(new Blob(['not a zip']))).rejects.toThrow(/damaged/);
+  });
+});
+
+describe('encrypted backups', () => {
+  const seal = async (size: number, password = 'pässword') => {
+    const data = new Uint8Array(size).map((_, i) => i * 7);
+    const chunks: Uint8Array<ArrayBuffer>[] = [];
+    const lock = encryptor(await makeKey(password, undefined, 1000), (c) => void chunks.push(c));
+    // In uneven pieces, as the zip writer does.
+    for (let at = 0; at < size; at += 300_001) await lock.write(data.subarray(at, at + 300_001));
+    const written = await lock.close();
+    const file = new Blob(chunks);
+    expect(file.size).toBe(written);
+    return { data, file };
+  };
+  const MB = 1 << 20;
+
+  it('opens with the password, whatever the size', async () => {
+    for (const size of [0, 5, MB, 2 * MB, 2 * MB + 1]) {
+      const { data, file } = await seal(size);
+      const out = await decrypt(file, await keyFor(file, 'pa\u0308ssword'));
+      expect(Buffer.compare(Buffer.from(await out!.arrayBuffer()), Buffer.from(data))).toBe(0);
+      expect(await decrypt(file, await keyFor(file, 'wrong'))).toBeNull();
+    }
+  });
+
+  it('refuses a file that was cut, changed or put together differently', async () => {
+    const { file } = await seal(2 * MB + 9);
+    const key = await keyFor(file, 'pässword');
+    const raw = new Uint8Array(await file.arrayBuffer());
+    const head = raw.length - (2 * (MB + 16) + 9 + 16);
+    const part = (i: number) => raw.slice(head + i * (MB + 16), head + (i + 1) * (MB + 16));
+    await expect(decrypt(new Blob([raw.slice(0, head + 2 * (MB + 16))]), key)).rejects.toThrow(
+      /damaged/,
+    );
+    await expect(
+      decrypt(new Blob([raw.slice(0, head), part(0), part(0), part(2)]), key),
+    ).rejects.toThrow(/damaged/);
+    raw[raw.length - 20]! ^= 1;
+    await expect(decrypt(new Blob([raw]), key)).rejects.toThrow(/damaged/);
+  });
+
+  it('asks again after a wrong password, and stops when the person gives up', async () => {
+    const { file } = await seal(10);
+    const prompt = vi.spyOn(dialogs, 'prompt').mockResolvedValueOnce('nope');
+    prompt.mockResolvedValueOnce('pässword').mockResolvedValueOnce(null);
+    expect((await backup.open(file, 'b.zip.enc'))!.size).toBe(10);
+    expect(prompt.mock.calls[1]![0].label).toMatch(/does not open/);
+    expect(await backup.open(file, 'b.zip.enc')).toBeNull();
+    prompt.mockRestore();
   });
 });
 
@@ -134,7 +182,7 @@ describe('which backups are kept', () => {
       at('2026-10-30'),
       at('2026-11-15'),
       ...days.map((d) => at(d)),
-      at('2026-12-19', '180000'),
+      `${at('2026-12-19', '180000')}.enc`,
     ];
     expect(expired(names, 'abcd1234').sort()).toEqual(
       [
@@ -176,9 +224,9 @@ describe('daily backup', () => {
 
   it('backs up on a day something changed, and only then', async () => {
     const { ws, doc, stop } = await start();
-    await backup.setUp();
+    await backup.start('D:/Safe', 'open sesame');
     expect([...disk.files.keys()]).toEqual([
-      expect.stringMatching(/^My Work- 2026 \(\w{8}\) 2026-12-01 090000\.zip$/),
+      expect.stringMatching(/^My Work- 2026 \(\w{8}\) 2026-12-01 090000\.zip\.enc$/),
     ]);
 
     await nextDay();
@@ -187,10 +235,10 @@ describe('daily backup', () => {
     await ws.saveText(doc.id, 'Two');
     await nextDay();
     expect(disk.files.size).toBe(2);
-    const [zip] = [...disk.files.values()].slice(-1);
-    expect(await (await readZip(new Blob([zip as Uint8Array<ArrayBuffer>])))[0]!.file!.text()).toBe(
-      'Two',
-    );
+    const [file] = [...disk.files.values()].slice(-1);
+    // This device made it, so it opens without asking.
+    const zip = await backup.open(new Blob([file as Uint8Array<ArrayBuffer>]), 'x');
+    expect(await (await readZip(zip!))[0]!.file!.text()).toBe('Two');
 
     // Someone deleted the latest backup: a new one is made although nothing changed.
     disk.files.delete([...disk.files.keys()].pop()!);
@@ -201,7 +249,7 @@ describe('daily backup', () => {
 
   it('says so when a backup fails or is cut short, and keeps the older ones', async () => {
     const { stop } = await start();
-    await backup.setUp();
+    await backup.start('D:/Safe', 'open sesame');
     const [good] = [...disk.files.keys()];
     vi.setSystemTime(Date.now() + 1000);
     disk.fail = true;

@@ -3,8 +3,18 @@ import { create } from 'zustand';
 import { isoDate } from '@/domain/templates';
 import { platform } from '@/platform';
 import { exportEntry } from './actions';
-import { useApp } from './app-store';
+import { SEEDED_AT_KEY, useApp } from './app-store';
 import { textHash } from './disk-links';
+import {
+  ENCRYPTED_EXTENSION,
+  decrypt,
+  encryptor,
+  isEncrypted,
+  keyFor,
+  makeKey,
+  type BackupKey,
+} from './backup-crypt';
+import { dialogs, useDialogs } from './dialog-store';
 import { editorActions } from './editor-store';
 import { writeZip } from './exporter';
 import { canWatchFolders } from './folder-sync';
@@ -16,12 +26,13 @@ import { toast, toastError } from './toast-store';
 import type { Workspace } from './workspace';
 
 /**
- * Automatic daily backup: a plain zip of the open workspace, written outside the browser's
- * own storage, on every day something changed.
+ * Automatic daily backup: a zip of the open workspace, encrypted with the person's password
+ * (see `backup-crypt`) and written outside the browser's own storage, on every day something
+ * changed. All workspaces go to one folder, chosen once.
  *
  * - Chrome and Edge write to a folder the person picks once (File System Access API). The
  *   browser may want a click after a restart; until then the status says backups are paused.
- * - The desktop app writes to `Documents/My Doc backups` without asking.
+ * - The desktop app writes to a folder of the person's choice, `Documents` to begin with.
  * - Other browsers and the phone apps can't write files on their own: they get a weekly
  *   reminder to download a backup, only when something changed.
  *
@@ -45,13 +56,20 @@ export interface BackupInfo {
 interface BackupState {
   /** Name of the chosen folder; null while automatic backup is off. */
   folder: string | null;
+  /** Whether new backups are encrypted. Only ones set up before that existed are not. */
+  encrypted: boolean;
   state: 'idle' | 'running' | 'needs-permission' | 'error';
   error?: string;
   /** About the open workspace. */
   info: BackupInfo;
 }
 
-export const useBackup = create<BackupState>(() => ({ folder: null, state: 'idle', info: {} }));
+export const useBackup = create<BackupState>(() => ({
+  folder: null,
+  encrypted: false,
+  state: 'idle',
+  info: {},
+}));
 const set = useBackup.setState;
 
 /** Where backups go: a folder handle in the browser, a fixed folder in the desktop app. */
@@ -90,7 +108,10 @@ const db = () =>
     },
   }));
 
-let picked: DirHandle | null = null;
+/** Where backups go: a folder handle in the browser, a path in the desktop app. */
+export type BackupPlace = FileSystemDirectoryHandle | string;
+let place: BackupPlace | null = null;
+let secret: BackupKey | null = null;
 let running = false;
 let retryAt = 0;
 const told = new Set<string>();
@@ -121,7 +142,7 @@ function fileName(ws: Workspace, now: Date): string {
     .slice(0, 80)
     .trim();
   const time = now.toTimeString().slice(0, 8).replace(/:/g, '');
-  return `${name} (${shortId(ws)}) ${isoDate(now)} ${time}.zip`;
+  return `${name} (${shortId(ws)}) ${isoDate(now)} ${time}${secret ? ENCRYPTED_EXTENSION : '.zip'}`;
 }
 
 /**
@@ -129,7 +150,7 @@ function fileName(ws: Workspace, now: Date): string {
  * days and of each of the last 12 months. Files that aren't ours never match.
  */
 export function expired(names: string[], id: string): string[] {
-  const pattern = new RegExp(`\\(${id}\\) ((\\d{4}-\\d\\d)-\\d\\d) (\\d{6})\\.zip$`);
+  const pattern = new RegExp(`\\(${id}\\) ((\\d{4}-\\d\\d)-\\d\\d) (\\d{6})\\.zip(?:\\.enc)?$`);
   const mine = names
     .flatMap((name) => {
       const m = pattern.exec(name);
@@ -149,6 +170,8 @@ export function expired(names: string[], id: string): string[] {
     .map((f) => f.name);
 }
 
+export const isBackupName = (name: string) => /\.zip(\.enc)?$/.test(name);
+
 function folderTarget(root: DirHandle): BackupTarget {
   // Picking the backup folder itself again must not nest a second one inside it.
   const dir = async () =>
@@ -157,7 +180,7 @@ function folderTarget(root: DirHandle): BackupTarget {
     async list() {
       const out = [];
       for await (const h of (await dir()).values())
-        if (h.kind === 'file' && h.name.endsWith('.zip'))
+        if (h.kind === 'file' && isBackupName(h.name))
           out.push({ name: h.name, size: (await h.getFile()).size });
       return out;
     },
@@ -177,14 +200,21 @@ function folderTarget(root: DirHandle): BackupTarget {
   };
 }
 
+const nameOf = (where: BackupPlace | null | undefined) =>
+  typeof where === 'string' ? where : (where?.name ?? null);
+
+const defaultPlace = async (): Promise<string | null> =>
+  platform === 'desktop' ? (await import('@/platform/desktop')).defaultBackupFolder() : null;
+
 async function target(): Promise<BackupTarget> {
-  if (platform === 'desktop') return (await import('@/platform/desktop')).backupTarget;
-  return folderTarget(picked!);
+  if (typeof place === 'string') return (await import('@/platform/desktop')).backupTarget(place);
+  return folderTarget(place!);
 }
 
 async function allowed(ask: boolean): Promise<boolean> {
-  if (platform === 'desktop') return true;
-  if (!picked) return false;
+  if (!place) return false;
+  if (typeof place === 'string') return true;
+  const picked: DirHandle = place;
   try {
     const how = ask ? picked.requestPermission : picked.queryPermission;
     return !how || (await how.call(picked, { mode: 'readwrite' })) === 'granted';
@@ -230,17 +260,20 @@ async function backUp(force: boolean): Promise<void> {
     const file = fileName(ws, now);
     const out = await to.open(file);
     let result;
+    let size: number;
     try {
-      result = await writeZip(ws, null, drafts, (chunk) => out.write(chunk));
+      const lock = secret && encryptor(secret, (chunk) => out.write(chunk));
+      result = await writeZip(ws, null, drafts, (chunk) => (lock ?? out).write(chunk));
       if (result.missing.length && !result.items)
         throw new Error('None of the files could be read.');
+      size = lock ? await lock.close() : result.bytes;
       await out.close();
     } catch (err) {
       await out.abort().catch(() => {});
       throw err;
     }
     const written = await to.list();
-    if (written.find((f) => f.name === file)?.size !== result.bytes) {
+    if (written.find((f) => f.name === file)?.size !== size) {
       await to.remove(file).catch(() => {});
       throw new Error('The backup file was not complete on disk.');
     }
@@ -249,7 +282,7 @@ async function backUp(force: boolean): Promise<void> {
       ...before,
       at: now.getTime(),
       file,
-      size: result.bytes,
+      size,
       print,
       missing: result.missing,
     });
@@ -282,6 +315,7 @@ function tell(key: string, show: () => void) {
   show();
 }
 
+const OFFERED = 'mydoc:backup-offered';
 const REMINDED = 'mydoc:backup-reminded';
 
 function remind(ws: Workspace, info: BackupInfo) {
@@ -343,19 +377,23 @@ export const backup = {
   watch(): () => void {
     let stopped = false;
     const id = workspace()?.id;
-    set({ folder: null, state: 'idle', error: undefined, info: {} });
+    set({ folder: null, encrypted: false, state: 'idle', error: undefined, info: {} });
     retryAt = 0;
     void (async () => {
       const store = await db();
-      const [where, info] = await Promise.all([
-        store.get(STORE, 'folder') as Promise<DirHandle | true | undefined>,
+      const [stored, key, info] = await Promise.all([
+        store.get(STORE, 'folder') as Promise<BackupPlace | true | undefined>,
+        store.get(STORE, 'key') as Promise<BackupKey | undefined>,
         store.get(STORE, `ws:${id}`) as Promise<BackupInfo | undefined>,
       ]);
+      // The desktop app stored only "on" before the folder could be chosen.
+      const where = stored === true ? await defaultPlace() : stored;
       if (stopped) return;
-      picked = where && where !== true ? where : null;
+      place = where ?? null;
+      secret = key ?? null;
       set({ info: info ?? {} });
       if (!where) return;
-      set({ folder: picked?.name ?? BACKUP_FOLDER });
+      set({ folder: nameOf(place), encrypted: !!secret });
       if (!(await allowed(false)) && !stopped) set({ state: 'needs-permission' });
     })().catch((err) => console.error('Backup settings could not be read', err));
     // Not at once: opening the app comes first.
@@ -368,26 +406,83 @@ export const backup = {
     };
   },
 
-  /** Turns automatic backup on (asking for a folder in the browser) and makes the first one. Needs a click. */
-  async setUp(): Promise<void> {
+  /** Asks for the folder and the password; also to change them later. */
+  setUp: () => dialogs.backupSetup(),
+
+  /** Asks once per device, when there is something to protect. Skipping it is final. */
+  async offer(): Promise<void> {
+    const ws = workspace();
+    if (!ws || !canBackUpAutomatically() || prefs.get(OFFERED, false)) return;
+    // Backups set up before there were passwords are asked for one, too.
+    if (await (await db()).get(STORE, 'key')) return;
+    // A first visit is still putting the guides in place.
+    if (useApp.getState().phase !== 'ready') return;
+    // Nothing of the person's own yet: trying the app comes first.
+    const seededAt = prefs.get(SEEDED_AT_KEY, 0);
+    if (ws.tree.liveEntries().every((e) => e.createdAt <= seededAt)) return;
+    if (useDialogs.getState().stack.length) return;
+    prefs.set(OFFERED, true);
+    await backup.setUp();
+  },
+
+  /** Lets the person choose a folder. Null if they cancelled. Needs a click. */
+  async pick(): Promise<BackupPlace | null> {
+    if (platform === 'desktop') return (await import('@/platform/desktop')).pickFolder();
     try {
-      let where: DirHandle | true = true;
-      if (platform !== 'desktop') {
-        where = await (
-          window as unknown as {
-            showDirectoryPicker(o: object): Promise<DirHandle>;
-          }
-        ).showDirectoryPicker({ mode: 'readwrite', id: 'mydoc-backup', startIn: 'documents' });
-        picked = where;
-      }
-      await (await db()).put(STORE, where, 'folder');
-      set({ folder: picked?.name ?? BACKUP_FOLDER, state: 'idle', error: undefined });
+      return await (
+        window as unknown as {
+          showDirectoryPicker(o: object): Promise<DirHandle>;
+        }
+      ).showDirectoryPicker({ mode: 'readwrite', id: 'mydoc-backup', startIn: 'documents' });
     } catch (err) {
       if (!(err instanceof DOMException && err.name === 'AbortError'))
         toastError('Unable to use this folder for backups.', err);
-      return;
+      return null;
     }
+  },
+
+  /** The folder in use, or the one the desktop app suggests. */
+  current: async (): Promise<BackupPlace | null> => place ?? (await defaultPlace()),
+
+  /** Every backup from now on goes to `where`, sealed with `password`, starting with one now. */
+  async start(where: BackupPlace, password?: string): Promise<void> {
+    const key = password ? await makeKey(password) : secret;
+    const store = await db();
+    const tx = store.transaction(STORE, 'readwrite');
+    await Promise.all([
+      tx.store.put(where, 'folder'),
+      key ? tx.store.put(key, 'key') : undefined,
+      tx.done,
+    ]);
+    place = where;
+    secret = key;
+    set({ folder: nameOf(where), encrypted: !!key, state: 'idle', error: undefined });
     await backup.now();
+  },
+
+  /**
+   * The zip inside a backup file. The password is asked for unless this device made the
+   * backup with the one it still has. Null if the person gives up.
+   */
+  async open(file: Blob, name: string): Promise<Blob | null> {
+    if (!(await isEncrypted(file))) return file;
+    const zip = secret && (await decrypt(file, secret));
+    if (zip) return zip;
+    for (
+      let label = `Password of "${name}"`;
+      ;
+      label = 'That password does not open it, or the file is damaged. Try again'
+    ) {
+      const password = await dialogs.prompt({
+        title: 'This backup is encrypted',
+        label,
+        type: 'password',
+        confirmLabel: 'Open',
+      });
+      if (password === null) return null;
+      const opened = await decrypt(file, await keyFor(file, password));
+      if (opened) return opened;
+    }
   },
 
   /** Backs up now, asking for permission first if the browser wants it. Needs a click. */
@@ -401,9 +496,12 @@ export const backup = {
   },
 
   async turnOff(): Promise<void> {
-    picked = null;
-    await (await db()).delete(STORE, 'folder');
-    set({ folder: null, state: 'idle', error: undefined });
+    place = null;
+    secret = null;
+    const store = await db();
+    await store.delete(STORE, 'folder');
+    await store.delete(STORE, 'key');
+    set({ folder: null, encrypted: false, state: 'idle', error: undefined });
   },
 
   /** The person exported the whole workspace by hand: no reminder needed for a while. */

@@ -81,7 +81,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lineBreaks: false,
   syncScroll: true,
   tableRowHeight: 'full',
-  liveFolderSync: false,
+  liveFolderSync: true,
   diskDeleteAction: 'remove',
   showAon: true,
   showHudhud: true,
@@ -116,6 +116,9 @@ function load(): Partial<Settings> {
   // Version 5 made Chonkpop the default palette; earlier saves stored the old default
   // ("classic") whether or not it was picked. Keep in step with public/theme-init.js.
   if ((saved.v ?? 1) < 5 && saved.palette === 'classic') saved.palette = 'chonkpop';
+  // Version 6 syncs folders in real time by default; earlier saves stored the old "off"
+  // whether or not it was picked. Folders linked before it ask first (`offerTwoWay`).
+  if ((saved.v ?? 1) < 6) delete saved.liveFolderSync;
   delete saved.v;
   if (saved.palette !== undefined && !isPaletteId(saved.palette)) delete saved.palette;
   if (saved.tableRowHeight !== undefined && !(saved.tableRowHeight in ROW_LINES))
@@ -135,10 +138,10 @@ export const useSettings = create<SettingsState>((set) => ({
   update(patch) {
     set(patch);
     const { update: _u, reset: _r, ...rest } = useSettings.getState();
-    prefs.set(KEY, { ...rest, v: 5 });
+    prefs.set(KEY, { ...rest, v: 6 });
   },
   reset() {
     set(DEFAULT_SETTINGS);
-    prefs.set(KEY, { ...DEFAULT_SETTINGS, v: 5 });
+    prefs.set(KEY, { ...DEFAULT_SETTINGS, v: 6 });
   },
 }));

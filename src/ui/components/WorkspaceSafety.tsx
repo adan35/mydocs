@@ -73,6 +73,7 @@ export function WorkspaceSafety({ only }: { only?: 'unsaved' | 'safe' }) {
   const unsaved = useEditor(
     (s) => Object.values(s.buffers).filter((b) => b.text !== b.savedText).length,
   );
+  const { folder, state } = useBackup();
   const [exporting, setExporting] = useState(false);
   const exportBackup = async () => {
     setExporting(true);
@@ -99,14 +100,27 @@ export function WorkspaceSafety({ only }: { only?: 'unsaved' | 'safe' }) {
           </button>
         </p>
         <BackupAction />
-        <button
-          type="button"
-          className="btn btn-ghost workspace-backup"
-          disabled={exporting}
-          onClick={() => void exportBackup()}
-        >
-          <Download size={16} aria-hidden /> {exporting ? 'Exporting…' : 'Export backup'}
-        </button>
+        {/* With a backup folder, every backup goes there; a plain zip is still in the export menu. */}
+        {folder && state !== 'needs-permission' && state !== 'error' && (
+          <button
+            type="button"
+            className="btn btn-ghost workspace-backup"
+            disabled={state === 'running'}
+            onClick={() => void backup.now()}
+          >
+            <HardDrive size={16} aria-hidden /> Back up now
+          </button>
+        )}
+        {!folder && (
+          <button
+            type="button"
+            className="btn btn-ghost workspace-backup"
+            disabled={exporting}
+            onClick={() => void exportBackup()}
+          >
+            <Download size={16} aria-hidden /> {exporting ? 'Exporting…' : 'Export backup'}
+          </button>
+        )}
       </section>
     );
   return (

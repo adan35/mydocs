@@ -8,6 +8,7 @@
     "core:window:allow-destroy",
     "core:webview:allow-print",
     "dialog:allow-save",
+    "dialog:allow-open",
     "fs:allow-write-file",
     "fs:allow-mkdir",
     "fs:allow-read-dir",

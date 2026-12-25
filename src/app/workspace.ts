@@ -357,7 +357,8 @@ export class Workspace {
     const excess = sorted.length + 1 - MAX_VERSIONS_PER_DOC;
     return {
       putVersions: [version],
-      deleteVersions: excess > 0 ? sorted.slice(0, excess).map((v) => v.id) : [],
+      // The first one is the file as it came in, before My Doc ever wrote it: never dropped.
+      deleteVersions: excess > 0 ? sorted.slice(1, 1 + excess).map((v) => v.id) : [],
     };
   }
 
