@@ -55,3 +55,57 @@ export async function convert<K extends OpName>(
     w.postMessage({ id, op, input });
   });
 }
+
+let background: Worker | null = null;
+let backgroundQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * The same operations in a second worker, for work nobody is waiting for (reading files for
+ * search): opening a document never queues behind it. A file that hangs or crashes the worker
+ * only loses that worker. Calls wait for each other, so a reply can only be for its own file.
+ */
+export function convertInBackground<K extends OpName>(
+  op: K,
+  input: Parameters<Ops[K]>[0],
+  timeoutMs: number,
+): Promise<ReturnType<Ops[K]>> {
+  const run = () => runInBackground(op, input, timeoutMs);
+  const result = backgroundQueue.then(run, run);
+  backgroundQueue = result.catch(() => undefined);
+  return result;
+}
+
+async function runInBackground<K extends OpName>(
+  op: K,
+  input: Parameters<Ops[K]>[0],
+  timeoutMs: number,
+): Promise<ReturnType<Ops[K]>> {
+  if (typeof Worker === 'undefined') return convert(op, input);
+  const w = (background ??= new Worker(new URL('./worker.ts', import.meta.url), {
+    type: 'module',
+  }));
+  return new Promise((resolve, reject) => {
+    const drop = (message: string) => {
+      clearTimeout(timer);
+      w.terminate();
+      background = null;
+      reject(new WorkerLost(message));
+    };
+    const timer = setTimeout(() => drop('Reading the file took too long.'), timeoutMs);
+    w.onmessage = (e: MessageEvent<{ ok: boolean; result?: unknown; error?: string }>) => {
+      clearTimeout(timer);
+      if (e.data.ok) resolve(e.data.result as ReturnType<Ops[K]>);
+      else reject(new Error(e.data.error));
+    };
+    w.onerror = (e) => {
+      e.preventDefault();
+      drop('The converter stopped unexpectedly.');
+    };
+    w.postMessage({ id: 0, op, input });
+  });
+}
+
+/** The worker died or hung; the file itself may be fine. */
+export class WorkerLost extends Error {
+  override name = 'WorkerLost';
+}

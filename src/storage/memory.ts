@@ -45,6 +45,12 @@ class MemoryWorkspaceStore implements WorkspaceStore {
   async setMeta(key: string, value: unknown) {
     this.meta.set(key, value);
   }
+  async listMeta<T>(prefix: string) {
+    return new Map([...this.meta].filter(([k]) => k.startsWith(prefix))) as Map<string, T>;
+  }
+  async deleteMeta(keys: string[]) {
+    for (const k of keys) this.meta.delete(k);
+  }
   close() {}
 }
 

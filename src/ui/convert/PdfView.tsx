@@ -15,7 +15,13 @@ import type { Entry } from '@/domain/types';
 import { ws } from '@/app/app-store';
 import { exportEntry } from '@/app/actions';
 import { canPrint } from '@/platform';
-import { loadPdfJs, pdfAssets } from './pdfjs';
+import { loadPdfJs, pdfAssets } from '@/lib/pdfjs';
+import { pageText } from '@/lib/pdf-text';
+import { fold } from '@/domain/words';
+import { useSearchTarget } from '../document/search-target';
+
+/** Text as it is compared: case, accents and line breaks don't matter. */
+const plain = (s: string) => fold(s).toLowerCase().replace(/\s+/g, ' ').trim();
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 
@@ -147,7 +153,7 @@ export function PdfView({ entry }: { entry: Entry }) {
   }, [doc, bookmarks, page, entry.id, goTo]);
   useEffect(() => () => publishOutline(entry.id, null), [entry.id]);
 
-  const runSearch = async (q: string) => {
+  const runSearch = async (q: string, page?: number) => {
     setQuery(q);
     if (!doc || !q.trim()) {
       setHits([]);
@@ -156,20 +162,28 @@ export function PdfView({ entry }: { entry: Entry }) {
     if (!texts.current) {
       const all: string[] = [];
       for (let i = 1; i <= doc.numPages; i++) {
-        const p = await doc.getPage(i);
-        const tc = await p.getTextContent();
-        all.push(tc.items.map((it) => ('str' in it ? it.str : '')).join(' '));
+        all.push(plain(await pageText(await doc.getPage(i))));
       }
       texts.current = all;
     }
-    const needle = q.trim().toLowerCase();
-    const found = texts.current.flatMap((t, i) =>
-      t.toLowerCase().includes(needle) ? [i + 1] : [],
-    );
+    const needle = plain(q);
+    const found = texts.current.flatMap((t, i) => (t.includes(needle) ? [i + 1] : []));
+    const start = Math.max(0, page ? found.indexOf(page) : 0);
     setHits(found);
-    setHit(0);
-    if (found[0]) goTo(found[0]);
+    setHit(start);
+    // A page asked for is already on screen.
+    if (!page && found[0]) goTo(found[0]);
   };
+
+  // Opened from a search result: show its page with the match marked.
+  const target = useSearchTarget(entry.id);
+  useEffect(() => {
+    if (!doc || !target) return;
+    const page = target.place?.n;
+    if (page) goTo(page);
+    if (target.match) void runSearch(target.match.replace(/\s+/g, ' '), page);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, target]);
 
   const download = () => void exportEntry(entry.id, 'file');
   const print = async () => {
@@ -428,12 +442,9 @@ export function PdfPage({
   useEffect(() => {
     const el = textLayer.current;
     if (!el) return;
-    const needle = query.toLowerCase();
+    const needle = plain(query);
     for (const span of el.querySelectorAll('span'))
-      span.classList.toggle(
-        'pdf-hit',
-        !!needle && (span.textContent ?? '').toLowerCase().includes(needle),
-      );
+      span.classList.toggle('pdf-hit', !!needle && plain(span.textContent ?? '').includes(needle));
   }, [query, layerReady]);
 
   return (

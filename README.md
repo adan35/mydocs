@@ -41,8 +41,8 @@ Your documents stay plain Markdown and text. Everything My Doc adds, like tags a
 **Finding things**
 
 - Quick open (Alt + S) with fuzzy matching on names, paths and tags, ranking exact and prefix matches first and documents you open often or recently higher.
-- Full-text search (Ctrl/Cmd + Shift + F) with typo tolerance, highlighted plain-text snippets, and filters by type, folder, tag and date modified. Opening a result jumps to the first match.
-- Search operators: `"exact phrase"`, `-exclude`, `tag:idea` (or `#idea`), `folder:Projects`, `type:md`, `modified:week`, `created:2026-10`, `modified:>2026-09-01`.
+- Full-text search (Ctrl/Cmd + Shift + F), also **inside PDF, Word, Excel, PowerPoint and OpenDocument files**, with highlighted snippets and filters by type, folder, tag and date modified. Results say which page, slide or sheet and row they are on, and open there. Exact words come first, then other forms (policies → policy); likely typos are listed below as close matches. Accents, curly quotes and number grouping (1,234.50) don't matter. Files are read in the background once and the text stays on the device. Scanned pages (no text layer), locked files and files over 100 MB are only found by name; legacy .doc and .ppt too.
+- Search operators: `"exact phrase"`, `-exclude`, `tag:idea` (or `#idea`), `folder:Projects`, `type:pdf` (or word, excel, slides, md…), `modified:week`, `created:2026-10`, `modified:>2026-09-01`.
 - Command palette (Ctrl/Cmd + K or Ctrl/Cmd + Shift + P) for every command.
 - Saved searches: star a search to keep it above the search page, with operators included, and run it with one click.
 - Home screen with recent documents, favorites and quick actions, and a Writing card: words today against a daily goal (Settings → Writing), the streak, and a 26-week chart. It counts words you add while editing, not imports or long pastes, and stays on the device. A **Getting started** card lists five first steps and ticks them off as you do them (write, link, search, star, install).

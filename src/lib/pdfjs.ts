@@ -16,6 +16,8 @@ export function loadPdfJs(): Promise<PdfJs> {
     lib.GlobalWorkerOptions.workerSrc = worker.default;
     return lib as unknown as PdfJs;
   });
+  // Offline before it was ever cached: the next PDF tries again.
+  pdfjs.catch(() => (pdfjs = null));
   return pdfjs;
 }
 

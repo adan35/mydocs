@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findFirstMatch, markdownToPlainText, SearchIndex } from './search';
+import { findFirstMatch, makeSnippet, markdownToPlainText, SearchIndex } from './search';
 import { Tree } from '@/domain/tree';
 import type { Entry } from '@/domain/types';
 
@@ -96,5 +96,110 @@ describe('search operators', () => {
     expect(ids('token -draft')).toEqual(['b', 'c']);
     expect(ids('token modified:month')).toEqual(['a', 'c']);
     expect(ids('type:md tag:idea')).toEqual(['c']);
+  });
+});
+
+describe('smart matching', () => {
+  const now = Date.now();
+  const docs: Record<string, string> = {
+    'Farm.md': 'cows',
+    'Notes.md': 'Fill in the form today',
+    'Quotes.md': 'She said “refund” and left—quickly…done',
+    'Resume.md': 'Mon résumé et le cafe\u0301',
+    'Policy.md': 'Our company policy on refunds',
+    'Code.md': 'const rateLimit = 5; // C++ and party',
+    'CJK.md': '今天的会议记录',
+    'Urdu.md': 'یہ معاہدہ، ضروری ہے۔',
+    'Bold.md': 'the **signed** contract is\nready now',
+    'Price.md': 'Total due 1,234.50 on invoice INV-2024-001',
+    'Other.md': '1 of 234 pages, 50 items; 2024 plan 001 inv',
+    'Decision.md': 'We decided the budget is 40k',
+    'Untitled 3.md': '# Hiring plan\n\nx',
+    'Noise.md': 'plan the hiring, hiring first, then plan, plan again',
+    'finalreport.txt': 'x',
+    'Long.txt': `${'filler words '.repeat(90_000)}needleword`,
+  };
+  const names = Object.keys(docs);
+  const tree = new Tree(
+    names.map((name) => ({
+      id: name,
+      kind: 'file' as const,
+      parentId: null,
+      name,
+      createdAt: now,
+      updatedAt: now,
+      size: 0,
+    })),
+  );
+  const index = new SearchIndex();
+  for (const n of names) index.upsert(n, n, n, docs[n]!, []);
+  const find = (q: string) => index.search(q, tree);
+  const exact = (q: string) =>
+    find(q)
+      .filter((h) => !h.close)
+      .map((h) => h.id);
+
+  it('puts exact words above lookalikes, and marks those as close', () => {
+    expect(exact('form')).toEqual(['Notes.md']);
+    expect(find('form').map((h) => [h.id, !!h.close])).toContainEqual(['Farm.md', true]);
+    expect(find('budgte').map((h) => [h.id, h.close])).toEqual([['Decision.md', true]]);
+  });
+
+  it.each([
+    ['refund', ['Policy.md', 'Quotes.md']],
+    ['quickly', ['Quotes.md']],
+    ['resume', ['Resume.md']],
+    ['cafe', ['Resume.md']],
+    ['company policies', ['Policy.md']],
+    ['deciding budgets', ['Decision.md']],
+    ['limit', ['Code.md']],
+    ['C++', ['Code.md']],
+    ['会议', ['CJK.md']],
+    ['会议记录', ['CJK.md']],
+    ['ضروری', ['Urdu.md']],
+    ['"signed contract"', ['Bold.md']],
+    ['"contract is ready"', ['Bold.md']],
+    ['"art"', []],
+    ['1234.50', ['Price.md']],
+    ['1,234.5', ['Price.md']],
+    ['what did we decide about the budget', ['Decision.md']],
+    ['needleword', ['Long.txt']],
+    ['report', ['finalreport.txt']],
+    ['code -art', ['Code.md']],
+    ['invoice type:word', []],
+  ])('finds %s', (query, expected) => {
+    const got = exact(query);
+    expect(query === 'C++' ? got.slice(0, 1) : [...got].sort()).toEqual(expected);
+  });
+
+  it('ranks words standing together, in headings and in names, first', () => {
+    expect(exact('hiring plan')).toEqual(['Untitled 3.md', 'Noise.md']);
+    expect(exact('INV-2024-001')[0]).toBe('Price.md');
+  });
+
+  it('shows the snippet as written, and where most of the words are', () => {
+    const cafe = find('cafe')[0]!.snippet!;
+    expect(cafe.highlights.map(([a, b]) => cafe.text.slice(a, b))).toEqual(['café']);
+    const text = `budget ${'x '.repeat(300)}the marketing budget for 2027 ${'y '.repeat(300)}`;
+    expect(makeSnippet(text, ['budget', 'marketing', '2027'])!.text).toContain(
+      'marketing budget for 2027',
+    );
+  });
+
+  it('says which page, sheet and row a match is on', () => {
+    const files = new SearchIndex();
+    const add = (name: string, text: string) => files.upsert(name, name, name, text, []);
+    add('Contract.pdf', 'intro\fterms\fpenalty clause\fend');
+    add('Costs.xlsx', 'Summary\nTotal\fDetail\nItem · Cost\n\nPenalty · 40');
+    const all = new Tree(
+      ['Contract.pdf', 'Costs.xlsx'].map((name) => ({ ...tree.get('Farm.md')!, id: name, name })),
+    );
+    const places = Object.fromEntries(files.search('penalty', all).map((h) => [h.id, h.place]));
+    expect(places).toEqual({
+      'Contract.pdf': { kind: 'page', n: 3 },
+      'Costs.xlsx': { kind: 'sheet', n: 2, name: 'Detail', row: 3 },
+    });
+    expect(files.search('penalty', all).map((h) => h.snippet?.text)).toContain('Penalty · 40');
+    expect(files.search('penalty type:excel', all).map((h) => h.id)).toEqual(['Costs.xlsx']);
   });
 });

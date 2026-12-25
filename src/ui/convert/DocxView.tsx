@@ -9,6 +9,7 @@ import type { ReportData } from '@/lib/convert/doc-ast';
 import { StaticMarkdown, type MediaItem } from './StaticMarkdown';
 import { ReportList } from './ReportList';
 import { publishOutline } from '@/app/outline-store';
+import { showText, useSearchTarget } from '../document/search-target';
 import { textOutline } from '../document/text-outline';
 
 /**
@@ -93,6 +94,11 @@ export function DocxView({ entry, onConvert }: { entry: Entry; onConvert(): void
     });
   }, [entry.id, state.kind, outline, active]);
   useEffect(() => () => publishOutline(entry.id, null), [entry.id]);
+
+  const target = useSearchTarget(entry.id);
+  useEffect(() => {
+    if (state.kind === 'ready' && target?.match) showText(scroller.current, target.match);
+  }, [state.kind, target]);
 
   const hidden =
     state.kind === 'ready'

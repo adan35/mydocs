@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { Place } from './search';
 import type { EntryId } from '@/domain/types';
 import { useApp, ws } from './app-store';
 import { useSettings } from './settings-store';
@@ -36,6 +37,9 @@ export interface FocusRequest {
   id: EntryId;
   /** Search terms: the first match is selected and scrolled into view. */
   find?: string[];
+  /** The search result that was opened: where it is in a file, and its text as written. */
+  place?: Place;
+  match?: string;
   /** Put the cursor at the end (new documents). */
   end?: boolean;
   at: number;
@@ -190,7 +194,7 @@ export const editorActions = {
     if (ws().isEditable(entry)) await loadBuffer(id);
   },
 
-  requestFocus(id: EntryId, opts: { find?: string[]; end?: boolean } = {}) {
+  requestFocus(id: EntryId, opts: Omit<FocusRequest, 'id' | 'at'> = {}) {
     set({ focusRequest: { id, ...opts, at: Date.now() } });
   },
 

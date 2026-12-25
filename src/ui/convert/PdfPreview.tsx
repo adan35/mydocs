@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { loadPdfJs, pdfAssets } from './pdfjs';
+import { loadPdfJs, pdfAssets } from '@/lib/pdfjs';
 import { PdfPage } from './PdfView';
 
 const SHOWN = 3;

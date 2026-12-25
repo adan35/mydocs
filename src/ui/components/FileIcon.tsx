@@ -11,7 +11,7 @@ import {
   type LucideProps,
 } from 'lucide-react';
 import type { Entry } from '@/domain/types';
-import { extensionOf, fileTypeOf } from '@/domain/names';
+import { OFFICE_KINDS, extensionOf, fileTypeOf } from '@/domain/names';
 
 export function FileIcon({
   entry,
@@ -26,8 +26,8 @@ export function FileIcon({
   if (type === 'image') return <FileImage {...p} />;
   if (type === 'pdf') return <FileType2 {...p} />;
   if (ext === 'json') return <FileJson {...p} />;
-  if (ext === 'csv' || ext === 'tsv' || ext === 'unl') return <Sheet {...p} />;
+  if (['csv', 'tsv', 'unl', ...OFFICE_KINDS.excel].includes(ext)) return <Sheet {...p} />;
   if (type === 'code' || type === 'data') return <FileCode2 {...p} />;
-  if (type === 'text') return <FileText {...p} />;
+  if (type === 'text' || OFFICE_KINDS.word.includes(ext)) return <FileText {...p} />;
   return <File {...p} />;
 }

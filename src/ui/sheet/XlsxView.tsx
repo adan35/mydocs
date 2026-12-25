@@ -9,6 +9,7 @@ import { openEntry } from '@/app/actions';
 import { runConversion, saveConversion } from '@/app/convert';
 import { convert } from '@/lib/convert/client';
 import type { ReportData } from '@/lib/convert/doc-ast';
+import { textValue } from '@/lib/convert/workbook';
 import { recalculate } from '@/lib/convert/formula';
 import {
   addSheet,
@@ -55,6 +56,8 @@ import {
   type ColumnFilters,
 } from '@/lib/convert/table-sheet';
 import { PAINT_SCOPES, usePaintScope } from './paint';
+import { fold, phrasePattern } from '@/domain/words';
+import { useSearchTarget } from '../document/search-target';
 import { publishOutline } from '@/app/outline-store';
 import { aonCanSee } from '@/app/aon/tools';
 import type { SheetContext, SheetEdit } from '@/app/aon/sheet';
@@ -158,6 +161,22 @@ export function XlsxView({ entry, onConvert }: { entry: Entry; onConvert(): void
 
   // Save on leave.
   useEffect(() => () => void flush(), [flush]);
+
+  // Opened from a search result: select the cell it is in.
+  const target = useSearchTarget(entry.id);
+  useEffect(() => {
+    if (!wb || !target?.place) return;
+    const { n, row = 1 } = target.place;
+    const cells = wb.sheets[n - 1]?.rows[row - 1] ?? [];
+    const match = phrasePattern(target.match ?? '');
+    const c = cells.findIndex((cell) => match?.test(fold(textValue(cell))));
+    // A filter could be hiding the row.
+    setFiltBySheet(({ [n - 1]: _, ...others }) => others);
+    setSheetIndex(n - 1);
+    setSelection({ r: row - 1, c: Math.max(0, c) });
+    // Only when a result is opened, not again after every edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [!wb, target]);
 
   // Outline: the workbook's sheets.
   useEffect(() => {

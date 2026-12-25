@@ -12,6 +12,8 @@ import { delimitedToSheet, detectDialect, typeTextCells } from './delimited';
 import { recalculate } from './formula';
 import { ConversionReport, type DocAst, type ReportData } from './doc-ast';
 import type { Workbook } from './workbook';
+import { fileText } from '../file-text';
+import type { FileText } from '../office-text';
 
 type PageSize = 'a4' | 'letter';
 
@@ -35,7 +37,7 @@ function writePdf(
  * Reads whatever the file really is, not what its extension says: .xlsx (a zip), .xls (an
  * OLE file) or, as many reporting tools export, plain delimited text named .xls.
  */
-function readSpreadsheet(data: Uint8Array): XlsxReadResult {
+export function readSpreadsheet(data: Uint8Array): XlsxReadResult {
   if (isOleFile(data)) return xlsToWorkbook(data);
   if (data[0] === 0x50 && data[1] === 0x4b) return xlsxToWorkbook(data);
   const head = data.subarray(0, 4096);
@@ -111,6 +113,10 @@ export const ops = {
         'info',
       );
     return { workbook, stale, report: report.toJSON() };
+  },
+  /** The words of an Office file, for search. */
+  fileText(input: { data: Uint8Array; name: string }): FileText {
+    return fileText(input.data, input.name);
   },
   writeXlsx(input: { workbook: Workbook; title?: string }): {
     data: Uint8Array;

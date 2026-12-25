@@ -40,6 +40,9 @@ export function setWriteGuard(fn: () => boolean) {
   writeGuard = fn;
 }
 
+/** False while another browser tab owns the data. */
+export const canWrite = () => writeGuard();
+
 const textBytes = (s: string) => new Blob([s]).size;
 
 /**

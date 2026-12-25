@@ -27,6 +27,9 @@ export interface WorkspaceStore {
   commit(changes: ChangeSet): Promise<void>;
   getMeta<T>(key: string): Promise<T | undefined>;
   setMeta(key: string, value: unknown): Promise<void>;
+  /** Every meta value whose key starts with `prefix`. */
+  listMeta<T>(prefix: string): Promise<Map<string, T>>;
+  deleteMeta(keys: string[]): Promise<void>;
   close(): void;
 }
 

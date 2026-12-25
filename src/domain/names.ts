@@ -138,6 +138,13 @@ export function isMarkdownName(name: string): boolean {
   return fileTypeOf(name) === 'markdown';
 }
 
+/** Office formats by what people call them. `FileType` only says how a file opens. */
+export const OFFICE_KINDS = {
+  word: ['docx', 'doc', 'odt'],
+  excel: ['xlsx', 'xls', 'ods'],
+  slides: ['pptx', 'ppt', 'odp'],
+};
+
 const MIME_BY_EXT: Record<string, string> = {
   md: 'text/markdown',
   markdown: 'text/markdown',
