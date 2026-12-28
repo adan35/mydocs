@@ -339,3 +339,23 @@ test('a comment made in Read view lands on the words that were picked', async ({
   await mode(page, 'Source');
   await expect.poll(() => sourceText(page)).toContain('%%is June right?%%. ==June==%%second%% ok.');
 });
+
+test('the board shows every column at any window size', async ({ page }) => {
+  await importDocs(page, {
+    'A.md': '---\nstatus: Idea\ntags: [a-rather-long-tag-name, another-long-tag]\n---\n',
+    'B.md': '---\nstatus: On hold\n---\n',
+  });
+  await page.evaluate(() => (location.hash = '#/table/board'));
+  for (const width of [1920, 1440, 1280, 1024, 820, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const board = page.getByRole('group', { name: 'Board' });
+    await expect(board.getByRole('region', { name: 'No status' })).toBeVisible();
+    const cut = () =>
+      board.evaluate(
+        (b) =>
+          b.scrollWidth > b.clientWidth ||
+          [...b.children].some((c) => c.getBoundingClientRect().right > innerWidth),
+      );
+    await expect.poll(cut, `at ${width}px`).toBe(false);
+  }
+});
