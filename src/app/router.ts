@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 
+export type TableMode = 'table' | 'board' | 'calendar';
+
 /** Hash routes keep the app a static SPA that works from any host or file. */
 export type Route =
   | { name: 'home' }
@@ -18,8 +20,8 @@ export type Route =
   | { name: 'shared' }
   /** Keep-style notes; `view` picks Reminders, Archive or Trash, `label` one label. */
   | { name: 'notes'; view?: 'reminders' | 'archive' | 'trash'; label?: string }
-  /** Every document with its status, tags and due date. */
-  | { name: 'table' }
+  /** Every document with its status, tags and due date; without `view`, as last shown. */
+  | { name: 'table'; view?: TableMode }
   /** Every checkbox from every document. */
   | { name: 'tasks' }
   /** `id` shows the local graph around one document. */
@@ -70,8 +72,11 @@ export function parseHash(hash: string): Route {
         ? { name: 'notes', view: rest[0] }
         : { name: 'notes' };
     case 'table':
+      return rest[0] === 'table' || rest[0] === 'board' || rest[0] === 'calendar'
+        ? { name: 'table', view: rest[0] }
+        : { name: 'table' };
     case 'tasks':
-      return { name: head };
+      return { name: 'tasks' };
     case 'graph':
       return rest[0] ? { name: 'graph', id: rest[0] } : { name: 'graph' };
     case 'clip':
@@ -113,6 +118,8 @@ export function routeToHash(r: Route): string {
           : '#/notes';
     case 'home':
       return '#/';
+    case 'table':
+      return r.view ? `#/table/${r.view}` : '#/table';
     case 'graph':
       return r.id ? `#/graph/${encodeURIComponent(r.id)}` : '#/graph';
     default:

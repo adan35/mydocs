@@ -56,9 +56,20 @@ import {
   ArrowRight,
   SquareSplitHorizontal,
   Phone,
+  Blocks,
+  Bookmark,
+  Dices,
+  GitCompare,
+  MessageSquarePlus,
+  Presentation,
+  Smile,
+  SquareKanban,
+  Volume2,
 } from 'lucide-react';
 import * as A from '@/app/actions';
 import { toast } from '@/app/toast-store';
+import { changeIcon, compareWith, nameVersion, openRandom } from '@/app/doc-tools';
+import { canReadAloud } from '@/app/read-aloud';
 import { useSprint } from '@/app/sprint';
 import { openAonFile, toggleAon, useAon } from '@/app/aon/chat';
 import { openCapture, openMeeting, openTidy } from '@/app/aon/dialog';
@@ -334,12 +345,36 @@ export function getCommands(): Command[] {
       run: () => navigate({ name: 'table' }),
     },
     {
+      id: 'board-view',
+      title: 'Go to Board',
+      group: 'Navigate',
+      icon: <SquareKanban />,
+      keywords: 'kanban status columns cards table',
+      run: () => navigate({ name: 'table', view: 'board' }),
+    },
+    {
+      id: 'calendar-view',
+      title: 'Go to Calendar',
+      group: 'Navigate',
+      icon: <CalendarDays />,
+      keywords: 'month due dates agenda daily notes table',
+      run: () => navigate({ name: 'table', view: 'calendar' }),
+    },
+    {
       id: 'tasks-view',
       title: 'Go to Tasks',
       group: 'Navigate',
       icon: <ListChecks />,
       keywords: 'todo checklist due today overdue',
       run: () => navigate({ name: 'tasks' }),
+    },
+    {
+      id: 'random',
+      title: 'Open a random document',
+      group: 'Navigate',
+      icon: <Dices />,
+      keywords: 'surprise shuffle rediscover',
+      run: openRandom,
     },
     {
       id: 'graph',
@@ -637,6 +672,30 @@ export function getCommands(): Command[] {
             },
           ]
         : []),
+      ...(ws().isEditable(doc)
+        ? [
+            {
+              id: 'compare',
+              title: 'Compare with another document…',
+              group: 'Document' as const,
+              icon: <GitCompare />,
+              keywords: 'diff difference changes',
+              run: () => void compareWith(doc.id),
+            },
+            ...(canReadAloud
+              ? [
+                  {
+                    id: 'read-aloud',
+                    title: 'Read aloud',
+                    group: 'Document' as const,
+                    icon: <Volume2 />,
+                    keywords: 'listen speak voice audio',
+                    run: () => sendDocCommand('read-aloud'),
+                  },
+                ]
+              : []),
+          ]
+        : []),
       {
         id: 'share-image',
         title: 'Share as image',
@@ -705,6 +764,8 @@ export function getCommands(): Command[] {
         'trim',
       ].includes(tool.id);
       if (tool.group === 'history' || forMd !== md || tool.id === 'find') continue;
+      // It has its own command, which also works while reading.
+      if (tool.id === 'comment') continue;
       cmds.push({
         id: `tool-${tool.id}`,
         title: `${tool.group === 'insert' ? 'Insert' : 'Format'}: ${tool.label}`,
@@ -810,6 +871,55 @@ export function getCommands(): Command[] {
           icon: <History />,
           keywords: 'versions restore compare',
           run: () => void dialogs.history(doc.id),
+        },
+        {
+          id: 'comment',
+          title: 'Comment on selection…',
+          group: 'Document',
+          icon: <MessageSquarePlus />,
+          shortcut: SHORTCUTS.comment,
+          keywords: 'note annotate review remark add',
+          run: () => sendDocCommand('comment'),
+        },
+        {
+          id: 'move-out',
+          title: 'Move selection to a new document…',
+          group: 'Document',
+          icon: <FileOutput />,
+          keywords: 'extract split note refactor',
+          run: () => sendDocCommand('move-out'),
+        },
+        {
+          id: 'save-block',
+          title: 'Save selection as a reusable block…',
+          group: 'Document',
+          icon: <Blocks />,
+          keywords: 'template snippet building block',
+          run: () => sendDocCommand('save-block'),
+        },
+        {
+          id: 'name-version',
+          title: 'Save a named version…',
+          group: 'Document',
+          icon: <Bookmark />,
+          keywords: 'history snapshot checkpoint keep',
+          run: () => void nameVersion(doc.id),
+        },
+        {
+          id: 'slideshow',
+          title: 'Start slideshow',
+          group: 'Document',
+          icon: <Presentation />,
+          keywords: 'slides present presentation full screen',
+          run: () => void dialogs.slides(doc.id),
+        },
+        {
+          id: 'icon',
+          title: 'Change document icon…',
+          group: 'Document',
+          icon: <Smile />,
+          keywords: 'emoji',
+          run: () => void changeIcon(doc.id),
         },
         {
           id: 'save-template',

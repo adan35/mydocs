@@ -7,7 +7,7 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { ArrowDown, ArrowUp, FileText, Rows3, Table2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, CalendarDays, Rows3, SquareKanban, Table2 } from 'lucide-react';
 import { setDocProperty, toggleDocTag, useDocRows, type DocRow } from '@/app/doc-edits';
 import { dialogs } from '@/app/dialog-store';
 import { prefs } from '@/app/prefs';
@@ -20,6 +20,10 @@ import { entryMenu } from '../entry-menu';
 import { relativeTime, useLayout } from '../hooks';
 import { DocPeek, usePeek } from './DocPeek';
 import { dueLabel, dueTone, openDueMenu } from './due';
+import { navigate, type TableMode } from '@/app/router';
+import { FileIcon } from '../components/FileIcon';
+import { BoardView, type BoardColumn } from './BoardView';
+import { CalendarView } from './CalendarView';
 import { Filter, onListKey } from './TasksView';
 import './table-tasks.css';
 
@@ -35,7 +39,13 @@ const COLUMNS = [
 type Column = (typeof COLUMNS)[number][0];
 type GroupBy = 'none' | 'status' | 'folder';
 const GROUPS: Record<GroupBy, string> = { none: 'None', status: 'Status', folder: 'Folder' };
+const MODES: { id: TableMode; label: string; icon: React.ReactNode }[] = [
+  { id: 'table', label: 'Table', icon: <Table2 size={14} aria-hidden /> },
+  { id: 'board', label: 'Board', icon: <SquareKanban size={14} aria-hidden /> },
+  { id: 'calendar', label: 'Calendar', icon: <CalendarDays size={14} aria-hidden /> },
+];
 interface TableState {
+  mode: TableMode;
   sort: Column;
   dir: 1 | -1;
   group: GroupBy;
@@ -88,7 +98,9 @@ type Item = { key: string; index: number; top: number } & (
   { row: DocRow } | { row?: undefined; title: string; count: number }
 );
 
-export function TableView() {
+const isDone = (r: DocRow) => tone(r.status) === 'done';
+
+export function TableView({ mode: asked }: { mode?: TableMode }) {
   const all = useDocRows();
   const { phone } = useLayout();
   const [query, setQuery] = useState('');
@@ -98,6 +110,7 @@ export function TableView() {
     sort: 'edited',
     dir: -1,
     group: 'none',
+    mode: 'table',
     ...prefs.get<Partial<TableState>>(VIEW_KEY, {}),
   }));
   const update = (patch: Partial<TableState>) => {
@@ -105,6 +118,10 @@ export function TableView() {
     prefs.set(VIEW_KEY, next);
     setView(next);
   };
+  const mode = asked ?? view.mode;
+  useEffect(() => {
+    if (mode !== view.mode) update({ mode });
+  });
   const { peek, toggle, close } = usePeek();
 
   const found = useMemo(
@@ -129,7 +146,8 @@ export function TableView() {
     }
     return m;
   }, [all, found]);
-  const active = inUse.has(status) ? status : '';
+  // On the board every status has its column already.
+  const active = mode !== 'board' && inUse.has(status) ? status : '';
   const rows = useMemo(
     () =>
       sortRows(
@@ -152,15 +170,31 @@ export function TableView() {
     .slice(0, MAX_CHIPS)
     .sort((a, b) => rank(a[1].name).localeCompare(rank(b[1].name)));
 
+  const columns = useMemo<BoardColumn[]>(() => {
+    if (mode !== 'board') return [];
+    const all = new Map<string, BoardColumn>();
+    const names = [...STATUSES.map((s) => inUse.get(s.toLowerCase())?.name ?? s)];
+    for (const [key, s] of inUse)
+      if (!names.some((n) => n.toLowerCase() === key)) names.push(s.name);
+    names.sort((a, b) => rank(a).localeCompare(rank(b)));
+    for (const status of [...names, ''])
+      all.set(status.toLowerCase(), { status, kind: tone(status), rows: [] });
+    for (const r of rows) all.get(r.status.toLowerCase())!.rows.push(r);
+    return [...all.values()];
+  }, [mode, inUse, rows]);
+
   const setProp = (r: DocRow, key: 'status' | 'due', value: string, message: string) => {
     if (value !== r[key]) void setDocProperty(r, key, value, message);
   };
+  const setStatusOf = (r: DocRow, s: string) =>
+    setProp(r, 'status', s, s ? `${r.name} is now ${s}` : 'Status removed');
+  const setDueOf = (r: DocRow, due: string) =>
+    setProp(r, 'due', due, due ? `${r.name} is due ${dueLabel(due)}` : 'Date removed');
   const statusMenu = (el: HTMLElement, r: DocRow) => {
     const names = [...STATUSES];
     for (const s of inUse.values())
       if (!names.some((n) => n.toLowerCase() === s.name.toLowerCase())) names.push(s.name);
-    const pick = (s: string) =>
-      setProp(r, 'status', s, s ? `${r.name} is now ${s}` : 'Status removed');
+    const pick = (s: string) => setStatusOf(r, s);
     openMenuAt(
       el,
       [
@@ -238,11 +272,26 @@ export function TableView() {
       <div className="min-w-0 flex-1">
         <Page
           wide
-          title="Table"
+          title={MODES.find((m) => m.id === mode)!.label}
           subtitle={
             rows.length === all.length
               ? `${all.length} ${all.length === 1 ? 'document' : 'documents'}`
               : `${rows.length} of ${all.length} documents`
+          }
+          actions={
+            <div role="group" aria-label="View" className="segmented">
+              {MODES.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  className="tap segment px-2.5"
+                  aria-pressed={mode === m.id}
+                  onClick={() => navigate({ name: 'table', view: m.id }, { replace: true })}
+                >
+                  {m.icon} {m.label}
+                </button>
+              ))}
+            </div>
           }
         >
           <div className="mb-4 flex flex-wrap items-center gap-2">
@@ -252,7 +301,7 @@ export function TableView() {
               role="group"
               aria-label="Status"
             >
-              {chips.map(([key, s]) => (
+              {(mode === 'board' ? [] : chips).map(([key, s]) => (
                 <button
                   key={key}
                   type="button"
@@ -264,27 +313,31 @@ export function TableView() {
                 </button>
               ))}
             </div>
-            <button
-              type="button"
-              className="btn btn-secondary ml-auto"
-              aria-haspopup="menu"
-              onClick={(e) =>
-                openMenuAt(
-                  e.currentTarget,
-                  (Object.keys(GROUPS) as GroupBy[]).map((g) => ({
-                    label: GROUPS[g],
-                    checked: view.group === g,
-                    onSelect: () => update({ group: g }),
-                  })),
-                  'Group by',
-                )
-              }
-            >
-              <Rows3 size={16} aria-hidden /> Group: {GROUPS[view.group]}
-            </button>
+            {mode === 'table' && (
+              <button
+                type="button"
+                className="btn btn-secondary ml-auto"
+                aria-haspopup="menu"
+                onClick={(e) =>
+                  openMenuAt(
+                    e.currentTarget,
+                    (Object.keys(GROUPS) as GroupBy[]).map((g) => ({
+                      label: GROUPS[g],
+                      checked: view.group === g,
+                      onSelect: () => update({ group: g }),
+                    })),
+                    'Group by',
+                  )
+                }
+              >
+                <Rows3 size={16} aria-hidden /> Group: {GROUPS[view.group]}
+              </button>
+            )}
           </div>
 
-          {rows.length === 0 ? (
+          {mode === 'calendar' ? (
+            <CalendarView rows={rows} query={q} isDone={isDone} onOpen={toggle} onDue={setDueOf} />
+          ) : rows.length === 0 ? (
             <EmptyState
               icon={<Table2 />}
               title={all.length ? 'No documents match' : 'No documents yet'}
@@ -293,6 +346,14 @@ export function TableView() {
                 ? `Clear the filter to see all ${all.length}.`
                 : 'Every Markdown document you make or import is listed here.'}
             </EmptyState>
+          ) : mode === 'board' ? (
+            <BoardView
+              columns={columns}
+              open={peek?.id}
+              onOpen={(r, el) => toggle({ id: r.id }, el)}
+              onStatusMenu={statusMenu}
+              onMove={setStatusOf}
+            />
           ) : (
             <div className="card doc-table">
               <div role="table" aria-label="Documents" aria-rowcount={items.length + 1}>
@@ -375,7 +436,10 @@ export function TableView() {
                             title={r.folder ? `${r.folder}/${r.name}` : r.name}
                             onClick={(e) => toggle({ id: r.id }, e.currentTarget)}
                           >
-                            <FileText size={16} className="shrink-0 text-steel" aria-hidden />
+                            <FileIcon
+                              entry={{ kind: 'file', name: `${r.name}.md`, id: r.id }}
+                              className="shrink-0 text-steel"
+                            />
                             <span className="truncate">{r.name}</span>
                           </button>
                         </div>
@@ -416,15 +480,7 @@ export function TableView() {
                             {...cell(
                               r,
                               `Due: ${r.due ? dueLabel(r.due) : 'no date'}. Change`,
-                              (el) =>
-                                openDueMenu(el, r.due, (due) =>
-                                  setProp(
-                                    r,
-                                    'due',
-                                    due,
-                                    due ? `${r.name} is due ${dueLabel(due)}` : 'Date removed',
-                                  ),
-                                ),
+                              (el) => openDueMenu(el, r.due, (due) => setDueOf(r, due)),
                             )}
                             data-tone={kind === 'done' ? undefined : dueTone(r.due)}
                           >

@@ -54,6 +54,10 @@ export type DialogRequest =
   | { kind: 'template'; resolve: (v: string | null) => void }
   | { kind: 'new-document'; last: NewKindId; resolve: (v: NewKindId | null) => void }
   | { kind: 'history'; entryId: EntryId; resolve: (v: void) => void }
+  | { kind: 'pick-document'; title: string; not: EntryId; resolve: (v: EntryId | null) => void }
+  | { kind: 'compare'; a: EntryId; b: EntryId; resolve: (v: void) => void }
+  | { kind: 'icon'; current: string; resolve: (v: string | null) => void }
+  | { kind: 'slides'; entryId: EntryId; resolve: (v: void) => void }
   | { kind: 'shortcuts'; resolve: (v: void) => void }
   | { kind: 'table'; table: Table; isNew: boolean; resolve: (v: Table | null) => void }
   | { kind: 'convert'; entryId: EntryId; to?: FormatId; resolve: (v: void) => void }
@@ -104,6 +108,15 @@ export const dialogs = {
     request<NewKindId | null>((resolve) => ({ kind: 'new-document', last, resolve })),
   history: (entryId: EntryId) =>
     request<void>((resolve) => ({ kind: 'history', entryId, resolve })),
+  /** Resolves to a text document other than `not`, or `null` if cancelled. */
+  pickDocument: (title: string, not: EntryId) =>
+    request<EntryId | null>((resolve) => ({ kind: 'pick-document', title, not, resolve })),
+  compare: (a: EntryId, b: EntryId) =>
+    request<void>((resolve) => ({ kind: 'compare', a, b, resolve })),
+  /** Resolves to an emoji, '' for none, or `null` if cancelled. */
+  icon: (current: string) =>
+    request<string | null>((resolve) => ({ kind: 'icon', current, resolve })),
+  slides: (entryId: EntryId) => request<void>((resolve) => ({ kind: 'slides', entryId, resolve })),
   shortcuts: () => request<void>((resolve) => ({ kind: 'shortcuts', resolve })),
   table: (table: Table, isNew: boolean) =>
     request<Table | null>((resolve) => ({ kind: 'table', table, isNew, resolve })),

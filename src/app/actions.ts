@@ -155,6 +155,14 @@ export function relativeBase(): EntryId | undefined {
  * Copies an entry's path in one of several forms. Browsers never reveal where a file lives on
  * disk, so "absolute" is the path inside My Doc from its root.
  */
+/** `[[Name]]`, or `[[Folder/Name]]` when another document has the same name. */
+export function wikiLinkTo(id: EntryId): string {
+  const { tree } = ws();
+  const base = baseName(tree.get(id)!.name);
+  const clash = tree.liveEntries().some((o) => o.id !== id && baseName(o.name) === base);
+  return `[[${clash ? tree.pathOf(id).replace(/\.md$/i, '') : base}]]`;
+}
+
 export async function copyPath(id: EntryId, kind: CopyPathKind) {
   const tree = ws().tree;
   const e = tree.get(id);
@@ -174,9 +182,7 @@ export async function copyPath(id: EntryId, kind: CopyPathKind) {
     text = relativePath(dirname(tree.pathOf(from)), path);
     what = 'relative path';
   } else if (kind === 'wiki') {
-    const base = baseName(e.name);
-    const clash = tree.liveEntries().some((o) => o.id !== id && baseName(o.name) === base);
-    text = `[[${clash ? path.replace(/\.md$/i, '') : base}]]`;
+    text = wikiLinkTo(id);
     what = 'wiki link';
   }
   try {
@@ -340,23 +346,43 @@ export async function newFromTemplate(parentId: EntryId | null = contextFolderId
   if (id) return newDocument(parentId, id);
 }
 
-/**
- * Today's note (YYYY-MM-DD.md in the daily notes folder), created from the daily template
- * if needed.
- */
-export async function ensureDailyNote(): Promise<{ entry: Entry; created: boolean }> {
-  const date = isoDate();
-  let parentId: EntryId | null = null;
-  const segments = useSettings
+const dailySegments = () =>
+  useSettings
     .getState()
     .dailyFolder.split('/')
     .map((s) => s.trim())
     .filter(Boolean);
-  for (const seg of segments) parentId = (await ws().ensureFolder(parentId, seg)).id;
-  const existing = ws()
-    .tree.childrenOf(parentId)
-    .find((e) => e.kind === 'file' && e.name.toLowerCase() === `${date}.md`);
-  if (existing) return { entry: existing, created: false };
+
+/** The daily notes there are, by day (`YYYY-MM-DD`). */
+export function dailyNotes(): Map<string, EntryId> {
+  const { tree } = ws();
+  let parentId: EntryId | null = null;
+  for (const seg of dailySegments()) {
+    const folder: Entry | undefined = tree
+      .childrenOf(parentId)
+      .find((e) => e.kind === 'folder' && e.name.toLowerCase() === seg.toLowerCase());
+    if (!folder) return new Map();
+    parentId = folder.id;
+  }
+  return new Map(
+    tree
+      .childrenOf(parentId)
+      .filter((e) => e.kind === 'file' && /^\d{4}-\d{2}-\d{2}\.md$/i.test(e.name))
+      .map((e) => [e.name.slice(0, 10), e.id]),
+  );
+}
+
+/**
+ * The note of a day (YYYY-MM-DD.md in the daily notes folder), created from the daily template
+ * if needed.
+ */
+export async function ensureDailyNote(
+  date = isoDate(),
+): Promise<{ entry: Entry; created: boolean }> {
+  let parentId: EntryId | null = null;
+  for (const seg of dailySegments()) parentId = (await ws().ensureFolder(parentId, seg)).id;
+  const existing = dailyNotes().get(date);
+  if (existing) return { entry: ws().get(existing)!, created: false };
   const template = TEMPLATES.find((t) => t.id === 'daily')!;
   const entry = await ws().createFile(
     parentId,
@@ -367,10 +393,10 @@ export async function ensureDailyNote(): Promise<{ entry: Entry; created: boolea
   return { entry, created: true };
 }
 
-/** Opens today's note, creating it if needed. */
-export async function openDailyNote() {
-  return guard("Unable to open today's note.", async () => {
-    const { entry, created } = await ensureDailyNote();
+/** Opens the note of a day (today's by default), creating it if needed. */
+export async function openDailyNote(date?: string) {
+  return guard('Unable to open the daily note.', async () => {
+    const { entry, created } = await ensureDailyNote(date);
     if (created) {
       if (entry.parentId) appActions.setExpanded(entry.parentId, true);
       if (useSettings.getState().defaultViewMode === 'preview')

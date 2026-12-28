@@ -145,7 +145,7 @@ function RouteView() {
     case 'table':
       return (
         <Suspense fallback={<DocumentFallback />}>
-          <TableView />
+          <TableView mode={route.view} />
         </Suspense>
       );
     case 'tasks':

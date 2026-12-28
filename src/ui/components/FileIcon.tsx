@@ -10,16 +10,28 @@ import {
   Sheet,
   type LucideProps,
 } from 'lucide-react';
-import type { Entry } from '@/domain/types';
+import type { Entry, EntryId } from '@/domain/types';
+import { useApp } from '@/app/app-store';
 import { OFFICE_KINDS, extensionOf, fileTypeOf } from '@/domain/names';
 
 export function FileIcon({
   entry,
   open,
   ...props
-}: { entry: Pick<Entry, 'kind' | 'name'>; open?: boolean } & LucideProps) {
+}: { entry: Pick<Entry, 'kind' | 'name'> & { id?: EntryId }; open?: boolean } & LucideProps) {
+  const emoji = useApp((s) => (entry.id && s.session?.knowledge.propsOf(entry.id)?.icon) || '');
   const p = { size: 16, strokeWidth: 1.75, 'aria-hidden': true, ...props };
   if (entry.kind === 'folder') return open ? <FolderOpen {...p} /> : <Folder {...p} />;
+  if (emoji)
+    return (
+      <span
+        aria-hidden
+        className={`inline-flex items-center justify-center leading-none ${props.className ?? ''}`}
+        style={{ width: p.size, height: p.size, fontSize: Number(p.size) * 0.95 }}
+      >
+        {emoji}
+      </span>
+    );
   const type = fileTypeOf(entry.name);
   const ext = extensionOf(entry.name);
   if (type === 'markdown') return <FileText {...p} />;

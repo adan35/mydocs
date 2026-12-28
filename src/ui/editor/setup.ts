@@ -51,12 +51,15 @@ import { editorActions } from '@/app/editor-store';
 import { resolveWikiTarget } from '@/app/wiki';
 import { markdownHighlight } from './highlight';
 import { slashCompletion } from './slash';
+import { dateCompletion } from './dates';
 import { aonCompletion, aonExtension } from '@/app/aon/inline';
 import { insertCodeBlock, insertLink, insertText, toggleLinePrefix, toggleWrap } from './commands';
 
 /** `==Highlight==` in Markdown: the parser has no node for it, so it's marked by text. */
 const HIGHLIGHT_RE = /(^|[^=\w])==([^=\n]+?)==(?!=)/g;
 const highlightMark = Decoration.mark({ class: 'cm-md-highlight' });
+const COMMENT_RE = /%%.+?%%/g;
+const commentMark = Decoration.mark({ class: 'cm-md-comment' });
 const highlightPlugin = ViewPlugin.fromClass(
   class {
     decos: DecorationSet;
@@ -74,6 +77,8 @@ const highlightPlugin = ViewPlugin.fromClass(
           const start = r.from + m.index + m[1]!.length;
           builder.push(highlightMark.range(start, start + m[0].length - m[1]!.length));
         }
+        for (const m of text.matchAll(COMMENT_RE))
+          builder.push(commentMark.range(r.from + m.index, r.from + m.index + m[0].length));
       }
       return Decoration.set(builder, true);
     }
@@ -479,7 +484,7 @@ export function configureLanguage(view: EditorView, fileName: string) {
         markdown({ base: markdownLanguage, codeLanguages: languages, addKeymap: true }),
         highlightPlugin,
         autocompletion({
-          override: [wikiAndTagCompletion, slashCompletion, aonCompletion],
+          override: [wikiAndTagCompletion, slashCompletion, dateCompletion, aonCompletion],
           icons: false,
         }),
         dedupeListMarker,

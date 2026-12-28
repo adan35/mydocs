@@ -12,6 +12,11 @@ export type DocCommand =
   | 'focus-editor'
   | 'insert-table'
   | 'panel-sheet'
+  /** Tools for the selected text. */
+  | 'comment'
+  | 'move-out'
+  | 'save-block'
+  | 'read-aloud'
   /** Opens the share-image card for the selection or the block at the caret. */
   | 'share-image'
   | `edit:${EditAction}`

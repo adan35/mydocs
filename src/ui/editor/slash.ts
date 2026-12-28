@@ -7,10 +7,15 @@ import {
   type CompletionResult,
 } from '@codemirror/autocomplete';
 import { extractHeadings } from '@/domain/outline';
-import { isoDate } from '@/domain/templates';
+import { stripFrontMatter } from '@/domain/frontmatter';
+import { baseName } from '@/domain/names';
+import { expandTemplate, isoDate } from '@/domain/templates';
+import { workspaceTemplates } from '@/app/actions';
+import { ws } from '@/app/app-store';
+import { docIdFacet } from '@/app/doc-model';
 import { syntaxTree } from '@codemirror/language';
 import { fuzzyScore } from '../components/fuzzy';
-import { insertTable } from './commands';
+import { insertTable, insertText } from './commands';
 
 interface SlashItem {
   label: string;
@@ -28,8 +33,8 @@ interface SlashItem {
 
 const time = () => new Date().toTimeString().slice(0, 5);
 
-/** Escapes text for use inside a snippet template. */
-const literal = (s: string) => s.replace(/[$#{}\\]/g, (c) => `\\${c}`);
+/** Escapes text for use inside a snippet template, which only unescapes braces. */
+const literal = (s: string) => s.replace(/[{}]/g, (c) => `\\${c}`);
 
 function tableOfContents(view: EditorView): string {
   const headings = extractHeadings(view.state.doc.toString());
@@ -184,6 +189,20 @@ export const SLASH_ITEMS: SlashItem[] = [
   },
 ];
 
+/** The documents of the Templates folder, to insert whole. */
+const savedBlocks = () =>
+  workspaceTemplates().map((t): SlashItem => ({
+    label: t.name,
+    detail: 'Your template',
+    block: true,
+    template: '',
+    action: (view) => {
+      const title = baseName(ws().get(view.state.facet(docIdFacet))?.name ?? '');
+      const body = stripFrontMatter(t.body).body.replace(/\r\n/g, '\n');
+      insertText(view, expandTemplate(body.trim(), { title }));
+    },
+  }));
+
 function apply(item: SlashItem) {
   return (view: EditorView, completion: Completion, from: number, to: number) => {
     const slash = from - 1;
@@ -227,12 +246,15 @@ export function slashCompletion(ctx: CompletionContext): CompletionResult | null
   const query = ctx.state.sliceDoc(slash + 1, ctx.pos);
   // A space right after "/" means the user is just writing a slash.
   if (query.startsWith(' ') || inCode(ctx, slash)) return null;
-  const scored = SLASH_ITEMS.map((item, i) => {
-    const byLabel = fuzzyScore(query, item.label);
-    const byKeyword = !byLabel && query && item.keywords ? fuzzyScore(query, item.keywords) : null;
-    const score = byLabel ? byLabel.score : byKeyword ? byKeyword.score - 400 : null;
-    return { item, i, score };
-  }).filter((x) => x.score !== null);
+  const scored = [...SLASH_ITEMS, ...savedBlocks()]
+    .map((item, i) => {
+      const byLabel = fuzzyScore(query, item.label);
+      const byKeyword =
+        !byLabel && query && item.keywords ? fuzzyScore(query, item.keywords) : null;
+      const score = byLabel ? byLabel.score : byKeyword ? byKeyword.score - 400 : null;
+      return { item, i, score };
+    })
+    .filter((x) => x.score !== null);
   if (!scored.length) return null;
   if (query) scored.sort((a, b) => b.score! - a.score! || a.i - b.i);
   return {
@@ -249,7 +271,7 @@ export function slashCompletion(ctx: CompletionContext): CompletionResult | null
   };
 }
 
-function inCode(ctx: CompletionContext, pos: number): boolean {
+export function inCode(ctx: CompletionContext, pos: number): boolean {
   const start = syntaxTree(ctx.state).resolveInner(pos, -1);
   for (let node: typeof start | null = start; node; node = node.parent) {
     if (/^(FencedCode|CodeBlock|InlineCode|CodeText|HTMLBlock|CommentBlock)$/.test(node.name))

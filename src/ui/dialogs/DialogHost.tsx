@@ -9,10 +9,13 @@ import { Dialog } from '../components/Dialog';
 import { FileIcon } from '../components/FileIcon';
 import { useTree } from '../hooks';
 import { BackupSetupDialog } from './BackupSetupDialog';
+import { CompareDialog } from './CompareDialog';
+import { IconDialog } from './IconDialog';
+import { PickDocumentDialog } from './PickDocumentDialog';
 import { HistoryDialog } from './HistoryDialog';
 import { ShortcutsDialog } from './ShortcutsDialog';
 import { TableDialog } from './TableDialog';
-import { ConvertDialog, FormatsDialog } from '../lazy-views';
+import { ConvertDialog, FormatsDialog, SlideShow } from '../lazy-views';
 import { ShareDialog } from '../share/ShareDialog';
 import { SharedHistoryDialog } from '../share/SharedHistoryDialog';
 
@@ -43,6 +46,14 @@ function DialogFor({ req }: { req: DialogRequest }) {
       return <NewDocumentDialog last={req.last} onPick={req.resolve} />;
     case 'history':
       return <HistoryDialog entryId={req.entryId} onClose={() => req.resolve()} />;
+    case 'pick-document':
+      return <PickDocumentDialog title={req.title} not={req.not} onPick={req.resolve} />;
+    case 'compare':
+      return <CompareDialog a={req.a} b={req.b} onClose={() => req.resolve()} />;
+    case 'icon':
+      return <IconDialog current={req.current} onPick={req.resolve} />;
+    case 'slides':
+      return <SlideShow entryId={req.entryId} onClose={() => req.resolve()} />;
     case 'shortcuts':
       return <ShortcutsDialog onClose={() => req.resolve()} />;
     case 'table':

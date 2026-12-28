@@ -6,13 +6,22 @@ import {
   FileText,
   ListChecks,
   Plus,
+  Repeat2,
   Search,
   X,
 } from 'lucide-react';
-import { addTask, setTaskDue, tickTask, useTasks, type DocTask } from '@/app/doc-edits';
+import {
+  addTask,
+  setTaskDue,
+  setTaskRepeat,
+  tickTask,
+  useTasks,
+  type DocTask,
+} from '@/app/doc-edits';
 import { prefs } from '@/app/prefs';
 import { useApp, ws } from '@/app/app-store';
 import { isoDate } from '@/domain/templates';
+import { readTask } from '@/domain/when';
 import { EmptyState, Page } from '../components/Page';
 import { DocPeek, usePeek } from './DocPeek';
 import { atNoon, dayFrom, dueLabel, dueTone, openDueMenu } from './due';
@@ -147,9 +156,16 @@ export function TasksView() {
           className="due-btn task-due"
           data-tone={ticked ? undefined : dueTone(t.due)}
           data-empty={!t.due || undefined}
-          aria-label={`Due: ${t.due ? dueLabel(t.due) : 'no date'}. Change`}
-          onClick={(e) => openDueMenu(e.currentTarget, t.due, (to) => plan(t, to))}
+          aria-label={`Due: ${t.due ? dueLabel(t.due) : 'no date'}${t.repeat ? `, repeats ${t.repeat}` : ''}. Change`}
+          title={t.repeat ? `Repeats ${t.repeat}` : undefined}
+          onClick={(e) =>
+            openDueMenu(e.currentTarget, t.due, (to) => plan(t, to), {
+              current: t.repeat,
+              onPick: (r) => r !== t.repeat && void setTaskRepeat(t, r),
+            })
+          }
         >
+          {t.repeat && <Repeat2 size={14} aria-hidden />}
           {t.due ? dueLabel(t.due) : 'Add date'}
         </button>
       </li>
@@ -342,18 +358,28 @@ function QuickAdd({ day, onAdded }: { day: string; onAdded(due: string): void })
   const [picked, setPicked] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   // A task added while looking at one day belongs to that day.
-  useEffect(() => setPicked(null), [day]);
-  const due = picked ?? (day || isoDate());
+  useEffect(() => {
+    setPicked(null);
+    setRepeats(null);
+  }, [day]);
+  const [repeats, setRepeats] = useState<string | null>(null);
+  // Dates typed at the end ("Pay rent friday every month"), until one is picked by hand.
+  const typed = readTask(text, isoDate());
+  const byHand = picked !== null || repeats !== null;
+  const value = byHand ? text.trim() : typed.text;
+  const due = picked ?? ((!byHand && typed.due) || day || isoDate());
+  const repeat = byHand ? (repeats ?? '') : typed.repeat;
   return (
     <form
       className="card quick-add"
       onSubmit={async (e) => {
         e.preventDefault();
-        const value = text.trim();
         if (!value) return;
         setText('');
-        if (await addTask(value, due)) onAdded(due);
-        else setText((t) => t || value);
+        setPicked(null);
+        setRepeats(null);
+        if (await addTask(value, due, repeat)) onAdded(due);
+        else setText((t) => t || text);
       }}
     >
       <Plus size={18} className="shrink-0 text-steel" aria-hidden />
@@ -361,7 +387,7 @@ function QuickAdd({ day, onAdded }: { day: string; onAdded(due: string): void })
         ref={input}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder="Add a task to today's note"
+        placeholder="Add a task, like: Pay rent friday every month"
         aria-label="New task"
         autoComplete="off"
       />
@@ -370,10 +396,31 @@ function QuickAdd({ day, onAdded }: { day: string; onAdded(due: string): void })
         className="due-btn"
         data-tone={dueTone(due)}
         data-empty={!due || undefined}
-        aria-label={`Due: ${due ? dueLabel(due) : 'no date'}. Change`}
-        onClick={(e) => openDueMenu(e.currentTarget, due, setPicked)}
+        aria-label={`Due: ${due ? dueLabel(due) : 'no date'}${repeat ? `, repeats ${repeat}` : ''}. Change`}
+        onClick={(e) =>
+          openDueMenu(
+            e.currentTarget,
+            due,
+            (d) => {
+              setPicked(d);
+              setRepeats(repeat);
+            },
+            {
+              current: repeat,
+              onPick: (r) => {
+                setPicked(due);
+                setRepeats(r);
+              },
+            },
+          )
+        }
       >
         <CalendarDays size={15} aria-hidden /> {due ? dueLabel(due) : 'No date'}
+        {repeat && (
+          <>
+            <Repeat2 size={14} aria-hidden /> {repeat}
+          </>
+        )}
       </button>
     </form>
   );

@@ -34,8 +34,22 @@ export function dueLabel(due: string): string {
 export const dueTone = (due: string) =>
   !asDate(due) ? undefined : due < isoDate() ? 'late' : due === isoDate() ? 'today' : undefined;
 
-/** Quick picks for a due date. `onPick('')` removes it. */
-export function openDueMenu(el: HTMLElement, current: string, onPick: (due: string) => void) {
+const REPEATS = [
+  'every day',
+  'every weekday',
+  'every week',
+  'every 2 weeks',
+  'every month',
+  'every year',
+];
+
+/** Quick picks for a due date, and (for tasks) a repeat. `onPick('')` removes it. */
+export function openDueMenu(
+  el: HTMLElement,
+  current: string,
+  onPick: (due: string) => void,
+  repeat?: { current: string; onPick(repeat: string): void },
+) {
   const monday = [2, 3, 4, 5, 6, 7, 8].map(dayFrom).find((d) => atNoon(d).getDay() === 1)!;
   const pick = (label: string, day: string) => ({
     label,
@@ -68,6 +82,22 @@ export function openDueMenu(el: HTMLElement, current: string, onPick: (due: stri
             .then((v) => v && onPick(v)),
       },
       ...(current ? [{ label: 'No date', onSelect: () => onPick('') }] : []),
+      ...(repeat
+        ? [
+            'separator' as const,
+            {
+              label: 'Repeat',
+              submenu: [
+                ...new Set([...REPEATS, ...(repeat.current ? [repeat.current] : [])]),
+                '',
+              ].map((r) => ({
+                label: r ? r[0]!.toUpperCase() + r.slice(1) : 'Never',
+                checked: r === repeat.current,
+                onSelect: () => repeat.onPick(r),
+              })),
+            },
+          ]
+        : []),
     ],
     'Due date',
   );

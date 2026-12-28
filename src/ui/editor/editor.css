@@ -107,6 +107,10 @@
   color: var(--mark-ink);
   border-radius: 2px;
 }
+.cm-md-comment {
+  color: var(--steel);
+  font-style: italic;
+}
 .cm-md-em {
   font-style: italic;
 }
