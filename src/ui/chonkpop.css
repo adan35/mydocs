@@ -50,7 +50,7 @@
 
     /* Buttons: fat pills that sink into their shadow and spring back. */
     html[data-palette='chonkpop'] .btn {
-      border: 3px solid var(--cp-frame);
+      border: var(--cp-width) solid var(--cp-edge);
       border-radius: 999px;
       padding: 0 16px;
       box-shadow: 4px 4px 0 0 var(--cp-shadow);
@@ -74,7 +74,7 @@
     }
     html[data-palette='chonkpop'] .btn-secondary {
       background: var(--cp-card);
-      border-color: var(--cp-frame);
+      border-color: var(--cp-edge);
     }
     html[data-palette='chonkpop'] .btn-secondary:hover:not(:disabled) {
       background: var(--cp-card);
@@ -100,7 +100,7 @@
     }
     /* The New button in the sidebar is the screen's one pink action. */
     html[data-palette='chonkpop'] .sidebar-new {
-      border: 3px solid var(--cp-frame);
+      border: var(--cp-width) solid var(--cp-edge);
       border-radius: 999px;
       box-shadow: 3px 3px 0 0 var(--cp-shadow);
       font-weight: 700;
@@ -121,10 +121,22 @@
       outline-offset: 2px;
     }
 
+    /* Dark: the pink action has no outline and stands on its own deeper pink. */
+    html[data-palette='chonkpop'][data-theme='dark'] :is(.btn-primary, .sidebar-new) {
+      --cp-shadow: #8a2f66;
+      border-color: var(--primary-solid);
+    }
+    html[data-palette='chonkpop'][data-theme='dark'] .btn-primary:disabled {
+      border-color: var(--cp-edge);
+    }
+    html[data-palette='chonkpop'][data-theme='dark'] .btn-secondary:hover:not(:disabled) {
+      background: var(--surface);
+    }
+
     /* Segments and switches: a framed pill as tall as a button; what is on is blurple. */
     html[data-palette='chonkpop'] .segmented {
       padding: 2px;
-      border: 3px solid var(--cp-frame);
+      border: var(--cp-width) solid var(--cp-edge);
       border-radius: 999px;
       background: var(--cp-card);
     }
@@ -141,7 +153,7 @@
     html[data-palette='chonkpop'] .switch-track {
       width: 44px;
       height: 24px;
-      border: 3px solid var(--cp-frame);
+      border: 3px solid var(--cp-edge);
       background: var(--cp-card);
     }
     html[data-palette='chonkpop'] .switch-knob {
@@ -161,12 +173,12 @@
 
     /* Fields: thick frame, no shadow; focus is an outline outside the frame. */
     html[data-palette='chonkpop'] .input {
-      border: 3px solid var(--cp-frame);
+      border: var(--cp-width) solid var(--cp-edge);
       border-radius: 12px;
       background-color: var(--cp-card);
     }
     html[data-palette='chonkpop'] .input:focus {
-      border-color: var(--cp-frame);
+      border-color: var(--cp-edge);
       box-shadow: none;
       outline: 3px solid var(--focus);
       outline-offset: 2px;
@@ -179,7 +191,7 @@
     /* Surfaces: cards and floating layers get the frame and a hard shadow. */
     html[data-palette='chonkpop'] .card {
       background: var(--cp-card);
-      border: 3px solid var(--cp-frame);
+      border: var(--cp-width) solid var(--cp-frame);
       border-radius: 16px;
       box-shadow: 6px 6px 0 0 var(--cp-shadow);
     }
@@ -196,7 +208,7 @@
     }
     html[data-palette='chonkpop'] .popover {
       background-color: var(--cp-card);
-      border: 3px solid var(--cp-frame);
+      border: var(--cp-width) solid var(--cp-frame);
       border-radius: 12px;
       box-shadow: 6px 6px 0 0 var(--cp-shadow);
     }
@@ -230,6 +242,11 @@
       color: var(--ink);
       font-weight: 700;
     }
+    /* Dark: tints carry these; an outline on each would be noise. */
+    html[data-palette='chonkpop'][data-theme='dark'] :is(.tag-chip, .status-pill) {
+      border-color: transparent;
+      font-weight: 600;
+    }
   }
 
   /* Unlayered: these must beat Tailwind utilities and unlayered sheet styles. */
@@ -245,6 +262,9 @@
   html[data-palette='chonkpop'] [role='dialog'].popover h2 {
     font-weight: 700;
     font-size: 18px;
+  }
+  html[data-palette='chonkpop'][data-theme='dark'] .nav-item[aria-current='page'] svg {
+    color: var(--primary);
   }
   html[data-palette='chonkpop'] .menu-item:hover *,
   html[data-palette='chonkpop'] .menu-item[data-active='true'] *,

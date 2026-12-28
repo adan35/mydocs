@@ -173,6 +173,19 @@
 [data-theme='dark'] .status-tag[data-kind='done'] {
   --kind: #35560f;
 }
+/* Chonkpop dark: deep tints with coloured text, so a column of statuses stays calm. */
+html[data-palette='chonkpop'][data-theme='dark'] .status-tag[data-kind='progress'] {
+  --kind: #1d3052;
+  color: #a9ccff;
+}
+html[data-palette='chonkpop'][data-theme='dark'] .status-tag[data-kind='wait'] {
+  --kind: #41301a;
+  color: #ffd08f;
+}
+html[data-palette='chonkpop'][data-theme='dark'] .status-tag[data-kind='done'] {
+  --kind: #1b3a2c;
+  color: #98e3b8;
+}
 .doc-progress {
   display: inline-flex;
   align-items: center;
@@ -589,11 +602,11 @@ html[data-palette='chonkpop'] .day[aria-pressed='true'] {
   }
 }
 html[data-palette='chonkpop'] .peek {
-  border-width: 3px;
+  border-width: var(--cp-width);
   border-color: var(--cp-frame);
 }
 @media (min-width: 768px) {
   html[data-palette='chonkpop'] .peek {
-    border-width: 0 0 0 3px;
+    border-width: 0 0 0 var(--cp-width);
   }
 }
