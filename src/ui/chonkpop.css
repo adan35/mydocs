@@ -230,6 +230,15 @@
       color: var(--ink);
       font-weight: 700;
     }
+    /* Dark: controls are wells cut into the charcoal. The hairline inside the black frame is what
+       makes the edge visible (3:1). */
+    html[data-palette='chonkpop'][data-theme='dark'] :is(.input, .segmented, .switch-track) {
+      background-color: var(--sidebar);
+      box-shadow: inset 0 0 0 1px var(--cp-edge);
+    }
+    html[data-palette='chonkpop'][data-theme='dark'] .btn-secondary:hover:not(:disabled) {
+      background: var(--surface);
+    }
   }
 
   /* Unlayered: these must beat Tailwind utilities and unlayered sheet styles. */
@@ -245,6 +254,13 @@
   html[data-palette='chonkpop'] [role='dialog'].popover h2 {
     font-weight: 700;
     font-size: 18px;
+  }
+  /* Tag ink is dark, for yellow stickers; tag names without one need light text. */
+  html[data-palette='chonkpop'][data-theme='dark'] .text-tag-ink {
+    color: var(--charcoal);
+  }
+  html[data-palette='chonkpop'][data-theme='dark'] .nav-item[aria-current='page'] svg {
+    color: var(--primary);
   }
   html[data-palette='chonkpop'] .menu-item:hover *,
   html[data-palette='chonkpop'] .menu-item[data-active='true'] *,
