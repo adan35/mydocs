@@ -47,6 +47,19 @@ export class UserState implements DurableObject {
             .sort((a, c) => c.at - a.at),
         );
       }
+      // Bytes and monthly uploads of shared files, per owner and (under a name no email can have) in total.
+      case '/files/add': {
+        const used = (await s.get<number>('files')) ?? 0;
+        const next = Math.max(0, used + Number(b.delta));
+        const uploads = `uploads:${monthKey()}`;
+        const done = (await s.get<number>(uploads)) ?? 0;
+        const ok =
+          (Number(b.delta) <= 0 || next <= Number(b.limit)) &&
+          (!b.uploads || done < Number(b.uploads));
+        if (ok) await s.put('files', next);
+        if (ok && b.uploads) await s.put(uploads, done + 1);
+        return json({ ok });
+      }
       case '/ai/usage': {
         const used = (await s.get<number>(`ai:${monthKey()}`)) ?? 0;
         return json({ used, resetsAt: nextMonthStart() });

@@ -24,7 +24,7 @@ export const useCollab = create<{ live: Record<EntryId, LiveState> }>(() => ({ l
 
 /** True while a shared document can't be edited: viewing only, or not connected right now. */
 export function useReadOnly(id: EntryId): boolean {
-  const bound = useShares((s) => !!s.bindings[id]);
+  const bound = useShares((s) => !!s.bindings[id] && !s.bindings[id].file);
   const live = useCollab((s) => s.live[id]);
   return cloudAvailable && bound && !(live?.status === 'live' && live.role !== 'view');
 }

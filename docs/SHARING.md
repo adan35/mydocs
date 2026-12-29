@@ -42,9 +42,10 @@ npx wrangler secret put SESSION_SECRET -c worker/wrangler.toml   # paste any lon
 npx wrangler secret put AI_API_KEY -c worker/wrangler.toml       # optional: your default AI key
 ```
 
-Deploy:
+Create the storage bucket for shared files, then deploy:
 
 ```bash
+npx wrangler r2 bucket create mydocs-shared
 npm run worker:deploy
 ```
 
@@ -68,8 +69,11 @@ Then redeploy the site. These two values are baked in at build time and also loo
 - **Edit links** let people read without signing in, but editing needs a Google sign-in.
 - **Live editing** uses Yjs over a WebSocket (the standard y-websocket protocol). Edits from every mode (source, rich, tables) go through the same editor state, so they all sync. Every collaborator also keeps a normal copy on their own device that saves as usual.
 - **History.** The server records every edit with who made it. **Share > Who changed what** (or the document menu) shows a change list per person with the lines they added and removed, and a line-by-line view of who last wrote each line and when. Typing is joined into one entry, and edits by one person within 5 minutes show as one change. Anyone with access can open it; only the owner sees email addresses (others see display names). After about 3,000 recorded edits the oldest are folded into a per-character authorship snapshot: line-by-line stays exact, but the change list no longer lists those older edits. History starts when a document is shared.
+- **Pictures** in a shared document are uploaded with it and saved beside each collaborator's copy. Once a document is shared, only pictures pasted, dropped or inserted into it are sent; a typed path is not, so nobody can pull out someone's private picture by writing its name.
+- **Files** (Word, Excel, PDF, images) are shared as a copy. The owner presses **Update the shared copy** to send a new version; others press **Get the latest version**, which adds a new file and never overwrites theirs.
+- **Storage.** Text lives in Durable Objects; pictures and files in the R2 bucket. Limits are in `worker/src/access.ts`: 10 MB a file, 100 MB per document owner, 2 GB for the whole site, and 500,000 uploads a month, so it stays inside R2's free 10 GB. Stop sharing deletes the online files.
 - **While offline**, a shared document is read-only (it shows "Offline · read-only") and becomes editable again on reconnect. This avoids two diverging copies; it is a deliberate limit.
-- **People who are invited** find the document under **Shared with me**. No email is sent (the app has no mail service), so send them the link too.
+- **People who are invited** (one address or a pasted list) find the document under **Shared with me**. The app has no mail service: **Email … in Gmail** opens a filled-in Gmail message (the phone's mail app on phones) that the owner checks and sends. Several people go in Bcc. That link carries no secret, so only invited accounts can open it. A Google Group address is not an account that can sign in, so use link access for groups.
 - **AI keys.** A key typed in Settings is stored only in that browser and sent only to the provider it belongs to. With no key, a signed-in user's requests go through the Worker with your key; each is limited by `AI_MONTHLY_TOKENS`, counted in a per-user Durable Object (tokens are reserved before the call and corrected to the real usage after, and failed calls cost nothing). Signed-out users cannot use the default key. `src/app/ai.ts` exports `complete()` for the AI features to call.
 
 ## Local development and tests
@@ -88,7 +92,10 @@ With `DEV_AUTH=1` the sign-in panel also shows a development-only "Dev sign-in" 
 
 ## Limits
 
-- Only text documents (Markdown, text, code, CSV) are live-shared. Word, Excel, PDF and images are not.
+- Only text documents (Markdown, text, code, CSV) are edited together. Word, Excel, PDF and images are shared as copies.
+- The free Cloudflare plan allows about 28 hours a day of open shared documents, added up over all of them. Past that, sharing pauses until midnight UTC (nothing is billed). A tab left in the background disconnects after 5 minutes to save this.
+- A picture removed from a shared document stays online until sharing stops.
+- Sharing is managed on the device that started it. Clearing that browser's data loses the Stop sharing button, unless the owner opens the share link again.
 - A shared document is limited to about 1,000,000 characters.
 - Google sign-in does not work inside the desktop and phone apps (Google requires a web origin), so sharing is hidden there; use the web version.
 - There is no rate limiting beyond Cloudflare's defaults and no per-user cap on how many documents someone can share. Add Cloudflare rate-limiting rules if the site is public.

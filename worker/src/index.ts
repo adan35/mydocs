@@ -7,6 +7,7 @@ import {
   type Jwk,
   type SessionUser,
 } from './auth';
+import { MAX_FILE } from './access';
 import type { Env } from './env';
 
 export { Room } from './room';
@@ -36,7 +37,7 @@ function cors(req: Request, env: Env): HeadersInit {
     ? {
         'access-control-allow-origin': origin,
         'access-control-allow-headers': 'authorization, content-type',
-        'access-control-allow-methods': 'GET, POST, DELETE, OPTIONS',
+        'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS',
         vary: 'origin',
       }
     : {};
@@ -127,7 +128,11 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
 
   if (p === '/api/shares' && m === 'POST') {
     const u = need(user);
-    const { name, text } = (await req.json()) as { name?: string; text?: string };
+    const { name, text, file } = (await req.json()) as {
+      name?: string;
+      text?: string;
+      file?: boolean;
+    };
     if (typeof name !== 'string' || typeof text !== 'string' || text.length > 1_000_000)
       throw new HttpError(
         400,
@@ -136,7 +141,7 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
     const id = randomToken(16);
     const r = await room(env, id, '/init', u, null, {
       method: 'POST',
-      body: JSON.stringify({ name: name.slice(0, 200), text }),
+      body: JSON.stringify({ name: name.slice(0, 200), text, file: file === true }),
     });
     const { linkKey } = (await r.json()) as { linkKey: string };
     return reply({ id, linkKey });
@@ -150,6 +155,15 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
   }
   match = p.match(/^\/api\/shares\/([^/]+)\/history$/);
   if (match && m === 'GET') return room(env, match[1]!, '/history', user, key);
+  match = p.match(/^\/api\/shares\/([^/]+)\/file$/);
+  if (match && (m === 'GET' || m === 'PUT')) {
+    const path = `/file?name=${encodeURIComponent(url.searchParams.get('name') ?? '')}`;
+    if (m === 'GET') return room(env, match[1]!, path, user, key);
+    const size = Number(req.headers.get('content-length') ?? NaN);
+    if (!Number.isFinite(size)) throw new HttpError(411, 'The file size is missing.');
+    if (size > MAX_FILE) throw new HttpError(413, 'Shared files can be at most 10 MB.');
+    return room(env, match[1]!, path, need(user), key, { method: 'PUT', body: req.body });
+  }
   match = p.match(/^\/api\/shares\/([^/]+)\/settings$/);
   if (match && m === 'POST')
     return room(env, match[1]!, '/settings', need(user), null, {

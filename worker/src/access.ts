@@ -11,8 +11,19 @@ export interface ShareMeta {
   /** Secret part of the link. Rotating it kills every link already sent. */
   linkKey: string;
   members: Record<string, 'view' | 'edit'>;
+  /** A whole file (Word, Excel, PDF…): people get a copy, only the owner replaces it. */
+  file?: boolean;
   createdAt: number;
 }
+
+/** Shared files live in R2, whose free 10 GB the owner of this site also uses for other things. */
+export const MAX_FILE = 10 * 1024 * 1024;
+export const MAX_PERSON_BYTES = 100 * 1024 * 1024;
+export const MAX_TOTAL_BYTES = 2 * 1024 * 1024 * 1024;
+export const MAX_FILES = 200;
+/** Uploads a month: R2 writes past a million are billed, however small the files. */
+export const MAX_PERSON_UPLOADS = 5_000;
+export const MAX_TOTAL_UPLOADS = 500_000;
 
 const RANK: Record<Role, number> = { view: 1, edit: 2, owner: 3 };
 

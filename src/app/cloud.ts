@@ -50,7 +50,15 @@ export class ApiError extends Error {
 /** Calls the sharing API as the signed-in user. A rejected session signs the user out. */
 export async function api<T>(
   path: string,
-  init: { method?: string; body?: unknown; key?: string; signal?: AbortSignal } = {},
+  init: {
+    method?: string;
+    /** Sent as JSON, or as it is when it's a Blob. */
+    body?: unknown;
+    key?: string;
+    signal?: AbortSignal;
+    /** The answer is a file: resolves to a Blob. */
+    blob?: boolean;
+  } = {},
 ): Promise<T> {
   if (!cloudAvailable) throw new ApiError('Sharing is not set up on this site.', 0);
   const { token } = useAccount.getState();
@@ -60,16 +68,23 @@ export async function api<T>(
     res = await fetch(url, {
       method: init.method ?? (init.body === undefined ? 'GET' : 'POST'),
       headers: {
-        ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
+        ...(init.body === undefined || init.body instanceof Blob
+          ? {}
+          : { 'content-type': 'application/json' }),
         ...(token ? { authorization: `Bearer ${token}` } : {}),
       },
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      body:
+        init.body === undefined || init.body instanceof Blob
+          ? init.body
+          : JSON.stringify(init.body),
       signal: init.signal,
     });
   } catch (e) {
     if (init.signal?.aborted) throw e;
     throw new ApiError('Could not reach the sharing service. Check your connection.', 0);
   }
+  // Without the server's generic type, the file's own name decides what it is.
+  if (init.blob && res.ok) return new Blob([await res.arrayBuffer()]) as T;
   const data = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
   if (!res.ok) {
     if (res.status === 401 && token) signOut();

@@ -22,6 +22,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Fails harmlessly when the bucket is already there.
+      - run: npx wrangler r2 bucket create mydocs-shared || true
       - run: npm run worker:deploy
       - run: echo "$SESSION_SECRET" | npx wrangler secret put SESSION_SECRET -c worker/wrangler.toml
       # The default AI key is optional; skip when the secret is not set.

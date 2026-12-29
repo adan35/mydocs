@@ -34,6 +34,7 @@ import { ATTACHMENTS_FOLDER } from './attachments';
 import { documentHtml, downloadBlob } from './exporter';
 import { markdownToPlainText } from './search';
 import { resolveWikiTarget } from './wiki';
+import { sharedImage } from './share';
 import { resolveMarkdownLink } from './workspace';
 import { stripComments } from '@/domain/markdown-scan';
 
@@ -115,9 +116,13 @@ async function workspaceImages(
   const out: Record<string, Uint8Array> = {};
   for (const src of srcs) {
     if (isExternalHref(src) || src.startsWith('data:')) continue;
-    const target = src.startsWith(WIKI_IMAGE)
-      ? resolveWikiTarget(tree, src.slice(WIKI_IMAGE.length), dir)
-      : resolveMarkdownLink(tree, dir, safeDecode(src.split('#')[0]!.split('?')[0]!));
+    const wiki = src.startsWith(WIKI_IMAGE);
+    const path = wiki
+      ? src.slice(WIKI_IMAGE.length)
+      : safeDecode(src.split('#')[0]!.split('?')[0]!);
+    const target =
+      sharedImage(docId, path) ??
+      (wiki ? resolveWikiTarget(tree, path, dir) : resolveMarkdownLink(tree, dir, path));
     if (!target) continue;
     const blob = await ws().readBlob(target.id);
     if (blob) out[src] = await bytes(blob);

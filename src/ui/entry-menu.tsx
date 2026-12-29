@@ -36,7 +36,6 @@ import type { MenuEntry } from './components/Menu';
 import { pickImport, pickVault } from './import-pickers';
 import { cloudAvailable } from '@/app/cloud';
 import { canWatchFolders, folderSync, useFolderLinks } from '@/app/folder-sync';
-import { ws } from '@/app/app-store';
 
 /** Opens the file's folder in File Explorer (desktop app); elsewhere explains why it can't. */
 export function showInExplorerItem(id: string): MenuEntry {
@@ -139,7 +138,7 @@ export function entryMenu(e: Entry): MenuEntry[] {
       },
     );
   }
-  if (cloudAvailable && e.kind === 'file' && ws().isEditable(e)) {
+  if (cloudAvailable && e.kind === 'file') {
     items.push({ label: 'Share…', icon: <Users />, onSelect: () => void dialogs.share(e.id) });
   }
   items.push({ label: 'Export', icon: <Download />, submenu: exportSubmenu(e) }, 'separator', {

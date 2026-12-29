@@ -916,7 +916,7 @@ function DocHeader({
   const isMd = isMarkdownName(entry.name);
   const textual = ws().isEditable(entry);
   const ancestors = tree.ancestors(entry.id);
-  const shared = useShares((s) => !!s.bindings[entry.id]);
+  const shared = useShares((s) => !!s.bindings[entry.id] && !s.bindings[entry.id]!.file);
   const delimited = /\.(csv|tsv|tab|unl)$/i.test(entry.name);
   const format = formatOf(entry.name)?.id;
   const canConvert = !!format && conversionsFrom(format).length > 0;
@@ -946,7 +946,7 @@ function DocHeader({
     { label: 'Rename…', icon: <PencilLine />, onSelect: () => void A.renameEntry(entry.id) },
     { label: 'Move to…', icon: <FolderInput />, onSelect: () => void A.moveEntries([entry.id]) },
     { label: 'Duplicate', icon: <Copy />, onSelect: () => void A.duplicateEntry(entry.id) },
-    ...(textual && cloudAvailable
+    ...(cloudAvailable
       ? ([
           { label: 'Share…', icon: <Users />, onSelect: () => void dialogs.share(entry.id) },
           ...(shared
@@ -1129,7 +1129,7 @@ function DocHeader({
           {entry.name}
         </button>
       </nav>
-      {textual && <ShareChip id={entry.id} />}
+      <ShareChip id={entry.id} />
       {textual && <SaveStatus id={entry.id} />}
       <DiskStatus id={entry.id} />
       {isMd && !readingMode && (

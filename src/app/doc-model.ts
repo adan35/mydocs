@@ -37,6 +37,7 @@ const mirrored = Annotation.define<boolean>();
 
 /** Where a shared document's collaboration extensions (remote cursors) live in its state. */
 const collabComp = new Compartment();
+const editorComp = new Compartment();
 
 /** Mirrors a shared document's local edits to its collaborators (see `collab.ts`). */
 export interface DocSync {
@@ -90,7 +91,7 @@ function create(id: EntryId, text: string): EditorState {
       history(),
       formatsExtension,
       collabComp.of([]),
-      extensionsFor(id),
+      editorComp.of(extensionsFor(id)),
     ],
   });
 }
@@ -99,6 +100,9 @@ export const docModel = {
   /** Sets the extensions every new document state gets (keymaps, completion…). Called by the UI. */
   configure(fn: (id: EntryId) => Extension) {
     extensionsFor = fn;
+    // A shared document opened from its link can have a state before the editor's code has loaded.
+    for (const [id, s] of states)
+      states.set(id, s.update({ effects: editorComp.reconfigure(fn(id)) }).state);
   },
 
   /** Notified with the document's sheet colors whenever they change, including by undo. */

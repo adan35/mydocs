@@ -26,6 +26,12 @@ class_name = "Room"
 name = "USER"
 class_name = "UserState"
 
+# Files and pictures of shared documents. Limits (10 MB a file, 100 MB a person, 2 GB in all)
+# are in src/access.ts. Create it once: npx wrangler r2 bucket create mydocs-shared
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "mydocs-shared"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room", "UserState"]

@@ -1,11 +1,16 @@
 import { create } from 'zustand';
 import type { EntryId } from '@/domain/types';
+import { extractLinks } from '@/domain/links';
+import { fileTypeOf, sanitizeName } from '@/domain/names';
 import { ws, useApp } from './app-store';
 import { api, ApiError } from './cloud';
 import { editorActions } from './editor-store';
 import { prefs } from './prefs';
 import { navigate } from './router';
 import { openEntry } from './actions';
+import { ATTACHMENTS_FOLDER } from './attachments';
+import { toastError } from './toast-store';
+import { resolveMarkdownLink } from './workspace';
 
 export type ShareRole = 'owner' | 'edit' | 'view';
 export type LinkRole = 'off' | 'view' | 'edit';
@@ -16,6 +21,10 @@ export interface Binding {
   /** Link secret, when the document was opened from a link. */
   key?: string;
   role: ShareRole;
+  /** A whole file (Word, Excel, PDF…): people get a copy instead of editing together. */
+  file?: boolean;
+  /** Pictures shared with the text: the path written in the document → the file here. */
+  images?: Record<string, EntryId>;
 }
 
 export interface ShareInfo {
@@ -23,6 +32,8 @@ export interface ShareInfo {
   owner: { name: string; email: string };
   role: ShareRole;
   linkRole: LinkRole;
+  file: boolean;
+  files: Record<string, { size: number; at: number }>;
   /** Owner only. */
   linkKey?: string;
   members?: Record<string, 'view' | 'edit'>;
@@ -64,9 +75,46 @@ export function setBinding(entryId: EntryId, binding: Binding | null) {
   useShares.setState({ bindings });
 }
 
-/** The link anyone can open, in My Doc, on any device. */
-export const shareUrl = (id: string, key: string) =>
-  `${location.origin}${location.pathname}#/s/${encodeURIComponent(id)}?k=${encodeURIComponent(key)}`;
+/** Changes part of a binding, if the document is still shared. */
+export function patchBinding(entryId: EntryId, patch: Partial<Binding>) {
+  const b = useShares.getState().bindings[entryId];
+  if (b) setBinding(entryId, { ...b, ...patch });
+}
+
+/** The link to a shared document. Without `key`, only people invited by email can open it. */
+export const shareUrl = (id: string, key?: string) =>
+  `${location.origin}${location.pathname}#/s/${encodeURIComponent(id)}${key ? `?k=${encodeURIComponent(key)}` : ''}`;
+
+/** Reads typed or pasted addresses, including "Name <a@b.com>" lists copied from a mail app. */
+export function parseEmails(text: string): { emails: string[]; bad: string[] } {
+  const emails = new Set<string>();
+  const bad: string[] = [];
+  for (const part of text.replace(/"[^"]*"/g, ' ').split(/[,;\n]/)) {
+    const found = part.match(/[^\s<>]+@[^\s<>@]+\.[^\s<>@]+/g);
+    if (found) for (const e of found) emails.add(e.toLowerCase());
+    else if (part.trim()) bad.push(part.trim());
+  }
+  return { emails: [...emails], bad };
+}
+
+/** A new message the user checks and sends: in Gmail, or in the phone's mail app. */
+export function composeUrl(o: {
+  to: string[];
+  subject: string;
+  body: string;
+  /** The signed-in account, so Gmail opens the right mailbox. */
+  from: string;
+  phone: boolean;
+}) {
+  const to = encodeURIComponent(o.to.join(','));
+  const text = `body=${encodeURIComponent(o.body)}`;
+  // Several people go in Bcc: collaborators are never shown each other's addresses.
+  const many = o.to.length > 1 ? `bcc=${to}&` : '';
+  const one = many ? '' : to;
+  return o.phone
+    ? `mailto:${one}?${many}subject=${encodeURIComponent(o.subject)}&${text}`
+    : `https://mail.google.com/mail/?authuser=${encodeURIComponent(o.from)}&view=cm&fs=1&to=${one}&${many}su=${encodeURIComponent(o.subject)}&${text}`;
+}
 
 export const fetchInfo = (b: Binding) =>
   api<ShareInfo>(`/api/shares/${encodeURIComponent(b.id)}`, { key: b.key });
@@ -75,13 +123,128 @@ export const fetchInfo = (b: Binding) =>
 export async function startSharing(entryId: EntryId): Promise<Binding> {
   const entry = ws().get(entryId);
   if (!entry) throw new ApiError('This document no longer exists.', 404);
+  if (!ws().isEditable(entry)) return shareFile(entryId, entry.name);
   const text = editorActions.textOf(entryId) ?? (await ws().readText(entryId));
   const { id } = await api<{ id: string; linkKey: string }>('/api/shares', {
     body: { name: entry.name, text },
   });
   const binding: Binding = { id, role: 'owner' };
   setBinding(entryId, binding);
+  await uploadImages(entryId, imageTargets(text));
   return binding;
+}
+
+const MAX_SHARED_FILE = 10 * 1024 * 1024;
+const filePath = (id: string, name: string) =>
+  `/api/shares/${encodeURIComponent(id)}/file?name=${encodeURIComponent(name)}`;
+/** The name a whole shared file is kept under. */
+const WHOLE = 'file';
+
+async function sharedBlob(entryId: EntryId): Promise<Blob> {
+  const blob = await ws().readBlob(entryId);
+  if (!blob) throw new ApiError('This file no longer exists.', 404);
+  if (blob.size > MAX_SHARED_FILE) throw new ApiError('Shared files can be at most 10 MB.', 413);
+  return blob;
+}
+
+async function shareFile(entryId: EntryId, name: string): Promise<Binding> {
+  const body = await sharedBlob(entryId);
+  const { id } = await api<{ id: string }>('/api/shares', { body: { name, text: '', file: true } });
+  try {
+    await api(filePath(id, WHOLE), { method: 'PUT', body });
+  } catch (e) {
+    await api(`/api/shares/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+    throw e;
+  }
+  const binding: Binding = { id, role: 'owner', file: true };
+  setBinding(entryId, binding);
+  return binding;
+}
+
+/** Replaces the online copy of a shared file with the one on this device. */
+export async function sendLatest(entryId: EntryId) {
+  const b = useShares.getState().bindings[entryId];
+  if (b) await api(filePath(b.id, WHOLE), { method: 'PUT', body: await sharedBlob(entryId) });
+}
+
+/** Gets the owner's current file as a new one beside this copy, so nothing here is overwritten. */
+export async function getLatest(entryId: EntryId) {
+  const b = useShares.getState().bindings[entryId];
+  const old = ws().get(entryId);
+  if (!b || !old) return;
+  const info = await fetchInfo(b);
+  const blob = await api<Blob>(filePath(b.id, WHOLE), { key: b.key, blob: true });
+  const entry = await ws().createFile(old.parentId, info.name, blob);
+  setBinding(entryId, null);
+  setBinding(entry.id, b);
+  await openEntry(entry.id);
+}
+
+/** Paths of the workspace pictures a text shows, as written. */
+export function imageTargets(text: string): string[] {
+  const targets = extractLinks(text)
+    .filter((l) => (l.kind === 'image' || l.embed) && fileTypeOf(l.target) === 'image')
+    .map((l) => l.target);
+  return [...new Set(targets)];
+}
+
+/** The picture a shared document's path means here; other paths resolve the usual way. */
+export function sharedImage(docId: EntryId, target: string) {
+  const images = useShares.getState().bindings[docId]?.images;
+  const id = images && Object.hasOwn(images, target) ? images[target] : undefined;
+  return id ? ws().get(id) : undefined;
+}
+
+/**
+ * Uploads pictures a shared document shows. While others can edit it, pass `only` with the
+ * pictures attached here: a path someone else typed could name one of this user's private ones.
+ */
+export async function uploadImages(
+  entryId: EntryId,
+  targets: string[],
+  only?: Set<EntryId>,
+): Promise<boolean> {
+  const { tree } = ws();
+  const failed: string[] = [];
+  let reason: unknown;
+  let sent = false;
+  for (const target of targets) {
+    const b = useShares.getState().bindings[entryId];
+    if (!b) return sent;
+    if (sharedImage(entryId, target)) continue;
+    const entry = resolveMarkdownLink(tree, tree.dirOf(entryId), target);
+    if (!entry || fileTypeOf(entry.name) !== 'image' || (only && !only.has(entry.id))) continue;
+    try {
+      const body = await sharedBlob(entry.id);
+      await api(filePath(b.id, target), { method: 'PUT', body, key: b.key });
+      const images = useShares.getState().bindings[entryId]?.images;
+      patchBinding(entryId, { images: { ...images, [target]: entry.id } });
+      sent = true;
+    } catch (e) {
+      failed.push(entry.name);
+      reason = e;
+    }
+  }
+  if (failed.length) toastError(`Others can't see these pictures: ${failed.join(', ')}.`, reason);
+  return sent;
+}
+
+/** Saves pictures other people put in a shared document into the assets folder beside it. */
+export async function downloadImages(entryId: EntryId) {
+  const b = useShares.getState().bindings[entryId];
+  if (!b) return;
+  const { files } = await fetchInfo(b);
+  for (const target of Object.keys(files)) {
+    if (fileTypeOf(target) !== 'image' || sharedImage(entryId, target)) continue;
+    const blob = await api<Blob>(filePath(b.id, target), { key: b.key, blob: true });
+    const doc = ws().get(entryId);
+    if (!doc) return;
+    const folder = await ws().ensureFolder(doc.parentId, ATTACHMENTS_FOLDER);
+    const name = sanitizeName(target.slice(target.lastIndexOf('/') + 1), 'image');
+    const entry = await ws().createFile(folder.id, name, blob);
+    const images = useShares.getState().bindings[entryId]?.images;
+    patchBinding(entryId, { images: { ...images, [target]: entry.id } });
+  }
 }
 
 export const updateSharing = (
@@ -123,8 +286,9 @@ export async function openShared(id: string, key?: string) {
   }
   const info = await fetchInfo({ id, key, role: 'view' });
   const folder = await ws().ensureFolder(null, 'Shared with me');
-  const entry = await ws().createFile(folder.id, info.name, '');
-  setBinding(entry.id, { id, key, role: info.role });
+  const content = info.file ? await api<Blob>(filePath(id, WHOLE), { key, blob: true }) : '';
+  const entry = await ws().createFile(folder.id, info.name, content);
+  setBinding(entry.id, { id, key, role: info.role, ...(info.file ? { file: true } : {}) });
   await openEntry(entry.id);
   navigate({ name: 'doc', id: entry.id }, { replace: true });
   return entry.id;

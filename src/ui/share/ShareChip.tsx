@@ -8,6 +8,7 @@ import type { EntryId } from '@/domain/types';
 /** Share button for a document; once shared, shows who is in it and whether it can be edited. */
 export function ShareChip({ id }: { id: EntryId }) {
   const bound = useShares((s) => !!s.bindings[id]);
+  const file = useShares((s) => !!s.bindings[id]?.file);
   const live = useCollab((s) => s.live[id]);
   if (!cloudAvailable) return null;
   const open = () => void dialogs.share(id);
@@ -18,6 +19,12 @@ export function ShareChip({ id }: { id: EntryId }) {
       </button>
     );
   }
+  if (file)
+    return (
+      <button type="button" className="status-pill" onClick={open} title="Sharing settings">
+        <Users size={14} aria-hidden /> Shared copy
+      </button>
+    );
   const status = live?.status ?? 'connecting';
   const readOnly = status === 'live' && live?.role === 'view';
   const label =

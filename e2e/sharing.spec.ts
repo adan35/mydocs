@@ -1,5 +1,6 @@
-import { expect, test, type Browser } from '@playwright/test';
-import { freshApp, mod, mode } from './helpers';
+import { expect, test, type Browser, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { freshApp, mod, mode, typeInEditor, waitSaved, withoutFileSystemAccess } from './helpers';
 
 /**
  * Two people editing one document through the real Worker. Needs the Worker running with
@@ -12,16 +13,21 @@ const API = process.env.SHARING_API;
 test.skip(!API, 'needs the local Worker (see docs/SHARING.md)');
 test.describe.configure({ mode: 'serial' });
 
+const emails = new Map<Page, string>();
+const tokens = new Map<Page, string>();
+
 async function signedIn(browser: Browser, name: string | null) {
   const context = await browser.newContext({ viewport: { width: 1366, height: 768 } });
   const page = await context.newPage();
   if (name) {
     const email = `${name}${Date.now()}@example.com`;
+    emails.set(page, email);
     const r = await fetch(`${API}/api/auth/dev`, {
       method: 'POST',
       body: JSON.stringify({ email, name }),
     });
     const { token, user } = (await r.json()) as { token: string; user: unknown };
+    tokens.set(page, token);
     await page.addInitScript((v) => localStorage.setItem('mydoc:account', JSON.stringify(v)), {
       token,
       user,
@@ -106,4 +112,156 @@ test('two people edit the same document live, and a viewer cannot', async ({ bro
   await alice.getByRole('button', { name: /^Live/ }).click();
   await alice.getByRole('dialog').getByLabel('Link access').selectOption('off');
   await expect(carol.getByRole('button', { name: 'No access' })).toBeVisible();
+});
+
+test('invites a pasted list, and the emailed link works only for them', async ({ browser }) => {
+  const owner = await signedIn(browser, 'owner');
+  await freshApp(owner);
+  await owner.getByRole('button', { name: 'Share', exact: true }).click();
+  const dialog = owner.getByRole('dialog', { name: 'Share' });
+  await dialog.getByRole('button', { name: 'Share this document' }).click();
+
+  const dan = await signedIn(browser, 'dan');
+  const danEmail = emails.get(dan)!;
+  await dialog.getByLabel('Email addresses').fill(`Dan <${danEmail}>, eve@example.com, oops`);
+  await dialog.getByRole('button', { name: 'Invite' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Not invited: oops');
+  await expect(dialog.getByLabel('Email addresses')).toHaveValue('oops');
+
+  const href = await dialog
+    .getByRole('link', { name: 'Email 2 people in Gmail' })
+    .getAttribute('href');
+  const mail = new URL(href!);
+  expect(mail.searchParams.get('bcc')).toBe(`${danEmail},eve@example.com`);
+  const link = /http\S+/.exec(mail.searchParams.get('body')!)![0];
+  expect(link).not.toContain('k=');
+
+  await dan.goto(link);
+  await dan.getByRole('button', { name: 'Open in My Doc' }).click();
+  await mode(dan, 'Source');
+  await expect(dan.locator('.cm-content')).toContainText('Welcome to My Doc');
+
+  const stranger = await signedIn(browser, 'stranger');
+  await stranger.goto(link);
+  await expect(stranger.getByRole('alert')).toContainText('This link does not work');
+});
+
+const PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+async function pastePicture(page: Page, name: string) {
+  await page.locator('.cm-content').click();
+  await page.keyboard.press(`${mod}+End`);
+  await page.locator('.cm-content').evaluate(
+    (el, { name, png }) => {
+      const bytes = Uint8Array.from(atob(png), (c) => c.charCodeAt(0));
+      const dt = new DataTransfer();
+      dt.items.add(new File([bytes], name, { type: 'image/png' }));
+      el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true }));
+    },
+    { name, png: PNG },
+  );
+  await expect(page.locator('.cm-content')).toContainText(`assets/${name}`);
+}
+
+const shown = (page: Page, alt: string) =>
+  expect
+    .poll(() =>
+      page
+        .locator(`img[alt="${alt}"]`)
+        .evaluate((i: HTMLImageElement) => i.naturalWidth)
+        .catch(() => 0),
+    )
+    .toBe(1);
+
+test('pictures travel with a shared document, but only ones their owner put in', async ({
+  browser,
+}) => {
+  const ann = await signedIn(browser, 'ann');
+  await freshApp(ann);
+  await mode(ann, 'Source');
+  // A picture Ann keeps for herself: in her workspace, but not in this document any more.
+  await pastePicture(ann, 'private.png');
+  await ann.keyboard.press(`${mod}+z`);
+  await expect(ann.locator('.cm-content')).not.toContainText('private.png');
+  await waitSaved(ann);
+  await ann.reload();
+  await expect(ann.locator('.cm-content')).toBeVisible();
+  await pastePicture(ann, 'first.png');
+  await ann.getByRole('button', { name: 'Share', exact: true }).click();
+  const dialog = ann.getByRole('dialog', { name: 'Share' });
+  await dialog.getByRole('button', { name: 'Share this document' }).click();
+  await dialog.getByLabel('Link access').selectOption('edit');
+  const link = await dialog.getByLabel('Share link').inputValue();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  const ben = await signedIn(browser, 'ben');
+  await ben.goto(link);
+  await ben.getByRole('button', { name: 'Open in My Doc' }).click();
+  await mode(ben, 'Split');
+  await shown(ben, 'first');
+
+  // Added while both are in the document, in each direction.
+  await pastePicture(ann, 'second.png');
+  await shown(ben, 'second');
+  await pastePicture(ben, 'third.png');
+  await mode(ann, 'Split');
+  await shown(ann, 'third');
+
+  // Ben writes a path to a picture Ann has; her copy must not send it, even after she edits.
+  await typeInEditor(ben, '\n\n![x](private.png)');
+  await expect(ann.locator('.cm-content')).toContainText('![x]');
+  await ann.locator('.cm-content').click();
+  await ann.keyboard.press(`${mod}+a`);
+  await ann.keyboard.press('Delete');
+  await ann.keyboard.press(`${mod}+z`);
+  await expect(ann.locator('.cm-content')).toContainText('![x]');
+  await ann.waitForTimeout(1000);
+  const id = /#\/s\/([^?]+)/.exec(link)![1]!;
+  const info = (await (
+    await fetch(`${API}/api/shares/${id}`, {
+      headers: { authorization: `Bearer ${tokens.get(ann)!}` },
+    })
+  ).json()) as { files: Record<string, unknown> };
+  expect(Object.keys(info.files).sort()).toEqual([
+    './assets/first.png',
+    './assets/second.png',
+    './assets/third.png',
+  ]);
+});
+
+test('an Excel file is shared as a copy, and a new version never overwrites', async ({
+  browser,
+}) => {
+  const fay = await signedIn(browser, 'fay');
+  await withoutFileSystemAccess(fay);
+  await freshApp(fay);
+  await fay.getByRole('button', { name: 'Import' }).first().click();
+  const chooser = fay.waitForEvent('filechooser');
+  await fay.getByRole('menuitem', { name: 'Files…' }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: 'sales.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: readFileSync('fixtures/sales.xlsx'),
+  });
+  await fay.getByRole('treeitem', { name: 'sales.xlsx' }).click();
+  await fay.getByRole('button', { name: 'Share', exact: true }).click();
+  const dialog = fay.getByRole('dialog', { name: 'Share' });
+  await dialog.getByRole('button', { name: 'Share this document' }).click();
+  await dialog.getByLabel('Link access').selectOption('view');
+  const link = await dialog.getByLabel('Share link').inputValue();
+
+  const gus = await signedIn(browser, 'gus');
+  await gus.goto(link);
+  await gus.getByRole('button', { name: 'Open in My Doc' }).click();
+  await expect(gus.getByRole('gridcell').first()).toBeVisible();
+
+  await dialog.getByRole('button', { name: 'Update the shared copy' }).click();
+  await expect(fay.getByText('The shared copy is up to date.')).toBeVisible();
+  await gus.getByRole('button', { name: 'Shared copy' }).click();
+  await gus.getByRole('button', { name: 'Get the latest version' }).click();
+  await expect(gus.getByRole('treeitem', { name: /sales \(2\)/ })).toBeVisible();
+  await expect(gus.getByRole('treeitem', { name: 'sales.xlsx' })).toBeVisible();
 });

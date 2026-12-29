@@ -15,6 +15,9 @@ const IMAGE_EXT_BY_MIME: Record<string, string> = {
   'image/avif': 'avif',
 };
 
+/** Files added to each document on this device since the app opened. */
+export const attachedHere = new Map<EntryId, Set<EntryId>>();
+
 /**
  * Saves a pasted/dropped file into an `assets/` folder beside the document and
  * returns Markdown that references it with a portable relative path.
@@ -33,6 +36,7 @@ export async function saveAttachment(docId: EntryId, file: File): Promise<string
     name = `Pasted image ${stamp}.${ext}`;
   }
   const entry = await workspace.createFile(folder.id, name, file);
+  attachedHere.set(docId, (attachedHere.get(docId) ?? new Set()).add(entry.id));
   const tree = workspace.tree;
   const href = encodeHrefPath(relativePath(tree.dirOf(docId), tree.pathOf(entry.id)));
   const label = entry.name.replace(/\.[^.]+$/, '');
