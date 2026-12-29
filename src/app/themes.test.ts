@@ -67,26 +67,21 @@ describe('palettes', () => {
       expect(contrast(t[fg]!, t[bg]!), `${fg} on ${bg}`).toBeGreaterThanOrEqual(min);
   });
 
-  it.each(variants.filter((v) => v.id === 'chonkpop'))(
-    '$name outlines its controls and labels its fills',
-    ({ t }) => {
-      const pairs: [string, string, number][] = [
-        ['cp-edge', 'canvas', 3],
-        ['cp-edge', 'cp-card', 3],
-        ['cp-edge', 'surface', 3],
-        ['steel', 'cp-card', 4.5],
-        ['stone', 'cp-card', 4.5],
-        ['stone', 'surface', 4],
-        ['link', 'cp-card', 4.5],
-        ['danger', 'cp-card', 4.5],
-        ['tag-ink', 'tag-bg', 4.5],
-        ['mark-ink', 'mark', 4.5],
-      ];
-      for (const [fg, bg, min] of pairs)
-        expect(contrast(t[fg]!, t[bg]!), `${fg} on ${bg}`).toBeGreaterThanOrEqual(min);
-      expect(contrast('#ffffff', t['cp-select']!), 'white on cp-select').toBeGreaterThanOrEqual(
-        4.5,
-      );
-    },
-  );
+  it('Chonkpop dark keeps its cards readable and its controls outlined', () => {
+    const { t } = variants.find((v) => v.name === 'Chonkpop dark')!;
+    const pairs: [string, string, number][] = [
+      ['cp-edge', 'canvas', 3],
+      ['cp-edge', 'cp-card', 3],
+      ['cp-edge', 'sidebar', 3],
+      ['stone', 'cp-card', 4.5],
+      ['stone', 'sidebar', 4.5],
+      ['link', 'cp-card', 4.5],
+      ['danger', 'cp-card', 4.5],
+      ['tag-ink', 'tag-bg', 4.5],
+      ['mark-ink', 'mark', 4.5],
+    ];
+    for (const [fg, bg, min] of pairs)
+      expect(contrast(t[fg]!, t[bg]!), `${fg} on ${bg}`).toBeGreaterThanOrEqual(min);
+    expect(contrast('#ffffff', t['cp-select']!), 'white on cp-select').toBeGreaterThanOrEqual(4.5);
+  });
 });

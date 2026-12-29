@@ -173,18 +173,19 @@
 [data-theme='dark'] .status-tag[data-kind='done'] {
   --kind: #35560f;
 }
-/* Chonkpop dark: deep tints with coloured text, so a column of statuses stays calm. */
+/* Chonkpop keeps its stickers in dark: pastel with dark text, like its tags. */
+html[data-palette='chonkpop'][data-theme='dark']
+  .status-tag:is([data-kind='progress'], [data-kind='wait'], [data-kind='done']) {
+  color: #1a1a1a;
+}
 html[data-palette='chonkpop'][data-theme='dark'] .status-tag[data-kind='progress'] {
-  --kind: #1d3052;
-  color: #a9ccff;
+  --kind: #b9d2ff;
 }
 html[data-palette='chonkpop'][data-theme='dark'] .status-tag[data-kind='wait'] {
-  --kind: #41301a;
-  color: #ffd08f;
+  --kind: #ffcf94;
 }
 html[data-palette='chonkpop'][data-theme='dark'] .status-tag[data-kind='done'] {
-  --kind: #1b3a2c;
-  color: #98e3b8;
+  --kind: #bfe59a;
 }
 .doc-progress {
   display: inline-flex;
@@ -602,11 +603,11 @@ html[data-palette='chonkpop'] .day[aria-pressed='true'] {
   }
 }
 html[data-palette='chonkpop'] .peek {
-  border-width: var(--cp-width);
+  border-width: 3px;
   border-color: var(--cp-frame);
 }
 @media (min-width: 768px) {
   html[data-palette='chonkpop'] .peek {
-    border-width: 0 0 0 var(--cp-width);
+    border-width: 0 0 0 3px;
   }
 }

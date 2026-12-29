@@ -82,7 +82,7 @@ test('the theme toggle switches themes, and line numbers follow', async ({ page 
   const gutterBg = await page
     .locator('.cm-gutters')
     .evaluate((el) => getComputedStyle(el).backgroundColor);
-  expect(gutterBg).toBe('rgb(21, 19, 28)');
+  expect(gutterBg).toBe('rgb(40, 40, 43)');
   // Line numbers sit right next to the text.
   const gap = await page.evaluate(() => {
     const gutter = document.querySelector('.cm-gutters')!.getBoundingClientRect();
