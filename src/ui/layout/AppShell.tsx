@@ -44,6 +44,12 @@ const AonDialogs = lazy(() => import('../aon/AonDialogs').then((m) => ({ default
 // The graph is optional, so its code loads only when it's opened.
 const TableView = lazy(() => import('../views/TableView').then((m) => ({ default: m.TableView })));
 const TasksView = lazy(() => import('../views/TasksView').then((m) => ({ default: m.TasksView })));
+const SprintsView = lazy(() =>
+  import('../views/SprintsView').then((m) => ({ default: m.SprintsView })),
+);
+const CalendarView = lazy(() =>
+  import('../views/CalendarView').then((m) => ({ default: m.CalendarView })),
+);
 const GraphView = lazy(() => import('../views/GraphView').then((m) => ({ default: m.GraphView })));
 
 function DocumentFallback() {
@@ -146,6 +152,18 @@ function RouteView() {
       return (
         <Suspense fallback={<DocumentFallback />}>
           <TableView mode={route.view} />
+        </Suspense>
+      );
+    case 'board':
+      return (
+        <Suspense fallback={<DocumentFallback />}>
+          <SprintsView backlog={route.view === 'backlog'} />
+        </Suspense>
+      );
+    case 'calendar':
+      return (
+        <Suspense fallback={<DocumentFallback />}>
+          <CalendarView />
         </Suspense>
       );
     case 'tasks':

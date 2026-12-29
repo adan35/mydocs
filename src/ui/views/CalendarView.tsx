@@ -1,15 +1,26 @@
-import { useMemo, useState } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { CalendarPlus, ChevronLeft, ChevronRight, NotebookPen, Square } from 'lucide-react';
-import { setTaskDue, useTasks, type DocRow, type DocTask } from '@/app/doc-edits';
+import {
+  setDocProperty,
+  setTaskDue,
+  useDocRows,
+  useTasks,
+  type DocRow,
+  type DocTask,
+} from '@/app/doc-edits';
 import { dailyNotes, openDailyNote } from '@/app/actions';
 import { addDays, addMonths } from '@/domain/repeat';
 import { isoDate } from '@/domain/templates';
 import { FileIcon } from '../components/FileIcon';
 import { useLayout } from '../hooks';
 import { DOC_DRAG } from './BoardView';
+import { Page } from '../components/Page';
+import { DocPeek, usePeek } from './DocPeek';
 import { atNoon, dueLabel, openDueMenu } from './due';
+import { tone } from './TableView';
+import { Filter, TASK_DRAG } from './TasksView';
+import './table-tasks.css';
 
-const TASK_DRAG = 'application/x-mydoc-task';
 /** Items shown in a day before "+3 more". */
 const PER_DAY = 3;
 
@@ -17,17 +28,64 @@ type Item = { key: string; title: string; quiet?: boolean } & (
   { row: DocRow; task?: undefined } | { row?: undefined; task: DocTask }
 );
 
+const isDone = (r: DocRow) => tone(r.status) === 'done';
+
+/** The Calendar page: everything with a due date, a month at a time. */
+export function CalendarView() {
+  const all = useDocRows();
+  const [query, setQuery] = useState('');
+  const q = useDeferredValue(query).trim().toLowerCase();
+  const { peek, toggle, close } = usePeek();
+  const rows = useMemo(
+    () =>
+      q
+        ? all.filter((r) =>
+            [r.name, r.folder, r.status, ...r.tags.map((t) => `#${t}`)]
+              .join(' ')
+              .toLowerCase()
+              .includes(q),
+          )
+        : all,
+    [all, q],
+  );
+  return (
+    <div className="flex h-full min-h-0">
+      <div className="min-w-0 flex-1">
+        <Page
+          wide
+          title="Calendar"
+          subtitle="Tasks and documents on the day they are due"
+          actions={<Filter value={query} onChange={setQuery} label="Filter calendar" />}
+        >
+          <Month
+            rows={rows}
+            query={q}
+            onOpen={toggle}
+            onDue={(r, due) =>
+              void setDocProperty(
+                r,
+                'due',
+                due,
+                due ? `${r.name} is due ${dueLabel(due)}` : 'Date removed',
+              )
+            }
+          />
+        </Page>
+      </div>
+      {peek && <DocPeek peek={peek} onClose={close} />}
+    </div>
+  );
+}
+
 /** Documents and open tasks on the day they are due, with the daily notes there are. */
-export function CalendarView({
+function Month({
   rows,
   query,
-  isDone,
   onOpen,
   onDue,
 }: {
   rows: DocRow[];
   query: string;
-  isDone(r: DocRow): boolean;
   onOpen(at: { id: string; line?: number }, el: HTMLElement): void;
   onDue(r: DocRow, due: string): void;
 }) {
@@ -63,7 +121,7 @@ export function CalendarView({
       )
         add(task.due, { key: task.key, title: task.title, task });
     return m;
-  }, [rows, tasks, query, isDone]);
+  }, [rows, tasks, query]);
   const notes = dailyNotes();
 
   const move = (item: Item, to: string) => {

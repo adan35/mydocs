@@ -1,27 +1,23 @@
 import {
   Check,
   ChevronsUpDown,
-  Clock,
   FilePlus2,
   FolderPlus,
-  Hash,
   Home,
   PanelLeftClose,
   Plus,
   Search,
   Settings,
-  Star,
   Trash2,
   Users,
-  LayoutTemplate,
-  Command,
   Sparkles,
-  Network,
   Upload,
   Keyboard,
   PencilLine,
   StickyNote,
   Table2,
+  SquareKanban,
+  CalendarDays,
   ListChecks,
   X,
 } from 'lucide-react';
@@ -53,12 +49,6 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
   const aonOn = useAonEnabled();
   const dueNow = useTasks().filter((t) => !t.done && t.due && t.due <= isoDate()).length;
   const trashCount = tree.trashedRoots().length;
-  const favorites = tree
-    .liveEntries()
-    .filter((e) => e.favorite)
-    .slice(0, 12);
-  const addFavorite = (ids: EntryId[]) => void A.favoriteEntries(ids, true);
-  const favDrop = useEntryDrop(addFavorite);
   // Height of the menu list above Files; null = as tall as it needs. Dragging it up gives Files room.
   const [navHeight, setNavHeight] = useState<number | null>(
     () => Number(localStorage.getItem(NAV_HEIGHT_KEY)) || null,
@@ -145,29 +135,10 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
             current={route.name === 'home'}
           />
           <NavItem
-            icon={<Clock size={16} />}
-            label="Recent"
-            route={{ name: 'recent' }}
-            current={route.name === 'recent'}
-          />
-          <NavItem
-            icon={<Star size={16} />}
-            label="Favorites"
-            route={{ name: 'favorites' }}
-            current={route.name === 'favorites'}
-            onDropEntry={addFavorite}
-          />
-          <NavItem
             icon={<StickyNote size={16} />}
             label="Notes"
             route={{ name: 'notes' }}
             current={route.name === 'notes'}
-          />
-          <NavItem
-            icon={<Table2 size={16} />}
-            label="Table"
-            route={{ name: 'table' }}
-            current={route.name === 'table'}
           />
           <NavItem
             icon={<ListChecks size={16} />}
@@ -177,16 +148,22 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
             badge={dueNow || undefined}
           />
           <NavItem
-            icon={<Hash size={16} />}
-            label="Tags"
-            route={{ name: 'tags' }}
-            current={route.name === 'tags'}
+            icon={<SquareKanban size={16} />}
+            label="Board"
+            route={{ name: 'board' }}
+            current={route.name === 'board'}
           />
           <NavItem
-            icon={<Network size={16} />}
-            label="Graph"
-            route={{ name: 'graph' }}
-            current={route.name === 'graph'}
+            icon={<CalendarDays size={16} />}
+            label="Calendar"
+            route={{ name: 'calendar' }}
+            current={route.name === 'calendar'}
+          />
+          <NavItem
+            icon={<Table2 size={16} />}
+            label="Table"
+            route={{ name: 'table' }}
+            current={route.name === 'table'}
           />
           {cloudAvailable && (
             <NavItem
@@ -196,22 +173,6 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
               current={route.name === 'shared'}
             />
           )}
-          <button
-            type="button"
-            className="nav-item flex h-[30px] w-full items-center gap-2 rounded-md px-2 text-left text-[14px] hover:bg-hover"
-            onClick={() => {
-              useUi.getState().setDrawer(false);
-              void A.newFromTemplate();
-            }}
-          >
-            <span className="shrink-0 text-steel" aria-hidden>
-              <LayoutTemplate size={16} />
-            </span>
-            <span className="min-w-0 flex-1 truncate">Templates</span>
-            <kbd className="sidebar-hint kbd hidden md:inline-flex">
-              {formatShortcut(SHORTCUTS.templates)}
-            </kbd>
-          </button>
           {aonOn && (
             <button
               type="button"
@@ -230,35 +191,6 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
               </kbd>
             </button>
           )}
-          <button
-            type="button"
-            className="nav-item flex h-[30px] w-full items-center gap-2 rounded-md px-2 text-left text-[14px] hover:bg-hover"
-            onClick={() => {
-              useUi.getState().setDrawer(false);
-              useUi.getState().setOverlay('palette');
-            }}
-          >
-            <span className="shrink-0 text-steel" aria-hidden>
-              <Command size={16} />
-            </span>
-            <span className="min-w-0 flex-1 truncate">Commands</span>
-            <kbd className="sidebar-hint kbd hidden md:inline-flex">
-              {formatShortcut(SHORTCUTS.palette)}
-            </kbd>
-          </button>
-          <button
-            type="button"
-            className="nav-item hidden h-[30px] w-full items-center gap-2 rounded-md px-2 text-left text-[14px] hover:bg-hover md:flex"
-            onClick={() => void dialogs.shortcuts()}
-          >
-            <span className="shrink-0 text-steel" aria-hidden>
-              <Keyboard size={16} />
-            </span>
-            <span className="min-w-0 flex-1 truncate">Shortcuts</span>
-            <kbd className="sidebar-hint kbd inline-flex">
-              {formatShortcut(SHORTCUTS.shortcuts)}
-            </kbd>
-          </button>
           <NavItem
             icon={<Trash2 size={16} />}
             label="Trash"
@@ -268,27 +200,6 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
             onDropEntry={(ids) => void A.trashEntries(ids)}
           />
         </div>
-
-        {favorites.length > 0 && (
-          <div
-            className={`mx-2 mb-2 rounded-md ${favDrop.over ? 'drop-target' : ''}`}
-            {...favDrop.props}
-          >
-            <div className="section-label px-2 pt-2 pb-1">Favorites</div>
-            {favorites.map((e) => (
-              <button
-                key={e.id}
-                type="button"
-                className="flex h-[30px] w-full items-center gap-2 rounded-md px-2 text-left text-[14px] hover:bg-hover"
-                onClick={() => void A.openEntry(e.id)}
-                title={tree.pathOf(e.id)}
-              >
-                <FileIcon entry={e} className="shrink-0 text-steel" />
-                <span className="truncate">{e.name}</span>
-              </button>
-            ))}
-          </div>
-        )}
       </div>
       <div
         role="separator"

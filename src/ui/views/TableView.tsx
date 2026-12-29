@@ -7,7 +7,7 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { ArrowDown, ArrowUp, CalendarDays, Rows3, SquareKanban, Table2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, CircleDot, Rows3, Table2 } from 'lucide-react';
 import { setDocProperty, toggleDocTag, useDocRows, type DocRow } from '@/app/doc-edits';
 import { dialogs } from '@/app/dialog-store';
 import { prefs } from '@/app/prefs';
@@ -23,7 +23,6 @@ import { dueLabel, dueTone, openDueMenu } from './due';
 import { navigate, type TableMode } from '@/app/router';
 import { FileIcon } from '../components/FileIcon';
 import { BoardView, type BoardColumn } from './BoardView';
-import { CalendarView } from './CalendarView';
 import { Filter, onListKey } from './TasksView';
 import './table-tasks.css';
 
@@ -41,11 +40,9 @@ type GroupBy = 'none' | 'status' | 'folder';
 const GROUPS: Record<GroupBy, string> = { none: 'None', status: 'Status', folder: 'Folder' };
 const MODES: { id: TableMode; label: string; icon: React.ReactNode }[] = [
   { id: 'table', label: 'Table', icon: <Table2 size={14} aria-hidden /> },
-  { id: 'board', label: 'Board', icon: <SquareKanban size={14} aria-hidden /> },
-  { id: 'calendar', label: 'Calendar', icon: <CalendarDays size={14} aria-hidden /> },
+  { id: 'board', label: 'By status', icon: <CircleDot size={14} aria-hidden /> },
 ];
 interface TableState {
-  mode: TableMode;
   sort: Column;
   dir: 1 | -1;
   group: GroupBy;
@@ -56,7 +53,7 @@ const STATUSES = ['Idea', 'In progress', 'Waiting', 'Done'];
 const MAX_CHIPS = 6;
 
 /** Statuses are free text in the file; the color follows the words people commonly use. */
-function tone(status: string) {
+export function tone(status: string) {
   const s = status.toLowerCase();
   if (/\b(done|complete|completed|finished|published|closed)\b/.test(s)) return 'done';
   if (/\b(wait|waiting|hold|blocked|review|paused)\b/.test(s)) return 'wait';
@@ -98,9 +95,7 @@ type Item = { key: string; index: number; top: number } & (
   { row: DocRow } | { row?: undefined; title: string; count: number }
 );
 
-const isDone = (r: DocRow) => tone(r.status) === 'done';
-
-export function TableView({ mode: asked }: { mode?: TableMode }) {
+export function TableView({ mode = 'table' }: { mode?: TableMode }) {
   const all = useDocRows();
   const { phone } = useLayout();
   const [query, setQuery] = useState('');
@@ -110,7 +105,6 @@ export function TableView({ mode: asked }: { mode?: TableMode }) {
     sort: 'edited',
     dir: -1,
     group: 'none',
-    mode: 'table',
     ...prefs.get<Partial<TableState>>(VIEW_KEY, {}),
   }));
   const update = (patch: Partial<TableState>) => {
@@ -118,10 +112,6 @@ export function TableView({ mode: asked }: { mode?: TableMode }) {
     prefs.set(VIEW_KEY, next);
     setView(next);
   };
-  const mode = asked ?? view.mode;
-  useEffect(() => {
-    if (mode !== view.mode) update({ mode });
-  });
   const { peek, toggle, close } = usePeek();
 
   const found = useMemo(
@@ -272,7 +262,7 @@ export function TableView({ mode: asked }: { mode?: TableMode }) {
       <div className="min-w-0 flex-1">
         <Page
           wide
-          title={MODES.find((m) => m.id === mode)!.label}
+          title={mode === 'board' ? 'Documents by status' : 'Table'}
           subtitle={
             rows.length === all.length
               ? `${all.length} ${all.length === 1 ? 'document' : 'documents'}`
@@ -335,9 +325,7 @@ export function TableView({ mode: asked }: { mode?: TableMode }) {
             )}
           </div>
 
-          {mode === 'calendar' ? (
-            <CalendarView rows={rows} query={q} isDone={isDone} onOpen={toggle} onDue={setDueOf} />
-          ) : rows.length === 0 ? (
+          {rows.length === 0 ? (
             <EmptyState
               icon={<Table2 />}
               title={all.length ? 'No documents match' : 'No documents yet'}

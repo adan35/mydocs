@@ -7,9 +7,6 @@ import * as A from '@/app/actions';
 import { toggleAon } from '@/app/aon/chat';
 import { aonEnabled } from '@/app/aon/enabled';
 import {
-  Clock,
-  Star,
-  Hash,
   Trash2,
   Settings,
   FilePlus2,
@@ -20,6 +17,7 @@ import {
   Command,
   Sparkles,
   CalendarDays,
+  SquareKanban,
   Palette,
   StickyNote,
   Table2,
@@ -113,16 +111,19 @@ export function MobileNav() {
                 icon: <Command />,
                 onSelect: () => useUi.getState().setOverlay('palette'),
               },
-              { label: 'Recent', icon: <Clock />, onSelect: () => navigate({ name: 'recent' }) },
-              {
-                label: 'Favorites',
-                icon: <Star />,
-                onSelect: () => navigate({ name: 'favorites' }),
-              },
-              { label: 'Tags', icon: <Hash />, onSelect: () => navigate({ name: 'tags' }) },
               { label: 'Notes', icon: <StickyNote />, onSelect: () => navigate({ name: 'notes' }) },
-              { label: 'Table', icon: <Table2 />, onSelect: () => navigate({ name: 'table' }) },
               { label: 'Tasks', icon: <ListChecks />, onSelect: () => navigate({ name: 'tasks' }) },
+              {
+                label: 'Board',
+                icon: <SquareKanban />,
+                onSelect: () => navigate({ name: 'board' }),
+              },
+              {
+                label: 'Calendar',
+                icon: <CalendarDays />,
+                onSelect: () => navigate({ name: 'calendar' }),
+              },
+              { label: 'Table', icon: <Table2 />, onSelect: () => navigate({ name: 'table' }) },
               { label: 'Trash', icon: <Trash2 />, onSelect: () => navigate({ name: 'trash' }) },
               'separator',
               {

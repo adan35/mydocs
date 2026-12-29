@@ -31,12 +31,14 @@ test('a selection can be dragged to Favorites and Trash together', async ({ page
   await four(page);
   await row(page, 'Alpha').click();
   await row(page, 'Bravo').click({ modifiers: ['Shift'] });
-  await row(page, 'Alpha').dragTo(
-    nav(page).getByRole('button', { name: 'Favorites', exact: true }),
-  );
-  await expect(nav(page).getByRole('button', { name: 'Alpha.md', exact: true })).toBeVisible();
-  await expect(nav(page).getByRole('button', { name: 'Bravo.md', exact: true })).toBeVisible();
-  await expect(nav(page).getByRole('button', { name: 'Charlie.md', exact: true })).toHaveCount(0);
+  await page.evaluate(() => (location.hash = '#/'));
+  const favorites = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Favorites' }) });
+  await row(page, 'Alpha').dragTo(favorites);
+  await expect(favorites.getByRole('listitem')).toHaveCount(2);
+  await expect(favorites).toContainText('Alpha.md');
+  await expect(favorites).toContainText('Bravo.md');
 
   await row(page, 'Bravo').dragTo(nav(page).getByRole('button', { name: /^Trash/ }));
   await expect(row(page, 'Alpha')).toHaveCount(0);
@@ -50,13 +52,12 @@ test('bulk actions from the toolbar, context menu and Delete key', async ({ page
   await row(page, 'Alpha').click();
   await row(page, 'Charlie').click({ modifiers: ['Shift'] });
   await page.getByRole('button', { name: 'Add selected to favorites' }).click();
-  await expect(nav(page).getByRole('button', { name: 'Charlie.md', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Remove selected from favorites' })).toBeVisible();
 
   await row(page, 'Bravo').click({ button: 'right' });
   await expect(page.getByRole('menuitem', { name: 'Move to…' })).toBeVisible();
   await page.getByRole('menuitem', { name: 'Remove from favorites' }).click();
-  await expect(nav(page).getByRole('button', { name: 'Alpha.md', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Add selected to favorites' })).toBeVisible();
 
   await row(page, 'Bravo').focus();
   await page.keyboard.press('Delete');

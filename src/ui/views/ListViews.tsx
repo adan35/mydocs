@@ -37,7 +37,8 @@ export function FavoritesView() {
             </button>
           }
         >
-          Star a document or folder from its menu or header, and it stays here and in the sidebar.
+          Star a document or folder from its menu or header, and it stays here, on Home and in the
+          File menu.
         </EmptyState>
       )}
     </Page>

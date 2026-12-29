@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { CircleDot } from 'lucide-react';
 import type { DocRow } from '@/app/doc-edits';
 import { ws } from '@/app/app-store';
@@ -7,7 +7,7 @@ import { openMenu } from '../components/Menu';
 import { entryMenu } from '../entry-menu';
 import { dueLabel, dueTone } from './due';
 
-/** Shared with the calendar: a document dragged by its id. */
+/** A document dragged by its id; the calendar takes it too. */
 export const DOC_DRAG = 'application/x-mydoc-doc';
 /** Cards drawn per column before "Show more". */
 const PAGE = 50;
@@ -34,9 +34,6 @@ export function BoardView({
   onStatusMenu(el: HTMLElement, r: DocRow): void;
   onMove(r: DocRow, status: string): void;
 }) {
-  const [over, setOver] = useState<string | null>(null);
-  const [limits, setLimits] = useState<Record<string, number>>({});
-
   const card = (r: DocRow, kind?: string) => (
     <li
       key={r.id}
@@ -46,7 +43,6 @@ export function BoardView({
         e.dataTransfer.setData(DOC_DRAG, r.id);
         e.dataTransfer.effectAllowed = 'move';
       }}
-      onDragEnd={() => setOver(null)}
       onContextMenu={(e) => {
         const entry = ws().get(r.id);
         if (!entry) return;
@@ -109,18 +105,62 @@ export function BoardView({
   );
 
   return (
-    <div className="board" role="group" aria-label="Board" tabIndex={-1}>
-      {columns.map(({ status, kind, rows }) => {
-        const key = status.toLowerCase();
+    <BoardColumns
+      drag={DOC_DRAG}
+      columns={columns.map(({ status, kind, rows }) => ({
+        key: status.toLowerCase(),
+        title: status || 'No status',
+        kind,
+        items: rows,
+      }))}
+      card={(r, c) => card(r, c.kind)}
+      onDrop={(id, c) => {
+        const row = columns.flatMap((x) => x.rows).find((r) => r.id === id);
+        if (row) onMove(row, columns.find((x) => x.status.toLowerCase() === c.key)!.status);
+      }}
+    />
+  );
+}
+
+interface Column<T> {
+  key: string;
+  title: string;
+  kind?: string;
+  items: T[];
+}
+
+/** Columns of cards. `onDrop` gets what the card put in `drag`, and the column it landed in. */
+export function BoardColumns<T>({
+  columns,
+  drag,
+  card,
+  onDrop,
+}: {
+  columns: Column<T>[];
+  drag: string;
+  card(item: T, column: Column<T>): ReactNode;
+  onDrop(dragged: string, column: Column<T>): void;
+}) {
+  const [over, setOver] = useState<string | null>(null);
+  const [limits, setLimits] = useState<Record<string, number>>({});
+  return (
+    <div
+      className="board"
+      role="group"
+      aria-label="Board"
+      tabIndex={-1}
+      onDragEnd={() => setOver(null)}
+    >
+      {columns.map((c) => {
+        const { key, title, kind, items } = c;
         const limit = limits[key] ?? PAGE;
-        const title = status || 'No status';
         return (
           <section
             key={key}
             aria-label={title}
             className={`board-column ${over === key ? 'is-over' : ''}`}
             onDragOver={(e) => {
-              if (!e.dataTransfer.types.includes(DOC_DRAG)) return;
+              if (!e.dataTransfer.types.includes(drag)) return;
               e.preventDefault();
               setOver(key);
             }}
@@ -129,30 +169,29 @@ export function BoardView({
             }}
             onDrop={(e) => {
               setOver(null);
-              const id = e.dataTransfer.getData(DOC_DRAG);
-              const row = columns.flatMap((c) => c.rows).find((r) => r.id === id);
-              if (!row) return;
+              const dragged = e.dataTransfer.getData(drag);
+              if (!dragged) return;
               e.preventDefault();
-              onMove(row, status);
+              onDrop(dragged, c);
             }}
           >
             <h2 className="flex items-center gap-2 px-1 pb-2 text-[14px]">
               <span className="status-tag" data-kind={kind}>
                 {title}
               </span>
-              <span className="text-steel">{rows.length.toLocaleString()}</span>
+              <span className="text-steel">{items.length.toLocaleString()}</span>
             </h2>
-            <ul className="space-y-2">{rows.slice(0, limit).map((r) => card(r, kind))}</ul>
-            {rows.length > limit && (
+            <ul className="space-y-2">{items.slice(0, limit).map((i) => card(i, c))}</ul>
+            {items.length > limit && (
               <button
                 type="button"
                 className="btn btn-ghost mt-2 w-full"
                 onClick={() => setLimits((l) => ({ ...l, [key]: limit + 200 }))}
               >
-                Show more ({(rows.length - limit).toLocaleString()})
+                Show more ({(items.length - limit).toLocaleString()})
               </button>
             )}
-            {!rows.length && <p className="px-1 text-caption text-stone">Nothing here</p>}
+            {!items.length && <p className="px-1 text-caption text-stone">Nothing here</p>}
           </section>
         );
       })}

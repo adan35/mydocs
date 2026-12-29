@@ -13,16 +13,16 @@ test('Ctrl+A in the Read view selects only the document, not the sidebar', async
   const text = await selected(page);
   const norm = (t: string) => t.replace(/\s+/g, ' ').trim();
   expect(norm(text)).toContain(norm(await article.evaluate((el) => (el as HTMLElement).innerText)));
-  expect(text).not.toContain('Templates');
+  expect(text).not.toContain('Calendar');
 });
 
 test('Ctrl+A in the sidebar selects the sidebar only', async ({ page }) => {
   await freshApp(page);
-  await page.getByRole('navigation', { name: 'Workspace' }).getByText('Tags').click();
-  await page.getByRole('navigation', { name: 'Workspace' }).getByText('Templates').hover();
+  await page.getByRole('navigation', { name: 'Workspace' }).getByText('Notes').click();
+  await page.getByRole('navigation', { name: 'Workspace' }).getByText('Calendar').hover();
   await page.keyboard.press(`${mod}+a`);
   const text = await selected(page);
-  expect(text).toContain('Templates');
+  expect(text).toContain('Calendar');
   expect(text).not.toContain('Welcome to My Doc');
 });
 
@@ -30,9 +30,6 @@ test('Alt+T (and Ctrl+T where the browser allows it) opens templates; the AI pro
   page,
 }) => {
   await freshApp(page);
-  await expect(page.getByRole('button', { name: /^Templates/ }).locator('kbd')).toHaveText(
-    process.platform === 'darwin' ? '⌥T' : 'Alt+T',
-  );
   for (const key of [`${mod}+t`, 'Alt+t']) {
     await page.keyboard.press(key);
     await expect(page.getByRole('dialog', { name: 'New from template' })).toBeVisible();
@@ -49,7 +46,6 @@ test('Alt+T (and Ctrl+T where the browser allows it) opens templates; the AI pro
 
 test('Ctrl+/ opens a searchable list of every shortcut', async ({ page }) => {
   await freshApp(page);
-  await expect(page.getByRole('button', { name: /^Shortcuts/ })).toBeVisible();
   await page.keyboard.press(`${mod}+/`);
   const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
   await expect(dialog).toBeVisible();

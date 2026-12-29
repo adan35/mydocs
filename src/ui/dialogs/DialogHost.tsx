@@ -14,6 +14,7 @@ import { IconDialog } from './IconDialog';
 import { PickDocumentDialog } from './PickDocumentDialog';
 import { HistoryDialog } from './HistoryDialog';
 import { ShortcutsDialog } from './ShortcutsDialog';
+import { SprintDialog } from './SprintDialog';
 import { TableDialog } from './TableDialog';
 import { ConvertDialog, FormatsDialog, SlideShow } from '../lazy-views';
 import { ShareDialog } from '../share/ShareDialog';
@@ -58,6 +59,8 @@ function DialogFor({ req }: { req: DialogRequest }) {
       return <ShortcutsDialog onClose={() => req.resolve()} />;
     case 'table':
       return <TableDialog initial={req.table} isNew={req.isNew} onClose={req.resolve} />;
+    case 'sprint':
+      return <SprintDialog initial={req.sprint} isNew={req.isNew} onClose={req.resolve} />;
     case 'convert':
       return <ConvertDialog entryId={req.entryId} initial={req.to} onClose={() => req.resolve()} />;
     case 'backup-setup':
