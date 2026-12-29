@@ -161,7 +161,7 @@ export function TagsView({ tag }: { tag?: string }) {
                 className="tap flex h-8 max-w-full items-center gap-2 rounded-md border border-hairline px-3 text-[14px] text-charcoal hover:bg-hover"
                 onClick={() => navigate({ name: 'tags', tag: t.tag })}
               >
-                <span className="truncate">#{t.tag}</span>
+                <span className="truncate text-tag-ink">#{t.tag}</span>
                 <span className="text-caption text-stone">{t.count}</span>
               </button>
             </li>

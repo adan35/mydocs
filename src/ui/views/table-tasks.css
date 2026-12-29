@@ -212,6 +212,10 @@ html[data-palette='chonkpop'][data-theme='dark'] .status-tag[data-kind='done'] {
   background: var(--cp-select, var(--primary));
   transition: width 400ms ease;
 }
+html[data-palette='chonkpop'][data-theme='dark'] .doc-progress i {
+  background: var(--sidebar);
+  box-shadow: 0 0 0 1px var(--cp-edge);
+}
 /* Less room (a narrow window, or a document open beside): the least used columns go first. */
 @container (max-width: 960px) {
   .doc-cols {
