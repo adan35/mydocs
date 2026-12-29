@@ -842,6 +842,7 @@ html[data-palette='chonkpop'] .peek {
   .sprint-section .task-source {
     flex: 1 1 0;
     min-width: 60px;
+    max-width: none;
     margin: 0;
   }
   .sprint-section .status-tag {
