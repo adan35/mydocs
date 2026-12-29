@@ -125,6 +125,7 @@ export function useGlobalShortcuts() {
         return run(() => useUi.getState().requestSidebarFind());
       if (onDoc) {
         if (k('toggleMode')) return run(() => sendDocCommand('toggle-mode'));
+        if (m(SHORTCUTS.comment)) return run(() => sendDocCommand('comment'));
         if (m(SHORTCUTS.splitView)) return run(() => sendDocCommand('split'));
         if (m(SHORTCUTS.richMode)) return run(() => sendDocCommand('rich'));
         if (m(SHORTCUTS.focusMode)) return run(() => ui.setFocusMode(!ui.focusMode));

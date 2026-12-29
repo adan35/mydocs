@@ -36,6 +36,8 @@ export interface Version {
   blob?: Blob;
   /** Why the snapshot was taken, shown in the history list. */
   reason: 'edit' | 'restore' | 'recovery' | 'import' | 'manual';
+  /** A name the user gave it. Named versions are never dropped to make room. */
+  name?: string;
 }
 
 export interface WorkspaceInfo {

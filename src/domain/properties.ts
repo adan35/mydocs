@@ -9,6 +9,8 @@ export interface DocProps {
   due: string;
   /** `archived: true`, as archived notes have it: its tasks are out of the way. */
   archived: boolean;
+  /** The emoji shown in place of the file icon, or ''. */
+  icon: string;
   /** False when the front matter can't be read, so an edit could damage it. */
   editable: boolean;
 }
@@ -23,6 +25,12 @@ export function asDate(s: string): string | null {
   return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(day) ? day : null;
 }
 
+const EMOJI =
+  /^(?:\p{RI}{2}|[\d#*]\uFE0F?\u20E3|\p{Extended_Pictographic}[\p{Emoji_Modifier}\uFE0F\u200D\p{Extended_Pictographic}\u{E0020}-\u{E007F}]{0,12})$/u;
+
+/** `s` when it is one emoji. Other apps also keep icon names (`LiRocket`) in this field. */
+export const asEmoji = (s: string): string => (EMOJI.test(s.trim()) ? s.trim() : '');
+
 const asText = (v: unknown): string =>
   Array.isArray(v)
     ? v.map(asText).filter(Boolean).join(', ')
@@ -31,7 +39,7 @@ const asText = (v: unknown): string =>
       : '';
 
 export function readProps(src: string): DocProps {
-  const none = { status: '', due: '', archived: false };
+  const none = { status: '', due: '', archived: false, icon: '' };
   if (splitFrontMatter(src).raw === null) return { ...none, editable: true };
   const fm = parseFrontMatter(src);
   // An empty block (only comments) parses to nothing, but is still safe to add to.
@@ -45,6 +53,7 @@ export function readProps(src: string): DocProps {
     status: value('status'),
     due: asDate(due) ?? due,
     archived: fm.archived === true,
+    icon: asEmoji(value('icon')),
     editable: true,
   };
 }

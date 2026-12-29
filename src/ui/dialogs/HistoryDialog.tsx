@@ -1,21 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Copy, Download, History, Maximize2, Minimize2, Search } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Bookmark, Copy, Download, History, Maximize2, Minimize2, Search } from 'lucide-react';
 import type { EntryId, Version } from '@/domain/types';
-import {
-  diffLines,
-  hunks,
-  pairRows,
-  summarizeChange,
-  type ChangeSummary,
-  type DiffLine,
-} from '@/domain/diff';
+import { diffLines, summarizeChange, type ChangeSummary } from '@/domain/diff';
 import { formatBytes, isMarkdownName } from '@/domain/names';
 import { ws } from '@/app/app-store';
 import { restoreVersion } from '@/app/actions';
+import { nameVersion } from '@/app/doc-tools';
 import { downloadBlob } from '@/app/exporter';
 import { toast } from '@/app/toast-store';
 import { useEditor } from '@/app/editor-store';
 import { Dialog } from '../components/Dialog';
+import { DiffLines, Seg } from './DiffLines';
 import { StaticMarkdown } from '../convert/StaticMarkdown';
 import { relativeTime, useMediaQuery } from '../hooks';
 
@@ -38,6 +33,8 @@ interface Commit {
   text: string;
   blob?: Blob;
   reason?: Version['reason'];
+  /** The name the user gave it. */
+  name?: string;
   /** The change this commit made to the one before it (none for file copies). */
   change?: ChangeSummary;
 }
@@ -45,38 +42,11 @@ interface Commit {
 const title = (c: Commit) =>
   c.id === HEAD
     ? 'Current version'
-    : c.blob
-      ? `File copy · ${formatBytes(c.blob.size)}`
-      : (c.change?.message ?? 'Text version');
-
-/** A small pill group for choosing one of a few values. */
-function Seg<T extends string | boolean>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: [T, string][];
-  onChange(v: T): void;
-}) {
-  return (
-    <div role="group" aria-label={label} className="segmented">
-      {options.map(([v, text]) => (
-        <button
-          key={String(v)}
-          type="button"
-          aria-pressed={value === v}
-          className="segment px-2 text-xs"
-          onClick={() => onChange(v)}
-        >
-          {text}
-        </button>
-      ))}
-    </div>
-  );
-}
+    : c.name
+      ? c.name
+      : c.blob
+        ? `File copy · ${formatBytes(c.blob.size)}`
+        : (c.change?.message ?? 'Text version');
 
 /** Version history as a commit log: newest first, each with what it changed. */
 export function HistoryDialog({ entryId, onClose }: { entryId: EntryId; onClose(): void }) {
@@ -95,15 +65,23 @@ export function HistoryDialog({ entryId, onClose }: { entryId: EntryId; onClose(
   const entry = ws().get(entryId);
   const markdown = isMarkdownName(entry?.name ?? '');
 
-  useEffect(() => {
-    ws()
-      .listVersions(entryId)
-      .then((v) => {
-        setVersions(v);
-        setSelected(v[0]?.id ?? null);
-      })
-      .catch(() => setError(true));
-  }, [entryId]);
+  const load = useCallback(
+    (keepSelection = false) =>
+      ws()
+        .listVersions(entryId)
+        .then((v) => {
+          setVersions(v);
+          if (!keepSelection) setSelected(v[0]?.id ?? null);
+        })
+        .catch(() => setError(true)),
+    [entryId],
+  );
+  useEffect(() => void load(), [load]);
+  /** Names the selected version; with the current one (or none) selected, saves it as a version. */
+  const giveName = async () => {
+    const old = commit && !isHead ? commit : undefined;
+    if (await nameVersion(entryId, old)) await load(!!old);
+  };
 
   const commits = useMemo<Commit[]>(() => {
     if (!versions) return [];
@@ -116,6 +94,7 @@ export function HistoryDialog({ entryId, onClose }: { entryId: EntryId; onClose(
         text: v.text,
         blob: v.blob,
         reason: v.reason,
+        name: v.name,
       })),
     ];
     list.forEach((c, i) => {
@@ -153,13 +132,11 @@ export function HistoryDialog({ entryId, onClose }: { entryId: EntryId; onClose(
     if (!commit || commit.blob || !newer) return [];
     return diffLines(older?.text ?? '', newer.text);
   }, [commit, older, newer]);
-  const rows = useMemo(() => (whole ? diff : hunks(diff)), [diff, whole]);
-  const splitRows = useMemo(() => (split && wide ? pairRows(rows) : null), [rows, split, wide]);
   const changes = diff.filter((d) => d.type !== 'same').length;
   const name = (c?: Commit) => (!c ? 'the start' : c.id === HEAD ? 'now' : c.id.slice(0, 7));
   const plural = `${changes} changed line${changes === 1 ? '' : 's'}`;
   const tall = maximized
-    ? 'max-h-[calc(100dvh-17rem)] sm:max-h-[calc(100dvh-15rem)]'
+    ? 'max-h-[calc(100dvh-17rem)] sm:max-h-[calc(100dvh-15rem)] flex-1'
     : 'max-h-[50vh]';
 
   const copy = async () => {
@@ -199,6 +176,15 @@ export function HistoryDialog({ entryId, onClose }: { entryId: EntryId; onClose(
       }
       footer={
         <>
+          <button
+            type="button"
+            className="btn btn-ghost mr-auto"
+            disabled={versions === null}
+            onClick={() => void giveName()}
+          >
+            <Bookmark size={16} aria-hidden />
+            {commit?.name ? 'Rename…' : 'Name this version…'}
+          </button>
           <button type="button" className="btn btn-secondary" onClick={onClose}>
             Close
           </button>
@@ -226,7 +212,7 @@ export function HistoryDialog({ entryId, onClose }: { entryId: EntryId; onClose(
           <p className="font-medium text-ink">No earlier versions yet</p>
           <p className="max-w-sm text-caption text-steel">
             My Doc records a version when you start editing again after a couple of minutes, and
-            before every restore or import.
+            before every restore or import. Name this version to keep it as it is now.
           </p>
         </div>
       )}
@@ -263,8 +249,11 @@ export function HistoryDialog({ entryId, onClose }: { entryId: EntryId; onClose(
                     aria-pressed={c.id === selected}
                     onClick={() => setSelected(c.id)}
                   >
-                    <span className="block truncate text-[13px] font-medium text-ink">
-                      {title(c)}
+                    <span className="flex items-center gap-1 text-[13px] font-medium text-ink">
+                      {c.name && (
+                        <Bookmark size={12} className="shrink-0 fill-current text-primary" />
+                      )}
+                      <span className="truncate">{title(c)}</span>
                     </span>
                     <span className="mt-0.5 flex items-center gap-1.5 text-xs text-steel">
                       {c.id === HEAD ? (
@@ -384,46 +373,7 @@ export function HistoryDialog({ entryId, onClose }: { entryId: EntryId; onClose(
                             ? `${plural} between ${name(older)} and ${name(newer)}.`
                             : `${name(older)} and ${name(newer)} are identical.`}
                       </p>
-                      <pre
-                        className={`${tall} min-h-0 overflow-auto rounded-md border border-hairline bg-surface-soft py-2 font-mono text-[12.5px] leading-relaxed ${maximized ? 'flex-1' : ''}`}
-                      >
-                        {(splitRows ?? rows).map((d, i) =>
-                          'type' in d && d.type === 'gap' ? (
-                            <div key={i} className="history-gap">
-                              ⋯ {d.count} unchanged line{d.count === 1 ? '' : 's'}
-                            </div>
-                          ) : splitRows ? (
-                            <div key={i} className="grid grid-cols-2 divide-x divide-hairline">
-                              {[
-                                (d as { left?: DiffLine }).left,
-                                (d as { right?: DiffLine }).right,
-                              ].map((side, k) => (
-                                <div
-                                  key={k}
-                                  className="min-w-0 px-3 break-words whitespace-pre-wrap"
-                                  data-diff={side && side.type !== 'same' ? side.type : undefined}
-                                >
-                                  {side?.text || ' '}
-                                </div>
-                              ))}
-                            </div>
-                          ) : (
-                            <div key={i} className="px-3" data-diff={(d as DiffLine).type}>
-                              <span
-                                className="mr-2 inline-block w-3 select-none text-stone"
-                                aria-hidden
-                              >
-                                {(d as DiffLine).type === 'add'
-                                  ? '+'
-                                  : (d as DiffLine).type === 'del'
-                                    ? '−'
-                                    : ' '}
-                              </span>
-                              {(d as DiffLine).text || ' '}
-                            </div>
-                          ),
-                        )}
-                      </pre>
+                      <DiffLines diff={diff} whole={whole} split={split && wide} className={tall} />
                       <p className="mt-2 text-xs text-stone">
                         {other
                           ? `Red lines exist only in ${name(older)}; green lines exist only in ${name(newer)}.`
@@ -433,14 +383,14 @@ export function HistoryDialog({ entryId, onClose }: { entryId: EntryId; onClose(
                   )}
                   {view === 'source' && (
                     <pre
-                      className={`${tall} min-h-0 overflow-auto rounded-md border border-hairline bg-surface-soft px-3 py-2 font-mono text-[12.5px] leading-relaxed ${maximized ? 'flex-1' : ''}`}
+                      className={`${tall} min-h-0 overflow-auto rounded-md border border-hairline bg-surface-soft px-3 py-2 font-mono text-[12.5px] leading-relaxed`}
                     >
                       {commit.text}
                     </pre>
                   )}
                   {view === 'preview' && (
                     <div
-                      className={`${tall} min-h-0 overflow-auto rounded-md border border-hairline px-4 py-2 ${maximized ? 'flex-1' : ''}`}
+                      className={`${tall} min-h-0 overflow-auto rounded-md border border-hairline px-4 py-2`}
                     >
                       <StaticMarkdown text={commit.text} />
                     </div>

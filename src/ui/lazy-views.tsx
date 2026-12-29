@@ -21,6 +21,7 @@ export const TextSheetView = deferred(() =>
 export const XlsxView = deferred(() => import('./sheet/XlsxView').then((m) => m.XlsxView));
 export const DocxView = deferred(() => import('./convert/DocxView').then((m) => m.DocxView));
 export const PdfView = deferred(() => import('./convert/PdfView').then((m) => m.PdfView));
+export const SlideShow = deferred(() => import('./dialogs/SlideShow').then((m) => m.SlideShow));
 export const ConvertDialog = deferred(() =>
   import('./convert/ConvertDialog').then((m) => m.ConvertDialog),
 );

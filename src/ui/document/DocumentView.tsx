@@ -33,13 +33,31 @@ import {
   AlertCircle,
   LocateFixed,
   Image as ImageIcon,
+  Blocks,
+  GitCompare,
+  MessageSquarePlus,
+  Presentation,
+  Smile,
+  Volume2,
+  Wrench,
 } from 'lucide-react';
 import type { Entry, EntryId } from '@/domain/types';
 import { isMarkdownName } from '@/domain/names';
 import { extractHeadings } from '@/domain/outline';
 import { useOutlines, type DocOutline } from '@/app/outline-store';
 import { textOutline, type TextOutline } from './text-outline';
-import { toggleTaskAt } from '@/domain/tasks';
+import { tickLine } from '@/app/doc-edits';
+import {
+  changeIcon,
+  commentOn,
+  compareWith,
+  moveToNewDocument,
+  saveBlock,
+  type Picked,
+} from '@/app/doc-tools';
+import { canReadAloud, readAloud } from '@/app/read-aloud';
+import { toast } from '@/app/toast-store';
+import { pickedFrom } from './picked';
 import { findFirstMatch } from '@/app/search';
 import { ws } from '@/app/app-store';
 import { editorActions, useEditor, viewKey } from '@/app/editor-store';
@@ -267,6 +285,33 @@ function TextDocument({ entry, anchor }: { entry: Entry; anchor?: string }) {
       ),
     [],
   );
+  // The last place selected in the formatted document: opening a menu or the palette clears it.
+  const previewRange = useRef<Range | null>(null);
+  useEffect(() => {
+    previewRange.current = null;
+    const onSelect = () => {
+      const sel = getSelection();
+      if (sel?.rangeCount && previewRef.current?.element?.contains(sel.anchorNode))
+        previewRange.current = sel.getRangeAt(0).cloneRange();
+    };
+    document.addEventListener('selectionchange', onSelect);
+    return () => document.removeEventListener('selectionchange', onSelect);
+  }, [id]);
+  /** The selected text's place in the source, whichever view it was selected in. */
+  const picked = (): Picked => {
+    const state = editorRef.current?.view?.state ?? docModel.state(id, text);
+    const doc = state.doc.toString();
+    const { from, to } = state.selection.main;
+    const range = previewRange.current;
+    const shown = range && previewRef.current?.element?.contains(range.commonAncestorContainer);
+    const other =
+      shown && (!editorRef.current?.view || (from === to && !range.collapsed))
+        ? pickedFrom(range, doc)
+        : null;
+    if (other) return other;
+    // Without an editor on screen its cursor is nowhere the user can see.
+    return editorRef.current?.view ? { from, to, text: doc } : { from: 0, to: 0, text: doc };
+  };
   const [progress, setProgress] = useState(0);
   const [outlineSheet, setOutlineSheet] = useState(false);
   // Following a link from the details sheet shows the new document, not the sheet.
@@ -404,6 +449,15 @@ function TextDocument({ entry, anchor }: { entry: Entry; anchor?: string }) {
           useImageCard
             .getState()
             .show({ title: entry.name.replace(/\.(md|markdown|mdx)$/i, ''), markdown });
+      } else if (cmd === 'comment' && isMd) {
+        const p = picked();
+        if (p.to === 0) toast({ message: 'Select the text to comment on first.' });
+        else void commentOn(id, p);
+      } else if (cmd === 'move-out' && isMd) void moveToNewDocument(id, picked());
+      else if (cmd === 'save-block' && isMd) void saveBlock(picked());
+      else if (cmd === 'read-aloud') {
+        const p = picked();
+        void readAloud(baseName(entry.name), p.to > p.from ? p.text.slice(p.from, p.to) : p.text);
       } else if (cmd === 'panel-sheet' && !readingMode) setOutlineSheet((v) => !v);
       else if (cmd === 'insert-table' && isMd) {
         if (mode === 'preview' || mode === 'rich') setMode('edit');
@@ -556,20 +610,7 @@ function TextDocument({ entry, anchor }: { entry: Entry; anchor?: string }) {
             bumpTick();
           }}
           onVisibleLine={onPreviewScroll}
-          onToggleTask={(line) => {
-            const next = toggleTaskAt(text, line);
-            // One transaction on the document model, so it is undoable from any mode.
-            const from = lineStart(text, line);
-            const to = text.indexOf('\n', from);
-            editorActions.edit(id, {
-              changes: {
-                from,
-                to: to < 0 ? text.length : to,
-                insert: next.split('\n')[line] ?? '',
-              },
-              userEvent: 'input.toggle',
-            });
-          }}
+          onToggleTask={(line) => tickLine(id, text, line)}
         />
         <style>{`.prose{--prose-size:${fontSize}px}`}</style>
       </div>
@@ -654,6 +695,7 @@ function TextDocument({ entry, anchor }: { entry: Entry; anchor?: string }) {
             docId={id}
             text={text}
             outline={outline}
+            onJump={jumpTo}
             onClose={() => useUi.getState().setRightPanel(false)}
           />
         </div>
@@ -664,6 +706,7 @@ function TextDocument({ entry, anchor }: { entry: Entry; anchor?: string }) {
             docId={id}
             text={text}
             outline={outline}
+            onJump={jumpTo}
             onClose={() => setOutlineSheet(false)}
           />
         </OutlineSheet>
@@ -798,6 +841,57 @@ function OutlineSheet({ children, onClose }: { children: React.ReactNode; onClos
   );
 }
 
+/** What can be done with a document's text, kept in one place so the menu stays short. */
+function toolsMenu(entry: Entry, isMd: boolean): MenuEntry[] {
+  return [
+    ...(isMd
+      ? [
+          {
+            label: 'Slideshow',
+            icon: <Presentation />,
+            onSelect: () => void dialogs.slides(entry.id),
+          },
+        ]
+      : []),
+    ...(canReadAloud
+      ? [
+          {
+            label: 'Read aloud',
+            icon: <Volume2 />,
+            onSelect: () => sendDocCommand('read-aloud'),
+          },
+        ]
+      : []),
+    {
+      label: 'Compare with…',
+      icon: <GitCompare />,
+      onSelect: () => void compareWith(entry.id),
+    },
+    ...(isMd
+      ? ([
+          { label: 'Icon…', icon: <Smile />, onSelect: () => void changeIcon(entry.id) },
+          'separator',
+          {
+            label: 'Comment on selection…',
+            icon: <MessageSquarePlus />,
+            shortcut: SHORTCUTS.comment,
+            onSelect: () => sendDocCommand('comment'),
+          },
+          {
+            label: 'Move selection to a new document…',
+            icon: <FileOutput />,
+            onSelect: () => sendDocCommand('move-out'),
+          },
+          {
+            label: 'Save selection as a reusable block…',
+            icon: <Blocks />,
+            onSelect: () => sendDocCommand('save-block'),
+          },
+        ] as MenuEntry[])
+      : []),
+  ];
+}
+
 function DocHeader({
   entry,
   mode,
@@ -914,6 +1008,7 @@ function DocHeader({
         ] as MenuEntry[])
       : []),
     { label: 'Export', icon: <Download />, submenu: exportSubmenu(entry) },
+    ...(textual ? [{ label: 'Tools', icon: <Wrench />, submenu: toolsMenu(entry, isMd) }] : []),
     'separator',
     ...(textual
       ? ([
@@ -1260,15 +1355,4 @@ function FullscreenButton() {
       {full ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
     </button>
   );
-}
-
-/** Offset of the start of 0-based `line`. */
-function lineStart(text: string, line: number): number {
-  let pos = 0;
-  for (let i = 0; i < line; i++) {
-    const nl = text.indexOf('\n', pos);
-    if (nl < 0) return text.length;
-    pos = nl + 1;
-  }
-  return pos;
 }

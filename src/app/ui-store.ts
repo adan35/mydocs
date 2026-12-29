@@ -3,7 +3,7 @@ import { prefs } from './prefs';
 import type { ViewMode } from './settings-store';
 
 export type Overlay = 'palette' | 'quickopen' | 'ai-provider' | null;
-export type RightPanel = 'outline' | 'backlinks' | 'info';
+export type RightPanel = 'outline' | 'backlinks' | 'comments' | 'info';
 
 interface UiState {
   sidebarOpen: boolean;

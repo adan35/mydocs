@@ -251,6 +251,23 @@ describe('Workspace', () => {
     expect((await ws.listVersions(d.id)).length).toBeLessThanOrEqual(MAX_VERSIONS_PER_DOC);
   });
 
+  it('names versions, keeps them when old ones are dropped, and still snapshots edits', async () => {
+    const d = await ws.createFile(null, 'v.md', 'draft');
+    await ws.nameVersion(d.id, 'Sent to Ali');
+    const names = async () => (await ws.listVersions(d.id)).flatMap((v) => v.name ?? []);
+    expect((await ws.listVersions(d.id))[0]).toMatchObject({ name: 'Sent to Ali', text: 'draft' });
+    for (let i = 0; i < MAX_VERSIONS_PER_DOC + 5; i++) await ws.saveText(d.id, `x${i}`, 'recovery');
+    expect(await names()).toEqual(['Sent to Ali']);
+    const all = await ws.listVersions(d.id);
+    expect(all.length).toBeLessThanOrEqual(MAX_VERSIONS_PER_DOC + 1);
+    const other = all.find((v) => !v.name)!;
+    await ws.nameVersion(d.id, 'Second', other.id);
+    expect((await names()).sort()).toEqual(['Second', 'Sent to Ali']);
+    await ws.nameVersion(d.id, '', other.id);
+    expect(await names()).toEqual(['Sent to Ali']);
+    expect(await ws.readText(d.id)).toBe(`x${MAX_VERSIONS_PER_DOC + 4}`);
+  });
+
   it('edits tags in documents', async () => {
     const d = await ws.createFile(null, 't.md', 'Hello #a');
     await ws.addTag(d.id, 'b');
@@ -475,5 +492,9 @@ describe('schema migrations', () => {
     expect(ws.get(f.id)!.size).toBe(3);
     // The bytes that were replaced by the restore are kept too.
     expect((await ws.listVersions(f.id)).filter((x) => x.blob).length).toBe(2);
+    await ws.nameVersion(f.id, 'Final');
+    for (let i = 0; i < MAX_VERSIONS_PER_DOC + 2; i++)
+      await ws.restoreVersion(f.id, (await ws.listVersions(f.id)).find((x) => !x.name)!.id);
+    expect((await ws.listVersions(f.id)).find((x) => x.name === 'Final')?.blob?.size).toBe(3);
   });
 });

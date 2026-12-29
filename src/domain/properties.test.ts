@@ -19,12 +19,14 @@ describe('document properties', () => {
     expect(readProps(VAULT)).toEqual({
       status: 'Waiting',
       due: '2026-12-30',
+      icon: '',
       archived: false,
       editable: true,
     });
     expect(readProps('# No front matter')).toEqual({
       status: '',
       due: '',
+      icon: '',
       archived: false,
       editable: true,
     });
@@ -82,5 +84,12 @@ describe('document properties', () => {
     expect(asDate('2026-02-28')).toBe('2026-02-28');
     expect(asDate('2026-02-30')).toBeNull();
     expect(asDate('soon')).toBeNull();
+  });
+
+  it('takes an emoji as icon, not the icon names other apps write', () => {
+    for (const e of ['🚀', '❤️', '🗂️', '👨‍👩‍👧', '👍🏽', '🇵🇰', '1️⃣'])
+      expect(readProps(`---\nicon: ${e}\n---\n`).icon).toBe(e);
+    for (const e of ['LiRocket', '12', '🚀🚀 go', ''])
+      expect(readProps(`---\nicon: ${e}\n---\n`).icon).toBe('');
   });
 });

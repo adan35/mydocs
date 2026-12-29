@@ -353,7 +353,7 @@ export class Workspace {
       text: previous,
       reason,
     };
-    const sorted = [...versions].sort((a, b) => a.createdAt - b.createdAt);
+    const sorted = versions.filter((v) => !v.name).sort((a, b) => a.createdAt - b.createdAt);
     const excess = sorted.length + 1 - MAX_VERSIONS_PER_DOC;
     return {
       putVersions: [version],
@@ -391,9 +391,9 @@ export class Workspace {
     blob: Blob,
     reason: Version['reason'],
   ): Promise<Pick<ChangeSet, 'putVersions' | 'deleteVersions'>> {
-    const sorted = (await this.store.listVersions(entry.id)).sort(
-      (a, b) => a.createdAt - b.createdAt,
-    );
+    const sorted = (await this.store.listVersions(entry.id))
+      .filter((v) => !v.name)
+      .sort((a, b) => a.createdAt - b.createdAt);
     const excess = sorted.length + 1 - MAX_VERSIONS_PER_DOC;
     return {
       putVersions: [
@@ -406,6 +406,39 @@ export class Workspace {
   async listVersions(id: EntryId): Promise<Version[]> {
     const versions = await this.store.listVersions(id);
     return versions.sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  /**
+   * Names a version so it is always kept; '' removes the name. Without `versionId` the
+   * document is saved as a new version, as it is now.
+   */
+  nameVersion(id: EntryId, name: string, versionId?: string): Promise<void> {
+    return this.serial(async () => {
+      const entry = this.entries.get(id);
+      if (!entry || entry.kind !== 'file') throw new WorkspaceError('This file no longer exists.');
+      let version: Version | undefined;
+      if (versionId) {
+        version = (await this.store.listVersions(id)).find((v) => v.id === versionId);
+        if (!version) throw new WorkspaceError('That version is no longer available.');
+      } else {
+        const text = this.isTextEntry(entry);
+        version = {
+          id: createId(),
+          entryId: id,
+          createdAt: Date.now(),
+          text: text ? await this.readText(id) : '',
+          blob: text ? undefined : await this.readBlob(id),
+          reason: 'manual',
+        };
+      }
+      const last = this.snapshotAt.get(id);
+      await this.apply({ putVersions: [{ ...version, name: name || undefined }] });
+      // Naming an old version is no new snapshot: the next edit still takes its own.
+      if (versionId) {
+        if (last === undefined) this.snapshotAt.delete(id);
+        else this.snapshotAt.set(id, last);
+      }
+    });
   }
 
   /** Restores a version, snapshotting the current content first so nothing is lost. */

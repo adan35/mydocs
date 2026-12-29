@@ -16,6 +16,7 @@ import {
   Trash2,
   Upload,
   Tag,
+  Smile,
   FileArchive,
   Library,
   Globe,
@@ -28,6 +29,7 @@ import {
 import type { Entry } from '@/domain/types';
 import { isMarkdownName } from '@/domain/names';
 import * as A from '@/app/actions';
+import { changeIcon } from '@/app/doc-tools';
 import { dialogs } from '@/app/dialog-store';
 import { SHORTCUTS } from '@/app/shortcuts';
 import type { MenuEntry } from './components/Menu';
@@ -128,6 +130,7 @@ export function entryMenu(e: Entry): MenuEntry[] {
   if (e.kind === 'file' && isMarkdownName(e.name)) {
     items.push(
       { label: 'Add tag…', icon: <Tag />, onSelect: () => void A.addTagTo(e.id) },
+      { label: 'Icon…', icon: <Smile />, onSelect: () => void changeIcon(e.id) },
       { label: 'Version history', icon: <History />, onSelect: () => void dialogs.history(e.id) },
       {
         label: 'Save as template',

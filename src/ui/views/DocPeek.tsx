@@ -2,10 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, X } from 'lucide-react';
 import type { EntryId } from '@/domain/types';
 import { baseName } from '@/domain/names';
-import { editTask, toggleTaskAt } from '@/domain/tasks';
 import { openEntry } from '@/app/actions';
 import { ws } from '@/app/app-store';
-import { editDoc } from '@/app/doc-edits';
+import { tickLine } from '@/app/doc-edits';
 import { editorActions, useEditor } from '@/app/editor-store';
 import { Preview } from '../document/Preview';
 import { FileIcon } from '../components/FileIcon';
@@ -143,14 +142,7 @@ export function DocPeek({ peek, onClose }: { peek: Peek; onClose(): void }) {
               key={id}
               docId={id}
               text={text}
-              onToggleTask={(n) =>
-                void editDoc(id, (t) => {
-                  const raw = text.split('\n')[n];
-                  return raw === undefined
-                    ? null
-                    : editTask(t, { line: n, raw }, (l) => toggleTaskAt(l, 0));
-                })
-              }
+              onToggleTask={(line) => tickLine(id, text, line)}
             />
           ) : (
             <p className="py-6 text-center text-[14px] text-steel">This document is empty.</p>

@@ -171,12 +171,13 @@ test('tasks: an open, unsaved document is edited in place and can be undone ther
   await page.keyboard.type('typed just now');
   await go(page, 'Tasks');
   await page.getByRole('checkbox', { name: 'Renew passport' }).click();
-  await expect(page.getByText('Done. Ticked in Trip')).toBeVisible();
+  await expect(page.getByText('Done. The next one is added below it')).toBeVisible();
   await openDoc(page, 'Trip.md');
   await expect(page.locator('.cm-content')).toContainText('[x] Renew passport');
   await expect(page.locator('.cm-content')).toContainText('typed just now');
   await page.locator('.cm-content').click();
   await page.keyboard.press(`${mod}+z`);
   await expect(page.locator('.cm-content')).toContainText('[ ] Renew passport');
+  await expect(page.locator('.cm-content')).not.toContainText('[x] Renew passport');
   await expect(page.locator('.cm-content')).toContainText('typed just now');
 });

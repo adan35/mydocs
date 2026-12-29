@@ -3,7 +3,16 @@ import type { EntryId } from '@/domain/types';
 import { baseName } from '@/domain/names';
 import { setProperty } from '@/domain/properties';
 import { addTag, normalizeTag, removeTag } from '@/domain/tags';
-import { editTask, insertTask, toggleTaskAt, withDue, type Task } from '@/domain/tasks';
+import {
+  editTask,
+  insertTask,
+  repeatOf,
+  tickTask as tick,
+  withDue,
+  withRepeat,
+  type Task,
+} from '@/domain/tasks';
+import { isoDate } from '@/domain/templates';
 import { ensureDailyNote, openEntry, templatesFolder } from './actions';
 import { session, useApp, ws } from './app-store';
 import { docModel } from './doc-model';
@@ -116,13 +125,14 @@ function hunk(a: string, b: string) {
 /**
  * Rewrites a document: through its editor when it is open (so it lands in that document's
  * undo history and reaches collaborators), else in the workspace. `change` returns null when
- * it no longer applies. Resolves with the undo for this change, or null when nothing changed.
+ * it no longer applies. Resolves with the undo for this change (which resolves to whether it
+ * could be undone), or null when nothing changed.
  */
 export async function editDoc(
   id: EntryId,
   change: (text: string) => string | null,
   refused = 'The document has changed since. Open it to make this edit.',
-): Promise<(() => Promise<void>) | null> {
+): Promise<(() => Promise<boolean>) | null> {
   let before: string | null = null;
   let after: string | null = null;
   const apply = (text: string) => {
@@ -166,15 +176,14 @@ export async function editDoc(
   if (before === after) return null;
   const h = hunk(before, after);
   const done: string = after;
-  return async () => {
-    await editDoc(id, (text) => {
+  return async () =>
+    (await editDoc(id, (text) => {
       const same = h.new ? text.slice(h.from, h.from + h.new.length) === h.new : text === done;
       return same ? text.slice(0, h.from) + h.old + text.slice(h.from + h.new.length) : null;
-    });
-  };
+    })) !== null;
 }
 
-async function editWithUndo(
+export async function editWithUndo(
   id: EntryId,
   message: string,
   change: (text: string) => string | null,
@@ -211,12 +220,28 @@ async function once(t: DocTask, edit: () => Promise<boolean>): Promise<boolean> 
 
 const FRONT_MATTER = "This document's front matter can't be changed here. Open it to edit it.";
 
+const NEXT_ADDED = 'Done. The next one is added below it';
+
+/** Ticks a checkbox clicked in a formatted view, where `text` is what it shows. */
+export function tickLine(id: EntryId, text: string, line: number) {
+  const raw = text.split('\n')[line];
+  if (raw === undefined) return;
+  const change = (now: string) => tick(now, { line, raw }, isoDate());
+  // Unticking does not take the added line away again, so offer Undo.
+  if (/\[ \]/.test(raw) && repeatOf(raw)) void editWithUndo(id, NEXT_ADDED, change);
+  else void editDoc(id, change);
+}
+
 export const tickTask = (t: DocTask, onUndo?: () => void) =>
   once(t, () =>
     editWithUndo(
       t.docId,
-      t.done ? `Open again in ${t.docName}` : `Done. Ticked in ${t.docName}`,
-      (text) => editTask(text, t, (raw) => toggleTaskAt(raw, 0)),
+      t.done
+        ? `Open again in ${t.docName}`
+        : t.repeat
+          ? NEXT_ADDED
+          : `Done. Ticked in ${t.docName}`,
+      (text) => tick(text, t, isoDate()),
       onUndo,
     ),
   );
@@ -226,9 +251,16 @@ export const setTaskDue = (t: DocTask, due: string, message: string) =>
     editWithUndo(t.docId, message, (text) => editTask(text, t, (raw) => withDue(raw, due))),
   );
 
+export const setTaskRepeat = (t: DocTask, repeat: string) =>
+  once(t, () =>
+    editWithUndo(t.docId, repeat ? `Repeats ${repeat}` : 'No longer repeats', (text) =>
+      editTask(text, t, (raw) => withRepeat(raw, repeat)),
+    ),
+  );
+
 export const setDocProperty = (
   row: Pick<DocRow, 'id'>,
-  key: 'status' | 'due',
+  key: 'status' | 'due' | 'icon',
   value: string,
   message: string,
 ) =>
@@ -256,11 +288,11 @@ export function toggleDocTag(row: Pick<DocRow, 'id' | 'tags'>, input: string) {
 }
 
 /** Adds a task to today's daily note, creating the note if needed. */
-export async function addTask(text: string, due: string): Promise<boolean> {
+export async function addTask(text: string, due: string, repeat = ''): Promise<boolean> {
   try {
     const { entry } = await ensureDailyNote();
     return await editWithUndo(entry.id, "Added to today's note", (src) =>
-      insertTask(src, text, due),
+      insertTask(src, text, due, repeat),
     );
   } catch (err) {
     toastError("Unable to add the task to today's note.", err);

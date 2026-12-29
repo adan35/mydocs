@@ -36,6 +36,7 @@ import {
   Eraser,
   ListOrdered as GoTo,
   Highlighter,
+  MessageSquarePlus,
   Sheet,
   Sparkles,
 } from 'lucide-react';
@@ -47,6 +48,7 @@ import { useSettings } from '@/app/settings-store';
 import { dialogs } from '@/app/dialog-store';
 import { SHORTCUTS } from '@/app/shortcuts';
 import { aonEnabled } from '@/app/aon/enabled';
+import { sendDocCommand } from '../doc-commands';
 import { openAonMenu } from './aon-menu';
 import type { RichApi, RichFocus } from '../document/rich-editing';
 import {
@@ -340,6 +342,16 @@ export const TOOLS: Tool[] = [
     pressed: (c) =>
       c.surface === 'rich' ? inRichHighlight() : !!c.view && sourceHighlighted(c.view),
     run: (c) => (c.surface === 'rich' ? c.rich!.format('highlight') : toggleWrap(c.view!, '==')),
+  },
+  {
+    id: 'comment',
+    label: 'Comment',
+    hint: 'Add a note to the selected text. It is left out of previews and exports',
+    icon: <MessageSquarePlus />,
+    group: 'inline',
+    shortcut: SHORTCUTS.comment,
+    when: anyMd,
+    run: () => sendDocCommand('comment'),
   },
   {
     id: 'inline-code',

@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Check,
   ChevronRight,
+  MessageSquare,
+  MessageSquarePlus,
   History,
   Link2,
   ListTree,
@@ -13,7 +16,12 @@ import {
   Globe,
 } from 'lucide-react';
 import type { EntryId } from '@/domain/types';
-import type { OutlineItem } from '@/domain/outline';
+import { plainInline, type OutlineItem } from '@/domain/outline';
+import { extractComments } from '@/domain/comments';
+import { stripComments } from '@/domain/markdown-scan';
+import { editComment, resolveComment } from '@/app/doc-tools';
+import { SHORTCUTS } from '@/app/shortcuts';
+import { sendDocCommand } from '../doc-commands';
 import type { DocOutline } from '@/app/outline-store';
 import { countWords } from '@/domain/tasks';
 import { extractExternalLinks } from '@/domain/links';
@@ -32,7 +40,7 @@ import { dialogs } from '@/app/dialog-store';
 import { navigate } from '@/app/router';
 import { dayKey, getWritingLog } from '@/app/writing-stats';
 import { FileIcon } from '../components/FileIcon';
-import { relativeTime, useIndexVersion, useTree } from '../hooks';
+import { formatShortcut, relativeTime, useIndexVersion, useTree } from '../hooks';
 import { useAonEnabled } from '@/app/aon/enabled';
 import { RelatedAon } from '../aon/RelatedAon';
 
@@ -41,25 +49,31 @@ interface Props {
   /** The document's text (text documents only). */
   text?: string;
   outline: DocOutline;
+  /** Goes to a line of the document. */
+  onJump?(line: number): void;
   onClose?(): void;
 }
 
 const TABS: { id: Panel; label: string; icon: React.ReactNode }[] = [
   { id: 'outline', label: 'Outline', icon: <ListTree size={16} /> },
   { id: 'backlinks', label: 'Links', icon: <Link2 size={16} /> },
+  { id: 'comments', label: 'Comments', icon: <MessageSquare size={16} /> },
   { id: 'info', label: 'Info', icon: <Info size={16} /> },
 ];
 
-export function RightPanel({ docId, text, outline, onClose }: Props) {
+export function RightPanel({ docId, text, outline, onJump, onClose }: Props) {
   const stored = useUi((s) => s.rightPanel);
   const tree = useTree()!;
   const entry = tree.get(docId);
-  // Links are between Markdown documents; other files have an outline and info.
+  // Links and comments are for Markdown documents; other files have an outline and info.
   const hasLinks = !!entry && fileTypeOf(entry.name) === 'markdown';
-  const tabs = TABS.filter((t) => t.id !== 'backlinks' || hasLinks);
+  const tabs = TABS.filter((t) => hasLinks || (t.id !== 'backlinks' && t.id !== 'comments'));
   const panel = tabs.some((t) => t.id === stored) ? stored : 'outline';
   return (
-    <aside aria-label="Document details" className="flex h-full min-h-0 w-full flex-col bg-canvas">
+    <aside
+      aria-label="Document details"
+      className="@container flex h-full min-h-0 w-full flex-col bg-canvas"
+    >
       <div
         role="tablist"
         aria-label="Panels"
@@ -71,11 +85,13 @@ export function RightPanel({ docId, text, outline, onClose }: Props) {
             type="button"
             role="tab"
             aria-selected={panel === t.id}
+            title={t.label}
             className={`flex h-7 items-center gap-1.5 rounded-md px-2 text-caption font-medium ${panel === t.id ? 'bg-active text-ink' : 'text-steel hover:bg-hover'}`}
             onClick={() => useUi.getState().setRightPanel(true, t.id)}
           >
             {t.icon}
-            {t.label}
+            {/* Four names don't fit a narrow panel: the open one keeps its name. */}
+            <span className={panel === t.id ? '' : '@max-[370px]:sr-only'}>{t.label}</span>
           </button>
         ))}
         <span className="flex-1" />
@@ -88,6 +104,7 @@ export function RightPanel({ docId, text, outline, onClose }: Props) {
       <div role="tabpanel" className="scroll-area min-h-0 flex-1 p-3">
         {panel === 'outline' && <Outline outline={outline} />}
         {panel === 'backlinks' && <Links docId={docId} text={text} />}
+        {panel === 'comments' && <Comments docId={docId} text={text ?? ''} onJump={onJump} />}
         {panel === 'info' && <DocInfo docId={docId} text={text} />}
       </div>
     </aside>
@@ -472,11 +489,78 @@ function EntryList({ ids, icon }: { ids: EntryId[]; icon?: React.ReactNode }) {
   );
 }
 
+function Comments({
+  docId,
+  text,
+  onJump,
+}: {
+  docId: EntryId;
+  text: string;
+  onJump?(line: number): void;
+}) {
+  const comments = useMemo(() => extractComments(text), [text]);
+  return (
+    <div className="space-y-3">
+      <button
+        type="button"
+        className="btn btn-secondary w-full"
+        // Keeps the selection the comment is for.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => sendDocCommand('comment')}
+      >
+        <MessageSquarePlus size={16} aria-hidden /> Comment on selection
+      </button>
+      {!comments.length && (
+        <p className="px-1 text-caption text-steel">
+          No comments yet. Select text and press {formatShortcut(SHORTCUTS.comment)}. Comments stay
+          in the file but are left out when you read, print or export it.
+        </p>
+      )}
+      <ul className="space-y-2" aria-label="Comments">
+        {comments.map((c) => (
+          <li key={c.from} className="rounded-lg border border-hairline p-2">
+            <button
+              type="button"
+              className="block w-full rounded-md px-1.5 py-1 text-left hover:bg-hover"
+              onClick={() => onJump?.(c.line)}
+            >
+              {c.quote && (
+                <span className="mb-1 line-clamp-2 border-l-2 border-primary pl-2 text-xs text-steel">
+                  {plainInline(c.quote)}
+                </span>
+              )}
+              <span className="block text-[13px] break-words text-ink">{c.note}</span>
+            </button>
+            <div className="mt-1 flex gap-1">
+              <button
+                type="button"
+                className="btn btn-ghost h-7 px-2 text-xs"
+                aria-label={`Edit comment: ${c.note}`}
+                onClick={() => void editComment(docId, c)}
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost h-7 px-2 text-xs"
+                aria-label={`Resolve comment: ${c.note}`}
+                onClick={() => void resolveComment(docId, c)}
+              >
+                <Check size={14} aria-hidden /> Resolve
+              </button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function DocInfo({ docId, text }: { docId: EntryId; text?: string }) {
   const tree = useTree()!;
   useIndexVersion();
   const e = tree.get(docId);
-  const words = useMemo(() => (text === undefined ? 0 : countWords(text)), [text]);
+  const words = useMemo(() => (text === undefined ? 0 : countWords(stripComments(text))), [text]);
   if (!e) return null;
   const tags = session().knowledge.tagsOf(docId);
   const isMd = fileTypeOf(e.name) === 'markdown';

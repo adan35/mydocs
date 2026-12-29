@@ -1,5 +1,6 @@
 import { proseLines } from './markdown-scan';
 import { asDate } from './properties';
+import { addDays, nextDate, parseRepeat } from './repeat';
 
 const TASK = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\]\s+)(\S.*?)\s*$/;
 /**
@@ -16,6 +17,17 @@ function findDue(s: string) {
 /** Other dates and marks Obsidian Tasks keeps on the line; kept in the file, not shown. */
 const MARKS = /\s*(?:(?:✅|➕|🛫|⏳|❌)\uFE0F?\s*\d{4}-\d{2}-\d{2}|[🔺⏫🔼🔽⏬]\uFE0F?)/gu;
 
+/** How often a task comes back: `🔁 every week`. Ends at the next mark or block id. */
+const REPEAT = /\s*🔁\uFE0F?\s*(every[a-z0-9, ]*[a-z])/iu;
+/** Its other days (start, scheduled), which move along with the due date. */
+const PLANNED = /((?:🛫|⏳)\uFE0F?\s*)(\d{4}-\d{2}-\d{2})/gu;
+
+/** The repeat on a task line, or '' when it has none this app can follow. */
+export function repeatOf(raw: string): string {
+  const rule = REPEAT.exec(raw)?.[1] ?? '';
+  return parseRepeat(rule) ? rule : '';
+}
+
 export interface Task {
   /** 0-based source line. */
   line: number;
@@ -26,6 +38,8 @@ export interface Task {
   /** What to show: `text` without its dates and Markdown marks. */
   title: string;
   due: string;
+  /** `every week`, when it repeats in a way this app can follow. */
+  repeat: string;
   done: boolean;
 }
 
@@ -40,10 +54,11 @@ export function extractTasks(src: string): Task[] {
     const text = m[4]!;
     const found = findDue(text);
     const due = found && asDate(found.date);
-    const title = plain(
-      (due ? text.slice(0, found!.from) + text.slice(found!.to) : text).replace(MARKS, ''),
-    );
-    out.push({ line, raw, text, title: title || text, due: due ?? '', done: m[2] !== ' ' });
+    const repeat = repeatOf(text);
+    let shown = due ? text.slice(0, found!.from) + text.slice(found!.to) : text;
+    if (repeat) shown = shown.replace(REPEAT, '');
+    const title = plain(shown.replace(MARKS, ''));
+    out.push({ line, raw, text, title: title || text, due: due ?? '', repeat, done: m[2] !== ' ' });
   }
   return out;
 }
@@ -52,6 +67,7 @@ export function extractTasks(src: string): Task[] {
 function plain(s: string): string {
   return s
     .replace(/\s\^[\w-]+$/, '')
+    .replace(/%%.+?%%/g, '')
     .replace(/!?\[\[([^\]|]*\|)?([^\]]*)\]\]/g, '$2')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/(\*\*|__|~~|==|`)(?=\S)(.*?\S)\1/g, '$2')
@@ -94,10 +110,20 @@ export function withDue(raw: string, due: string): string {
   return raw.replace(/\s*?(\s\^[\w-]+)?(\r?)$/, (_m, id = '', cr) => ` 📅 ${due}${id}${cr}`);
 }
 
+/** Sets or (with '') removes how often a task comes back. */
+export function withRepeat(raw: string, repeat: string): string {
+  const bare = raw.replace(REPEAT, '');
+  if (!repeat) return bare;
+  const due = findDue(bare);
+  // Obsidian Tasks writes the repeat before the date, and a block id has to stay last.
+  const at = due ? due.from : bare.length - /(?:\s+\^[\w-]+)?\s*$/.exec(bare)![0].length;
+  return `${bare.slice(0, at)} 🔁 ${repeat}${bare.slice(at)}`;
+}
+
 /** Adds a task under the "Tasks" heading (over its empty checkbox, if any), else at the end. */
-export function insertTask(src: string, text: string, due: string): string {
+export function insertTask(src: string, text: string, due: string, repeat = ''): string {
   const cr = /^[^\n]*\r\n/.test(src) ? '\r' : '';
-  const task = withDue(`- [ ] ${text.trim()}`, due) + cr;
+  const task = withDue(withRepeat(`- [ ] ${text.trim()}`, repeat), due) + cr;
   const lines = src.split('\n');
   const prose = [...proseLines(src)];
   const head = prose.findIndex((l) => /^#{1,6}\s+tasks\s*$/i.test(l.text));
@@ -118,6 +144,46 @@ export function insertTask(src: string, text: string, due: string): string {
   const gap = any && TASK.test(lines[last]!) ? [] : [cr];
   lines.splice(last + 1, 0, ...gap, task);
   return lines.join('\n');
+}
+
+/**
+ * Ticks or unticks the task on a line. Ticking one that repeats adds its next turn below it
+ * (and below its own sub-items), due on the next date.
+ */
+export function tickTaskAt(src: string, line: number, today: string): string {
+  const next = toggleTaskAt(src, line);
+  if (next === src) return src;
+  const lines = next.split('\n');
+  const old = src.split('\n')[line]!;
+  const repeat = /\[ \]/.test(old) && parseRepeat(repeatOf(old));
+  if (!repeat) return next;
+  const due = asDate(findDue(old)?.date ?? '') ?? '';
+  const day = nextDate(repeat, due, today);
+  const moved = (Date.parse(day) - Date.parse(due || today)) / 86_400_000;
+  let turn = withDue(old, day)
+    .replace(PLANNED, (m, mark: string, d: string) => (asDate(d) ? mark + addDays(d, moved) : m))
+    // A block id names one line only.
+    .replace(/\s+\^[\w-]+(\s*)$/, '$1');
+  const indent = (l: string) => /^\s*/.exec(l)![0].replace(/\t/g, '    ').length;
+  let at = line + 1;
+  while (at < lines.length && lines[at]!.trim() && indent(lines[at]!) > indent(old)) at++;
+  if (at === lines.length && lines[0]!.endsWith('\r')) {
+    // The last line of the file has no line end; now the one above it needs one.
+    lines[at - 1] = `${lines[at - 1]!.replace(/\r$/, '')}\r`;
+    turn = turn.replace(/\r$/, '');
+  }
+  lines.splice(at, 0, turn);
+  return lines.join('\n');
+}
+
+/** `tickTaskAt` for a task that may have moved; null when the document no longer has it. */
+export function tickTask(
+  src: string,
+  task: Pick<Task, 'line' | 'raw'>,
+  today: string,
+): string | null {
+  const at = locateTask(src.split('\n'), task);
+  return at < 0 ? null : tickTaskAt(src, at, today);
 }
 
 /** Toggles a Markdown task checkbox (`- [ ]` ↔ `- [x]`) on a 0-based source line. */
