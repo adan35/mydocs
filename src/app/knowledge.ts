@@ -6,7 +6,8 @@ import { baseName, isMarkdownName } from '@/domain/names';
 import { findMentions } from '@/domain/mentions';
 import { resolveMarkdownLink, resolveWikiLink, wikiCandidates } from './workspace';
 import { extractAliases } from '@/domain/frontmatter';
-import { extractTasks, type Task } from '@/domain/tasks';
+import { extractTasks, SPRINT_TAG, type Task } from '@/domain/tasks';
+import { readSprints, type Sprint } from '@/domain/sprints';
 import { readProps, type DocProps } from '@/domain/properties';
 
 interface DocFacts {
@@ -15,6 +16,8 @@ interface DocFacts {
   aliases: string[];
   tasks: Task[];
   props: DocProps;
+  /** Set only for the document that lists the sprints. */
+  sprints: Sprint[] | null;
 }
 
 /**
@@ -39,11 +42,15 @@ export class KnowledgeIndex {
       this.facts.delete(id);
       return;
     }
+    const tasks = extractTasks(text);
+    // A task's sprint is about that task, not a subject of the document.
+    const planned = tasks.some((t) => t.sprint);
     this.facts.set(id, {
       links: extractLinks(text),
-      tags: extractTags(text),
+      tags: extractTags(text).filter((t) => !planned || !SPRINT_TAG.test(t)),
       aliases: [],
-      tasks: extractTasks(text),
+      tasks,
+      sprints: readSprints(text),
       props: readProps(text),
     });
     for (const a of extractAliases(text, name)) {
@@ -110,6 +117,16 @@ export class KnowledgeIndex {
 
   tasksOf(id: EntryId): readonly Task[] {
     return this.facts.get(id)?.tasks ?? [];
+  }
+
+  /** The document that lists the sprints (the oldest, should there be copies) and its list. */
+  sprintList(tree: Tree): { id: EntryId; sprints: Sprint[] } | null {
+    let found: { id: EntryId; sprints: Sprint[]; at: number } | null = null;
+    for (const [id, { sprints }] of this.facts) {
+      const at = tree.get(id)?.createdAt ?? 0;
+      if (sprints && !tree.isTrashed(id) && (!found || at < found.at)) found = { id, sprints, at };
+    }
+    return found;
   }
 
   /** Status and due date, from the document's front matter. */

@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { EntryId } from '@/domain/types';
 import type { Table } from '@/domain/table';
 import type { NewKindId } from '@/domain/new-document';
+import type { Sprint } from '@/domain/sprints';
 import type { FormatId } from '@/lib/convert/capabilities';
 
 export interface PromptOptions {
@@ -60,6 +61,7 @@ export type DialogRequest =
   | { kind: 'slides'; entryId: EntryId; resolve: (v: void) => void }
   | { kind: 'shortcuts'; resolve: (v: void) => void }
   | { kind: 'table'; table: Table; isNew: boolean; resolve: (v: Table | null) => void }
+  | { kind: 'sprint'; sprint: Sprint; isNew: boolean; resolve: (v: Sprint | null) => void }
   | { kind: 'convert'; entryId: EntryId; to?: FormatId; resolve: (v: void) => void }
   | { kind: 'backup-setup'; resolve: (v: void) => void }
   | { kind: 'formats'; resolve: (v: void) => void }
@@ -120,6 +122,9 @@ export const dialogs = {
   shortcuts: () => request<void>((resolve) => ({ kind: 'shortcuts', resolve })),
   table: (table: Table, isNew: boolean) =>
     request<Table | null>((resolve) => ({ kind: 'table', table, isNew, resolve })),
+  /** Name and dates of a sprint; resolves to the changed one, or `null` if cancelled. */
+  sprint: (sprint: Sprint, isNew: boolean) =>
+    request<Sprint | null>((resolve) => ({ kind: 'sprint', sprint, isNew, resolve })),
   convert: (entryId: EntryId, to?: FormatId) =>
     request<void>((resolve) => ({ kind: 'convert', entryId, to, resolve })),
   backupSetup: () => request<void>((resolve) => ({ kind: 'backup-setup', resolve })),

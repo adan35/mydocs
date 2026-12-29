@@ -8,10 +8,12 @@ const TASK = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\]\s+)(\S.*?)\s*$/;
  * the app writes) or `due 2026-12-30`, as AON's meeting notes have it.
  */
 const DUE = /\s*(?:(?:📅|📆|🗓)\uFE0F?|[—–-]?\s*\bdue:?)\s*(\d{4}-\d{2}-\d{2})/iu;
-/** The due date in `s`, looking past code and links, whose text is not the task's own. */
+/** `s` with code and links, whose text is not the task's own, blanked out. */
+const ownText = (s: string) =>
+  s.replace(/(`+).*?\1|\[\[.*?\]\]|\]\([^)]*\)/g, (m) => 'x'.repeat(m.length));
+
 function findDue(s: string) {
-  const own = s.replace(/(`+).*?\1|\[\[.*?\]\]|\]\([^)]*\)/g, (m) => 'x'.repeat(m.length));
-  const m = DUE.exec(own);
+  const m = DUE.exec(ownText(s));
   return m && { date: m[1]!, from: m.index, to: m.index + m[0].length };
 }
 /** Other dates and marks Obsidian Tasks keeps on the line; kept in the file, not shown. */
@@ -19,6 +21,14 @@ const MARKS = /\s*(?:(?:✅|➕|🛫|⏳|❌)\uFE0F?\s*\d{4}-\d{2}-\d{2}|[🔺�
 
 /** How often a task comes back: `🔁 every week`. Ends at the next mark or block id. */
 const REPEAT = /\s*🔁\uFE0F?\s*(every[a-z0-9, ]*[a-z])/iu;
+/**
+ * The sprint a task is planned in, and how far it is: `#sprint/3`, `#sprint/3/doing`. A plain
+ * tag, so other Markdown apps show and find it too.
+ */
+const SPRINT = /(?:^|(?<=\s))#sprint\/(\d{1,6})(?:\/(doing|waiting))?(?![\p{L}\p{N}_\-/])/giu;
+export const SPRINT_TAG = /^sprint\/\d{1,6}(?:\/(?:doing|waiting))?$/;
+export type TaskState = '' | 'doing' | 'waiting';
+
 /** Its other days (start, scheduled), which move along with the due date. */
 const PLANNED = /((?:🛫|⏳)\uFE0F?\s*)(\d{4}-\d{2}-\d{2})/gu;
 
@@ -40,6 +50,9 @@ export interface Task {
   due: string;
   /** `every week`, when it repeats in a way this app can follow. */
   repeat: string;
+  /** Number of the sprint it is planned in; 0 for none. */
+  sprint: number;
+  state: TaskState;
   done: boolean;
 }
 
@@ -57,8 +70,20 @@ export function extractTasks(src: string): Task[] {
     const repeat = repeatOf(text);
     let shown = due ? text.slice(0, found!.from) + text.slice(found!.to) : text;
     if (repeat) shown = shown.replace(REPEAT, '');
+    const plan = [...ownText(text).matchAll(SPRINT)][0];
+    if (plan) shown = withSprint(shown, 0);
     const title = plain(shown.replace(MARKS, ''));
-    out.push({ line, raw, text, title: title || text, due: due ?? '', repeat, done: m[2] !== ' ' });
+    out.push({
+      line,
+      raw,
+      text,
+      title: title || text,
+      due: due ?? '',
+      repeat,
+      sprint: plan ? Number(plan[1]) : 0,
+      state: (plan?.[2]?.toLowerCase() ?? '') as TaskState,
+      done: m[2] !== ' ',
+    });
   }
   return out;
 }
@@ -120,10 +145,36 @@ export function withRepeat(raw: string, repeat: string): string {
   return `${bare.slice(0, at)} 🔁 ${repeat}${bare.slice(at)}`;
 }
 
+/** Plans a task in a sprint (0 takes it out), with how far it is. */
+export function withSprint(raw: string, sprint: number, state: TaskState = ''): string {
+  let bare = raw;
+  for (const m of [...ownText(raw).matchAll(SPRINT)].reverse()) {
+    // One of the spaces around it goes too.
+    const from = /\s/.test(bare[m.index - 1] ?? '') ? m.index - 1 : m.index;
+    bare = bare.slice(0, from) + bare.slice(m.index + m[0].length);
+  }
+  if (!sprint) return bare;
+  // Before its dates and marks, which Obsidian Tasks reads from the end of the line.
+  const ends = [
+    findDue(bare)?.from,
+    REPEAT.exec(ownText(bare))?.index,
+    bare.length - /(?:\s+\^[\w-]+)?\s*$/.exec(bare)![0].length,
+  ].filter((n) => n !== undefined);
+  const at = Math.min(...ends);
+  return `${bare.slice(0, at)} #sprint/${sprint}${state && `/${state}`}${bare.slice(at)}`;
+}
+
 /** Adds a task under the "Tasks" heading (over its empty checkbox, if any), else at the end. */
-export function insertTask(src: string, text: string, due: string, repeat = ''): string {
+export function insertTask(
+  src: string,
+  text: string,
+  due: string,
+  repeat = '',
+  sprint = 0,
+): string {
   const cr = /^[^\n]*\r\n/.test(src) ? '\r' : '';
-  const task = withDue(withRepeat(`- [ ] ${text.trim()}`, repeat), due) + cr;
+  const line = withDue(withRepeat(`- [ ] ${text.trim()}`, repeat), due);
+  const task = (sprint ? withSprint(line, sprint) : line) + cr;
   const lines = src.split('\n');
   const prose = [...proseLines(src)];
   const head = prose.findIndex((l) => /^#{1,6}\s+tasks\s*$/i.test(l.text));
@@ -160,7 +211,8 @@ export function tickTaskAt(src: string, line: number, today: string): string {
   const due = asDate(findDue(old)?.date ?? '') ?? '';
   const day = nextDate(repeat, due, today);
   const moved = (Date.parse(day) - Date.parse(due || today)) / 86_400_000;
-  let turn = withDue(old, day)
+  // The next turn is not planned yet: it starts in the backlog.
+  let turn = withSprint(withDue(old, day), 0)
     .replace(PLANNED, (m, mark: string, d: string) => (asDate(d) ? mark + addDays(d, moved) : m))
     // A block id names one line only.
     .replace(/\s+\^[\w-]+(\s*)$/, '$1');

@@ -41,10 +41,12 @@ import {
   FolderOpen,
   LocateFixed,
   Link2,
+  SquareKanban,
   SquareSplitHorizontal,
 } from 'lucide-react';
 import * as A from '@/app/actions';
-import { ws } from '@/app/app-store';
+import { useApp, ws } from '@/app/app-store';
+import type { EntryId } from '@/domain/types';
 import { editorActions, useEditor, viewKey } from '@/app/editor-store';
 import { navigate, useRouter } from '@/app/router';
 import { useSettings, DEFAULT_SETTINGS, type ViewMode } from '@/app/settings-store';
@@ -55,6 +57,7 @@ import { isMarkdownName } from '@/domain/names';
 import { conversionsFrom, formatOf } from '@/lib/convert/capabilities';
 import { isNativeApp } from '@/platform';
 import { openMenuAt, useMenuOpen, type MenuEntry } from '../components/Menu';
+import { FileIcon } from '../components/FileIcon';
 import { themeMenuItems } from '../components/ThemePicker';
 import { copyPathSubmenu, exportSubmenu, importSubmenu } from '../entry-menu';
 import { reopenClosedTab, sendDocCommand, toggleSidePanel } from '../doc-commands';
@@ -83,6 +86,17 @@ function viewModes(name: string): [ViewMode, string][] {
       ['sheet', 'Sheet'],
     ];
   return [];
+}
+
+/** The first few of these files, to open straight from a menu. */
+function fileItems(ids: EntryId[]): MenuEntry[] {
+  const { tree } = ws();
+  const files = ids.filter((id) => tree.get(id) && !tree.isTrashed(id)).slice(0, 10);
+  const items = files.map((id): MenuEntry => {
+    const e = tree.get(id)!;
+    return { label: e.name, icon: <FileIcon entry={e} />, onSelect: () => void A.openEntry(id) };
+  });
+  return items.length ? [...items, 'separator'] : [];
 }
 
 /**
@@ -119,6 +133,7 @@ export function appMenus(): AppMenu[] {
     {
       label: 'New from template…',
       icon: <LayoutTemplate />,
+      shortcut: SHORTCUTS.templates,
       onSelect: () => void A.newFromTemplate(),
     },
     {
@@ -139,6 +154,27 @@ export function appMenus(): AppMenu[] {
       icon: <FolderOpen />,
       shortcut: SHORTCUTS.quickOpen,
       onSelect: () => ui.setOverlay('quickopen'),
+    },
+    {
+      label: 'Recent',
+      icon: <Clock />,
+      submenu: [
+        ...fileItems(useApp.getState().recents.map((r) => r.id)),
+        { label: 'All recent files', onSelect: () => navigate({ name: 'recent' }) },
+      ],
+    },
+    {
+      label: 'Favorites',
+      icon: <Star />,
+      submenu: [
+        ...fileItems(
+          ws()
+            .tree.liveEntries()
+            .filter((e) => e.favorite)
+            .map((e) => e.id),
+        ),
+        { label: 'All favorites', onSelect: () => navigate({ name: 'favorites' }) },
+      ],
     },
     { label: 'Import', icon: <Upload />, submenu: importSubmenu(A.contextFolderId()) },
     'separator',
@@ -337,12 +373,16 @@ export function appMenus(): AppMenu[] {
           icon: <FolderInput />,
           onSelect: () => navigate({ name: 'folder', id: null }),
         },
-        { label: 'Recent', icon: <Clock />, onSelect: () => navigate({ name: 'recent' }) },
-        { label: 'Favorites', icon: <Star />, onSelect: () => navigate({ name: 'favorites' }) },
-        { label: 'Tags', icon: <Hash />, onSelect: () => navigate({ name: 'tags' }) },
         { label: 'Notes', icon: <StickyNote />, onSelect: () => navigate({ name: 'notes' }) },
-        { label: 'Table', icon: <Table2 />, onSelect: () => navigate({ name: 'table' }) },
         { label: 'Tasks', icon: <ListChecks />, onSelect: () => navigate({ name: 'tasks' }) },
+        { label: 'Board', icon: <SquareKanban />, onSelect: () => navigate({ name: 'board' }) },
+        {
+          label: 'Calendar',
+          icon: <CalendarDays />,
+          onSelect: () => navigate({ name: 'calendar' }),
+        },
+        { label: 'Table', icon: <Table2 />, onSelect: () => navigate({ name: 'table' }) },
+        { label: 'Tags', icon: <Hash />, onSelect: () => navigate({ name: 'tags' }) },
         { label: 'Graph', icon: <Network />, onSelect: () => navigate({ name: 'graph' }) },
         { label: 'Trash', icon: <Trash2 />, onSelect: () => navigate({ name: 'trash' }) },
       ],

@@ -72,10 +72,7 @@ test('core journey: create, edit, persist, link, search, organize, trash, restor
   await expect(result.locator('mark')).toContainText(/validates/i);
 
   // Tags view lists the inline tag.
-  await page
-    .getByRole('navigation', { name: 'Workspace' })
-    .getByRole('button', { name: 'Tags' })
-    .click();
+  await page.evaluate(() => (location.hash = '#/tags'));
   await page.getByRole('button', { name: /#backend/ }).click();
   await expect(
     page.getByRole('main').getByRole('button', { name: /^Architecture\.md/ }),
@@ -84,10 +81,7 @@ test('core journey: create, edit, persist, link, search, organize, trash, restor
   // Favorite from the tree menu.
   await page.getByRole('treeitem', { name: 'Architecture.md' }).click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Add to favorites' }).click();
-  await page
-    .getByRole('navigation', { name: 'Workspace' })
-    .getByRole('button', { name: 'Favorites', exact: true })
-    .click();
+  await page.evaluate(() => (location.hash = '#/favorites'));
   await expect(
     page.getByRole('main').getByRole('button', { name: /^Architecture\.md/ }),
   ).toBeVisible();

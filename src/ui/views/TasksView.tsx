@@ -27,7 +27,8 @@ import { DocPeek, usePeek } from './DocPeek';
 import { atNoon, dayFrom, dueLabel, dueTone, openDueMenu } from './due';
 import './table-tasks.css';
 
-const DRAG_TYPE = 'application/x-mydoc-task';
+/** A task dragged by its key; the Board, Backlog and Calendar take it too. */
+export const TASK_DRAG = 'application/x-mydoc-task';
 const GROUP_KEY = 'mydoc:tasks-group';
 /** Rows drawn per group, and groups drawn, before "Show more". */
 const PAGE = 50;
@@ -119,7 +120,7 @@ export function TasksView() {
         className={`task-row ${peek?.id === t.docId && peek.line === t.line ? 'is-on' : ''} ${ticked ? 'is-done' : ''}`}
         draggable={!ticked}
         onDragStart={(e) => {
-          e.dataTransfer.setData(DRAG_TYPE, t.key);
+          e.dataTransfer.setData(TASK_DRAG, t.key);
           e.dataTransfer.effectAllowed = 'move';
         }}
         onDragEnd={() => setOver('')}
@@ -216,13 +217,13 @@ export function TasksView() {
                   aria-label={`${dueLabel(d)}, ${count} ${count === 1 ? 'task' : 'tasks'}`}
                   onClick={() => setDay(day === d ? '' : d)}
                   onDragOver={(e) => {
-                    if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
+                    if (!e.dataTransfer.types.includes(TASK_DRAG)) return;
                     e.preventDefault();
                     setOver(d);
                   }}
                   onDragLeave={() => setOver('')}
                   onDrop={(e) => {
-                    const t = all.find((x) => x.key === e.dataTransfer.getData(DRAG_TYPE));
+                    const t = all.find((x) => x.key === e.dataTransfer.getData(TASK_DRAG));
                     setOver('');
                     if (!t) return;
                     e.preventDefault();
@@ -353,7 +354,16 @@ function byDocument(tasks: DocTask[]): Group[] {
   return [...groups.values()];
 }
 
-function QuickAdd({ day, onAdded }: { day: string; onAdded(due: string): void }) {
+/** The box that adds a task. With `sprint` it is planned there (0: the backlog) and has no date unless given one. */
+export function QuickAdd({
+  day = '',
+  sprint,
+  onAdded,
+}: {
+  day?: string;
+  sprint?: number;
+  onAdded?(due: string): void;
+}) {
   const [text, setText] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -367,7 +377,7 @@ function QuickAdd({ day, onAdded }: { day: string; onAdded(due: string): void })
   const typed = readTask(text, isoDate());
   const byHand = picked !== null || repeats !== null;
   const value = byHand ? text.trim() : typed.text;
-  const due = picked ?? ((!byHand && typed.due) || day || isoDate());
+  const due = picked ?? ((!byHand && typed.due) || day || (sprint === undefined ? isoDate() : ''));
   const repeat = byHand ? (repeats ?? '') : typed.repeat;
   return (
     <form
@@ -378,7 +388,7 @@ function QuickAdd({ day, onAdded }: { day: string; onAdded(due: string): void })
         setText('');
         setPicked(null);
         setRepeats(null);
-        if (await addTask(value, due, repeat)) onAdded(due);
+        if (await addTask(value, due, repeat, sprint)) onAdded?.(due);
         else setText((t) => t || text);
       }}
     >
@@ -387,7 +397,13 @@ function QuickAdd({ day, onAdded }: { day: string; onAdded(due: string): void })
         ref={input}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder="Add a task, like: Pay rent friday every month"
+        placeholder={
+          sprint === undefined
+            ? 'Add a task, like: Pay rent friday every month'
+            : sprint
+              ? 'Add a task to this sprint'
+              : 'Add a task to the backlog'
+        }
         aria-label="New task"
         autoComplete="off"
       />
