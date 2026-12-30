@@ -34,7 +34,8 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(req)
         .then((res) => {
-          if (res.ok) {
+          // The privacy page is a page of its own; caching it here would replace the offline app.
+          if (res.ok && !url.pathname.startsWith('/privacy')) {
             const copy = res.clone();
             void caches.open(CACHE).then((c) => c.put('/index.html', copy));
           }
