@@ -78,10 +78,10 @@ async function each(
   return failed;
 }
 
-/** Shares every item with a team. Safe to run again: what is already shared is only updated. */
-export const shareWithTeam = (
+/** Shares every item with a team, or with people by email. Safe to run again: what is already shared is only updated. */
+export const shareAll = (
   items: ShareItem[],
-  team: string,
+  who: { team: string } | { emails: string[] },
   role: 'view' | 'edit',
   onDone: (n: number) => void,
   signal: AbortSignal,
@@ -91,11 +91,14 @@ export const shareWithTeam = (
     async ({ entry, folder }) => {
       const existing = useShares.getState().bindings[entry.id];
       const b = existing ?? (await startSharing(entry.id));
+      // Whole files are copies: nobody but the owner changes them.
+      const as = b.file ? 'view' : role;
       try {
         await updateSharing(b.id, {
           folder,
-          // Whole files are copies: nobody but the owner changes them.
-          addTeam: { id: team, role: b.file ? 'view' : role },
+          ...('team' in who
+            ? { addTeam: { id: who.team, role: as } }
+            : { addMembers: { emails: who.emails, role: as } }),
         });
       } catch (e) {
         // Nobody can open it, so don't leave a copy online.

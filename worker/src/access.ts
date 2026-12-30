@@ -15,6 +15,8 @@ export interface ShareMeta {
   teams?: Record<string, 'view' | 'edit'>;
   /** The folder it was shared with, so people see the documents together. */
   folder?: string;
+  /** Who was invited with that folder; people invited to this document alone never see its name. */
+  inFolder?: string[];
   /** A whole file (Word, Excel, PDF…): people get a copy, only the owner replaces it. */
   file?: boolean;
   createdAt: number;

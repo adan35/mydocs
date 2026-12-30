@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/app/app-store';
 import { cloudAvailable, useAccount } from '@/app/cloud';
 import { dialogs } from '@/app/dialog-store';
-import { composeUrl, useShares } from '@/app/share';
+import { composeUrl, emailInvites, MAX_EMAILS, parseEmails, useShares } from '@/app/share';
 import {
   filesToShare,
-  shareWithTeam,
+  shareAll,
   stopSharingAll,
   uploadBytes,
   useTeams,
@@ -18,20 +18,31 @@ import { Dialog } from '../components/Dialog';
 import { useLayout } from '../hooks';
 import { AddTeam } from './AddTeam';
 import { EmailPeople } from './EmailPeople';
+import { InviteForm } from './InviteForm';
 import { SignIn } from './SignIn';
 
 const MAX_AT_ONCE = 200;
 const MAX_UPLOAD = 100 * 1024 * 1024;
+
+interface Result {
+  text: string;
+  /** Who can be emailed about it: the team, or the people just invited. */
+  team?: Team;
+  people?: string[];
+}
+
 const documents = (n: number) => `${n} ${n === 1 ? 'document' : 'documents'}`;
 
-/** Shares several documents, or everything in a folder, with a team. */
+/** Shares several documents, or everything in a folder, with a team or people by email. */
 export function ShareManyDialog({ entryIds, onClose }: { entryIds: EntryId[]; onClose(): void }) {
   const user = useAccount((s) => s.user);
   const tree = useApp((s) => s.session?.workspace.tree);
   const bindings = useShares((s) => s.bindings);
   const { phone } = useLayout();
   const [progress, setProgress] = useState<{ verb: string; done: number; of: number } | null>(null);
-  const [result, setResult] = useState<{ text: string; team?: Team } | null>(null);
+  const [result, setResult] = useState<Result | null>(null);
+  const [email, setEmail] = useState('');
+  const [emailError, setEmailError] = useState('');
   const [emailed, setEmailed] = useState(false);
   const [failed, setFailed] = useState<{ item: ShareItem; reason: string }[]>([]);
   // Closing the dialog stops after the document being sent.
@@ -44,30 +55,62 @@ export function ShareManyDialog({ entryIds, onClose }: { entryIds: EntryId[]; on
   const first = tree?.get(entryIds[0]!);
   const name = entryIds.length === 1 && first ? first.name : documents(items.length);
   const bytes = uploadBytes(items);
-  // Any document that went through can vouch for the team; the email names the folder.
-  const missed = new Set(failed.map((f) => f.item.entry.id));
-  const vouch = shared.find(({ entry }) => !missed.has(entry.id));
+  // Any document that went through can vouch for who gets the email, which names the folder.
+  // One people can edit goes first, because the email says what they may do.
+  const vouchFor = (bad: typeof failed) => {
+    const missed = new Set(bad.map((f) => f.item.entry.id));
+    const now = useShares.getState().bindings;
+    const ok = items.flatMap(({ entry }) => (missed.has(entry.id) ? [] : (now[entry.id] ?? [])));
+    return (ok.find((b) => !b.file) ?? ok[0])?.id;
+  };
+  const vouch = vouchFor(failed);
   // Looked up again, because the team may have been edited since.
-  const mailTo = useTeams((s) => s.teams)?.find((t) => t.id === result?.team?.id)?.members;
+  const team = useTeams((s) => s.teams)?.find((t) => t.id === result?.team?.id);
+  const mailTo = result?.people ?? team?.members;
 
   const run = async (
     verb: string,
     list: ShareItem[],
-    fn: (onDone: (n: number) => void, signal: AbortSignal) => ReturnType<typeof shareWithTeam>,
-    done: (ok: number) => { text: string; team?: Team },
+    fn: (onDone: (n: number) => void, signal: AbortSignal) => ReturnType<typeof shareAll>,
+    done: (ok: number) => Result,
   ) => {
-    abort.current = new AbortController();
+    const { signal } = (abort.current = new AbortController());
     setResult(null);
+    setEmailError('');
     setEmailed(false);
     setFailed([]);
     setProgress({ verb, done: 0, of: list.length });
-    const bad = await fn(
-      (n) => setProgress({ verb, done: n, of: list.length }),
-      abort.current.signal,
-    );
+    const bad = await fn((n) => setProgress({ verb, done: n, of: list.length }), signal);
     setProgress(null);
     setFailed(bad);
-    if (bad.length < list.length) setResult(done(list.length - bad.length));
+    if (signal.aborted || bad.length === list.length) return null;
+    setResult(done(list.length - bad.length));
+    return bad;
+  };
+
+  const invite = async (role: 'view' | 'edit') => {
+    const { emails, bad } = parseEmails(email);
+    const people = emails.filter((e) => e !== user?.email.toLowerCase());
+    if (bad.length) return setEmailError(`Not an email address: ${bad.join(', ')}.`);
+    if (!people.length) return setEmailError('Add someone other than yourself.');
+    if (people.length > MAX_EMAILS)
+      return setEmailError(`Invite up to ${MAX_EMAILS} people at once, or make a team.`);
+    const missed = await run(
+      'Sharing',
+      items,
+      (onDone, signal) => shareAll(items, { emails: people }, role, onDone, signal),
+      (ok) => ({ text: `Shared ${documents(ok)} with ${people.join(', ')}.`, people }),
+    );
+    if (!missed) return;
+    // After a partial failure the addresses stay, to try again.
+    if (!missed.length) setEmail('');
+    try {
+      await emailInvites(vouchFor(missed)!, people, name);
+      setEmailed(true);
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : '';
+      setEmailError(`They were added, but got no email. ${reason}`);
+    }
   };
 
   let body;
@@ -100,7 +143,7 @@ export function ShareManyDialog({ entryIds, onClose }: { entryIds: EntryId[]; on
       <div className="space-y-4">
         <p className="text-[14px] text-steel">
           This puts a copy of <strong className="text-ink">{documents(items.length)}</strong> online
-          for the team. Documents you add later are not shared until you do this again.
+          for the people you choose. Documents you add later are not shared until you do this again.
           {all.length > items.length &&
             ` ${documents(all.length - items.length)} shared by other people will be left out.`}
         </p>
@@ -121,18 +164,39 @@ export function ShareManyDialog({ entryIds, onClose }: { entryIds: EntryId[]; on
             your {formatBytes(MAX_UPLOAD)}, up to 10 MB each.
           </p>
         )}
-        <AddTeam
-          busy={!!progress}
-          label="Share"
-          onAdd={(team, role) =>
-            void run(
-              'Sharing',
-              items,
-              (onDone, signal) => shareWithTeam(items, team.id, role, onDone, signal),
-              (ok) => ({ text: `Shared ${documents(ok)} with ${team.name}.`, team }),
-            )
-          }
-        />
+        <section>
+          <h3 className="section-label mb-1.5">Invite people</h3>
+          <InviteForm
+            busy={!!progress}
+            email={email}
+            onEmail={setEmail}
+            onInvite={(role) => void invite(role)}
+          />
+          <p className="mt-1 text-caption text-steel">
+            Add one person or paste a list. Each gets one email and signs in with that Google
+            account.
+          </p>
+          {emailError && (
+            <p role="alert" className="mt-1 text-caption text-danger">
+              {emailError}
+            </p>
+          )}
+        </section>
+        <section>
+          <h3 className="section-label mb-1.5">Share with a team</h3>
+          <AddTeam
+            busy={!!progress}
+            label="Share"
+            onAdd={(team, role) =>
+              void run(
+                'Sharing',
+                items,
+                (onDone, signal) => shareAll(items, { team: team.id }, role, onDone, signal),
+                (ok) => ({ text: `Shared ${documents(ok)} with ${team.name}.`, team }),
+              )
+            }
+          />
+        </section>
         {progress && (
           <p role="status" className="text-[14px] text-charcoal">
             {progress.verb} {progress.done} of {progress.of}… Closing this window stops it.
@@ -142,16 +206,16 @@ export function ShareManyDialog({ entryIds, onClose }: { entryIds: EntryId[]; on
           <div role="status" className="text-[14px] text-ink">
             {result.text}
             {emailed && ' Invite emailed.'}
-            {!!mailTo?.length && vouch && !emailed && (
+            {!!mailTo?.length && vouch && !emailed && (!result.people || emailError) && (
               <EmailPeople
-                shareId={bindings[vouch.entry.id]!.id}
+                shareId={vouch}
                 to={mailTo}
                 folder={name}
-                viaGmail={false}
+                viaGmail={!!result.people}
                 gmailUrl={composeUrl({
                   to: mailTo,
-                  subject: `${name} (shared with you)`,
-                  body: `I shared "${name}" with you. Open it here:\n${location.origin}${location.pathname}#/shared\n\nSign in with the Google account this email was sent to.`,
+                  name,
+                  url: `${location.origin}${location.pathname}#/shared`,
                   from: user.email,
                   phone,
                 })}
@@ -183,7 +247,7 @@ export function ShareManyDialog({ entryIds, onClose }: { entryIds: EntryId[]; on
                 await dialogs.confirm({
                   title: `Stop sharing ${documents(shared.length)}?`,
                   message:
-                    'The online copies are deleted and everyone loses access, not only one team. Your copies on this device stay.',
+                    'The online copies are deleted and everyone loses access. Your copies on this device stay.',
                   confirmLabel: 'Stop sharing',
                   danger: true,
                 })

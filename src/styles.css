@@ -546,7 +546,7 @@
       min-height: 44px;
     }
   }
-  /* One look for every dropdown. The native picker still opens, which is best on phones. */
+  /* One look for every dropdown. Phones open their own picker, which is best there. */
   select.input {
     appearance: none;
     padding-right: 28px;
@@ -559,6 +559,47 @@
     background-size: 5px 5px;
     background-repeat: no-repeat;
     text-overflow: ellipsis;
+  }
+  /* With a mouse the list looks like the app's menus. Browsers without this keep their own. */
+  @media (pointer: fine) {
+    @supports (appearance: base-select) {
+      select.input,
+      select.input::picker(select) {
+        appearance: base-select;
+      }
+      select.input {
+        align-items: center;
+      }
+      select.input::picker-icon {
+        display: none;
+      }
+      select.input::picker(select) {
+        margin: 4px 0;
+        padding: 4px;
+        max-width: min(420px, calc(100vw - 16px));
+        max-height: 320px;
+        border: 1px solid transparent;
+        border-radius: var(--radius-lg);
+        background: var(--canvas);
+        box-shadow: var(--shadow-3);
+        color: var(--ink);
+      }
+      select.input option {
+        min-height: 30px;
+        padding: 4px 8px;
+        border-radius: var(--radius-sm);
+        font-size: 14px;
+        font-weight: 400;
+        outline: none;
+      }
+      select.input option::checkmark {
+        order: 1;
+        margin-left: auto;
+      }
+      select.input option:is(:hover, :focus-visible) {
+        background: var(--hover);
+      }
+    }
   }
   @media (pointer: coarse) {
     /* Checkboxes and radios are ringed by their label, so the label is the target. */

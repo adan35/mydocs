@@ -132,7 +132,7 @@ export const dialogs = {
   backupSetup: () => request<void>((resolve) => ({ kind: 'backup-setup', resolve })),
   formats: () => request<void>((resolve) => ({ kind: 'formats', resolve })),
   share: (entryId: EntryId) => request<void>((resolve) => ({ kind: 'share', entryId, resolve })),
-  /** Shares several documents, or everything in a folder, with a team. */
+  /** Shares several documents, or everything in a folder, with a team or people. */
   shareMany: (entryIds: EntryId[]) =>
     request<void>((resolve) => ({ kind: 'share-many', entryIds, resolve })),
   /** Opens the list of teams, or an empty form for a new one. */

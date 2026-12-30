@@ -39,17 +39,38 @@ async function signedIn(browser: Browser, name: string | null) {
 
 test('two people edit the same document live, and a viewer cannot', async ({ browser }) => {
   const alice = await signedIn(browser, 'alice');
+  await alice.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  let created = 0;
+  alice.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/api/shares')) created++;
+  });
   await freshApp(alice);
   await mode(alice, 'Source');
   await alice.getByRole('button', { name: 'Share', exact: true }).click();
   const dialog = alice.getByRole('dialog', { name: 'Share' });
-  await dialog.getByRole('button', { name: 'Share this document' }).click();
-  // The link is there from the start; while access is off it carries no secret.
-  await expect(dialog.getByRole('button', { name: 'Copy link' })).toBeEnabled();
+  // Opening the window and choosing what the link allows puts nothing online.
+  await expect(dialog.getByText(/goes online when you invite someone/)).toBeVisible();
+  await dialog.getByLabel('Link access').selectOption('edit');
+  await expect(dialog.getByLabel('Share link')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(alice.getByRole('button', { name: /^Live/ })).toHaveCount(0);
+  await expect.poll(() => created).toBe(0);
+
+  await alice.getByRole('button', { name: 'Share', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Copy link' }).click();
+  // While access is off the link carries no secret.
   await expect(dialog.getByLabel('Share link')).toHaveValue(/#\/s\/[^?]+$/);
-  await expect(dialog.getByRole('link', { name: 'WhatsApp' })).toBeVisible();
+  await expect(dialog.getByRole('link', { name: 'WhatsApp' })).toHaveAttribute(
+    'href',
+    /text=.*%2Fs%2F/,
+  );
+  expect(created).toBe(1);
   await dialog.getByLabel('Link access').selectOption('edit');
   await expect(dialog.getByLabel('Share link')).toHaveValue(/\?k=/);
+  await dialog.getByRole('button', { name: 'Copy link' }).click();
+  await expect
+    .poll(() => alice.evaluate(() => navigator.clipboard.readText()))
+    .toBe(await dialog.getByLabel('Share link').inputValue());
   const editLink = await dialog.getByLabel('Share link').inputValue();
   expect(editLink).toContain('#/s/');
   await dialog.getByLabel('Link access').selectOption('view');
@@ -125,7 +146,6 @@ test('invites a pasted list, and the emailed link works only for them', async ({
   await freshApp(owner);
   await owner.getByRole('button', { name: 'Share', exact: true }).click();
   const dialog = owner.getByRole('dialog', { name: 'Share' });
-  await dialog.getByRole('button', { name: 'Share this document' }).click();
 
   const dan = await signedIn(browser, 'dan');
   const danEmail = emails.get(dan)!;
@@ -169,7 +189,6 @@ test('MyDocs emails the invite itself', async ({ browser }) => {
     await freshApp(ivy);
     await ivy.getByRole('button', { name: 'Share', exact: true }).click();
     const dialog = ivy.getByRole('dialog', { name: 'Share' });
-    await dialog.getByRole('button', { name: 'Share this document' }).click();
     const jo = `jo${Date.now()}@example.com`;
     await dialog.getByLabel('Email addresses').fill(jo);
     await dialog.getByRole('button', { name: 'Invite' }).click();
@@ -231,8 +250,8 @@ test('pictures travel with a shared document, but only ones their owner put in',
   await pastePicture(ann, 'first.png');
   await ann.getByRole('button', { name: 'Share', exact: true }).click();
   const dialog = ann.getByRole('dialog', { name: 'Share' });
-  await dialog.getByRole('button', { name: 'Share this document' }).click();
   await dialog.getByLabel('Link access').selectOption('edit');
+  await dialog.getByRole('button', { name: 'Copy link' }).click();
   await expect(dialog.getByLabel('Share link')).toHaveValue(/\?k=/);
   const link = await dialog.getByLabel('Share link').inputValue();
   await dialog.getByRole('button', { name: 'Close' }).click();
@@ -291,8 +310,8 @@ test('an Excel file is shared as a copy, and a new version never overwrites', as
   await fay.getByRole('treeitem', { name: 'sales.xlsx' }).click();
   await fay.getByRole('button', { name: 'Share', exact: true }).click();
   const dialog = fay.getByRole('dialog', { name: 'Share' });
-  await dialog.getByRole('button', { name: 'Share this document' }).click();
   await dialog.getByLabel('Link access').selectOption('view');
+  await dialog.getByRole('button', { name: 'Copy link' }).click();
   await expect(dialog.getByLabel('Share link')).toHaveValue(/\?k=/);
   const link = await dialog.getByLabel('Share link').inputValue();
 
@@ -334,7 +353,7 @@ test('a folder is shared with a team, and leaving the team ends access', async (
   await withFolder(lead);
 
   await lead.getByRole('treeitem', { name: 'Launch' }).click({ button: 'right' });
-  await lead.getByRole('menuitem', { name: 'Share folder with a team…' }).click();
+  await lead.getByRole('menuitem', { name: 'Share…' }).click();
   const dialog = lead.getByRole('dialog', { name: 'Share Launch' });
   await dialog.getByRole('button', { name: 'New team' }).click();
   const form = lead.getByRole('dialog', { name: 'New team' });
@@ -356,7 +375,7 @@ test('a folder is shared with a team, and leaving the team ends access', async (
   await expect(field).toHaveValue('Marketing · 2 people');
   await dialog.getByRole('button', { name: 'Close' }).click();
   await lead.getByRole('treeitem', { name: 'Launch' }).click({ button: 'right' });
-  await lead.getByRole('menuitem', { name: 'Share folder with a team…' }).click();
+  await lead.getByRole('menuitem', { name: 'Share…' }).click();
   await expect(field).toHaveValue('');
   await expect(dialog.getByRole('button', { name: 'Share', exact: true })).toBeDisabled();
   const choices = dialog.getByRole('listbox', { name: 'Teams' }).getByRole('option');
@@ -417,6 +436,60 @@ test('a folder is shared with a team, and leaving the team ends access', async (
   await expect(noah.getByRole('button', { name: 'Open Plan.md' })).toHaveCount(0);
 });
 
+test('a folder is shared with people by email, with one email each', async ({ browser }) => {
+  const got: { to: string[]; subject: string }[] = [];
+  const resend = createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      got.push(...(JSON.parse(body) as typeof got));
+      res.end('{}');
+    });
+  }).listen(8799);
+  try {
+    const owen = await signedIn(browser, 'owen');
+    const pia = await signedIn(browser, 'pia');
+    await freshApp(owen);
+    await withFolder(owen);
+    await owen.getByRole('treeitem', { name: 'Launch' }).click({ button: 'right' });
+    await owen.getByRole('menuitem', { name: 'Share…' }).click();
+    const dialog = owen.getByRole('dialog', { name: 'Share Launch' });
+    const field = dialog.getByLabel('Email addresses');
+    const invite = dialog.getByRole('button', { name: 'Invite' });
+    await field.fill(`${emails.get(pia)}, oops`);
+    await invite.click();
+    await expect(dialog.getByRole('alert')).toHaveText('Not an email address: oops.');
+    // Escape closes the open list, not the window around it.
+    await dialog.getByLabel('Role', { exact: true }).click();
+    await owen.keyboard.press('Escape');
+    await expect(field).toBeVisible();
+    await field.fill(`${emails.get(pia)}, quin@example.com`);
+    await invite.click();
+    await expect(dialog.getByRole('status')).toContainText('Shared 2 documents with');
+    await expect(dialog.getByRole('status')).toContainText('Invite emailed.');
+    expect(got.map((m) => m.to[0])).toEqual([emails.get(pia), 'quin@example.com']);
+    expect(got[0]!.subject).toBe('owen shared "Launch" with you');
+
+    await pia.goto('/#/shared');
+    await expect(pia.getByRole('heading', { name: /^Launch/ })).toBeVisible();
+    await pia.getByRole('button', { name: 'Open Plan.md' }).click();
+    await expect(pia.getByRole('button', { name: /^Live/ })).toBeVisible();
+    await expect(pia.getByRole('treeitem', { name: 'Launch' })).toBeVisible();
+
+    // Without the mail service, people are still added and the email is one click away.
+    resend.close();
+    resend.closeAllConnections();
+    await field.fill('rae@example.com');
+    await invite.click();
+    await expect(dialog.getByRole('alert')).toContainText('got no email');
+    await expect(
+      dialog.getByRole('link', { name: 'Email rae@example.com in Gmail' }),
+    ).toBeVisible();
+  } finally {
+    resend.close();
+  }
+});
+
 test('people stay listed through a slow background tab and a dropped connection', async ({
   browser,
 }) => {
@@ -430,8 +503,8 @@ test('people stay listed through a slow background tab and a dropped connection'
   await freshApp(uma);
   await uma.getByRole('button', { name: 'Share', exact: true }).click();
   const dialog = uma.getByRole('dialog', { name: 'Share' });
-  await dialog.getByRole('button', { name: 'Share this document' }).click();
   await dialog.getByLabel('Link access').selectOption('edit');
+  await dialog.getByRole('button', { name: 'Copy link' }).click();
   await expect(dialog.getByLabel('Share link')).toHaveValue(/k=/);
   const link = await dialog.getByLabel('Share link').inputValue();
   await dialog.getByRole('button', { name: 'Close' }).click();

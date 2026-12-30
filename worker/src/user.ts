@@ -54,6 +54,7 @@ export class UserState implements DurableObject {
           ownerName: String(b.ownerName ?? ''),
           role: String(b.role ?? 'view'),
           at: Date.now(),
+          ...(b.folder ? { folder: String(b.folder) } : {}),
         };
         await s.put('inbox', inbox);
         return json({ ok: true });

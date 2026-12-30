@@ -234,7 +234,7 @@ export class Room implements DurableObject {
           { error: email ? 'No access' : 'Sign in to open this document' },
           email ? 403 : 401,
         );
-      return json(await this.info(role, inTeams));
+      return json(await this.info(role, email, inTeams));
     }
 
     if (role !== 'owner') return json({ error: 'Only the owner can do that' }, 403);
@@ -245,6 +245,7 @@ export class Room implements DurableObject {
         rotateKey?: boolean;
         name?: string;
         addMember?: { email: string; role: 'view' | 'edit' };
+        addMembers?: { emails: string[]; role: 'view' | 'edit' };
         removeMember?: string;
         addTeam?: { id: string; role: 'view' | 'edit' };
         removeTeam?: string;
@@ -253,7 +254,12 @@ export class Room implements DurableObject {
       if (b.linkRole && ['off', 'view', 'edit'].includes(b.linkRole)) meta.linkRole = b.linkRole;
       if (b.rotateKey) meta.linkKey = randomToken();
       if (typeof b.name === 'string' && b.name.trim()) meta.name = b.name.trim().slice(0, 200);
-      if (typeof b?.folder === 'string') meta.folder = b.folder.slice(0, 500);
+      if (typeof b?.folder === 'string') {
+        const folder = b.folder.slice(0, 500);
+        // People invited with another folder are not told this one's name.
+        if (folder !== meta.folder) meta.inFolder = [];
+        meta.folder = folder;
+      }
       if (b.addTeam) {
         const { id: team, role: as } = b.addTeam;
         if (!['view', 'edit'].includes(as)) return json({ error: 'Bad role' }, 400);
@@ -276,25 +282,54 @@ export class Room implements DurableObject {
           id: this.shareId(url),
         });
       }
-      if (b.addMember) {
-        const who = normEmail(b.addMember.email);
-        if (!isEmail(who)) return json({ error: 'That is not an email address.' }, 400);
-        if (!['view', 'edit'].includes(b.addMember.role)) return json({ error: 'Bad role' }, 400);
-        if (who !== meta.ownerEmail) {
-          if (!meta.members[who] && Object.keys(meta.members).length >= 100)
-            return json({ error: 'A document can be shared with up to 100 people.' }, 400);
-          meta.members[who] = b.addMember.role;
-          await this.inbox(who, 'add', { id: this.shareId(url), role: b.addMember.role });
+      if (b.addMember || b.addMembers) {
+        const { emails, role: as } = b.addMembers ?? {
+          emails: [b.addMember!.email],
+          role: b.addMember!.role,
+        };
+        if (!Array.isArray(emails) || emails.length > 100)
+          return json({ error: 'Invite up to 100 people at once.' }, 400);
+        const people = [...new Set(emails.map((e) => normEmail(String(e))))];
+        if (!people.every(isEmail)) return json({ error: 'That is not an email address.' }, 400);
+        if (!['view', 'edit'].includes(as)) return json({ error: 'Bad role' }, 400);
+        const add = people.filter((who) => who !== meta.ownerEmail);
+        const fresh = add.filter((who) => !meta.members[who]);
+        if (fresh.length && Object.keys(meta.members).length + fresh.length > 100)
+          return json({ error: 'A document can be shared with up to 100 people.' }, 400);
+        const id = this.shareId(url);
+        const inFolder = new Set([...(meta.inFolder ?? []), ...(b.folder ? add : [])]);
+        const listed = await Promise.all(
+          add.map((who) =>
+            this.inbox(who, 'add', {
+              id,
+              role: as,
+              folder: inFolder.has(who) ? meta.folder : undefined,
+            }).then(
+              (r) => r.ok,
+              () => false,
+            ),
+          ),
+        );
+        const full = add.filter((_, n) => !listed[n]);
+        if (full.length) {
+          await Promise.allSettled(fresh.map((who) => this.inbox(who, 'remove', { id })));
+          return json(
+            { error: `Could not add ${full.join(', ')}. They may have too many shared documents.` },
+            400,
+          );
         }
+        for (const who of add) meta.members[who] = as;
+        if (b.folder) meta.inFolder = [...new Set([...(meta.inFolder ?? []), ...add])];
       }
       if (b.removeMember) {
         const who = normEmail(b.removeMember);
         delete meta.members[who];
+        meta.inFolder = meta.inFolder?.filter((w) => w !== who);
         await this.inbox(who, 'remove', { id: this.shareId(url) });
       }
       await this.ctx.storage.put('meta', meta);
       await this.reauthorize();
-      return json(await this.info('owner'));
+      return json(await this.info('owner', email));
     }
 
     if (url.pathname === '/email' && req.method === 'POST')
@@ -468,8 +503,12 @@ export class Room implements DurableObject {
     return json({ error: 'The email could not be sent.' }, 502);
   }
 
-  private async inbox(email: string, op: 'add' | 'remove', extra: { id: string; role?: string }) {
-    await this.user(email, `/inbox/${op}`, {
+  private async inbox(
+    email: string,
+    op: 'add' | 'remove',
+    extra: { id: string; role?: string; folder?: string },
+  ) {
+    return this.user(email, `/inbox/${op}`, {
       ...extra,
       name: this.meta?.name,
       ownerName: this.meta?.ownerName,
@@ -500,10 +539,13 @@ export class Room implements DurableObject {
       .map((t) => ({ id: t.id, name: t.name, members: t.members, role: m.teams![t.id]! }));
   }
 
-  private async info(role: Role, inTeams: string[] = []) {
+  private async info(role: Role, email: string | null, inTeams: string[] = []) {
     const m = this.meta!;
-    // The folder's name was meant for the team, not for everyone with a link.
-    const team = role === 'owner' || inTeams.some((id) => m.teams?.[id]);
+    // The folder's name was meant for the people invited, not for everyone with a link.
+    const invited =
+      role === 'owner' ||
+      (!!email && !!m.inFolder?.includes(normEmail(email))) ||
+      inTeams.some((id) => m.teams?.[id]);
     return {
       name: m.name,
       owner: { name: m.ownerName, email: m.ownerEmail },
@@ -511,7 +553,7 @@ export class Room implements DurableObject {
       linkRole: m.linkRole,
       file: !!m.file,
       files: this.files,
-      ...(m.folder && team ? { folder: m.folder } : {}),
+      ...(m.folder && invited ? { folder: m.folder } : {}),
       ...(role === 'owner'
         ? {
             linkKey: m.linkKey,
