@@ -39,6 +39,8 @@ export interface ShareInfo {
   linkKey?: string;
   members?: Record<string, 'view' | 'edit'>;
   teams?: { id: string; name: string; members: string[]; role: 'view' | 'edit' }[];
+  /** MyDocs can send the invite emails itself. */
+  canEmail?: boolean;
   /** The folder it was shared with, e.g. `Project/Notes`. */
   folder?: string;
 }
@@ -264,6 +266,13 @@ export const updateSharing = (
     folder?: string;
   },
 ) => api<ShareInfo>(`/api/shares/${encodeURIComponent(id)}/settings`, { body: patch });
+
+/** The most people one invite email can go to; the server enforces it (worker/src/email.ts). */
+export const MAX_EMAILS = 20;
+
+/** Emails people who already have access. With `folder`, the link opens their Shared page. */
+export const emailInvites = (id: string, to: string[], folder?: string) =>
+  api(`/api/shares/${encodeURIComponent(id)}/email`, { body: { to, folder } });
 
 /** Ends sharing for everyone. The document stays on this device as a normal one. */
 export async function stopSharing(entryId: EntryId) {

@@ -3,6 +3,7 @@
 import * as Y from 'yjs';
 import { WebsocketProvider } from 'y-websocket';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 
 const BASE = process.env.API ?? 'http://localhost:8787';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -258,6 +259,50 @@ await call(`/api/teams/${team}`, { token: alice, method: 'DELETE' });
 assert.equal((await call(`/api/shares/${docs[0]}`, { token: carol })).status, 403);
 assert.deepEqual((await call(`/api/shares/${docs[0]}`, { token: alice })).body.teams, []);
 await call(`/api/shares/${docs[0]}`, { token: alice, method: 'DELETE' });
+
+// Invite emails, against a stand-in for Resend (RESEND_URL in worker/.dev.vars).
+const mails = [];
+let answer = 200;
+const resend = createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => (body += c));
+  req.on('end', () => {
+    if (answer === 200) mails.push(...JSON.parse(body));
+    res.writeHead(answer, { 'content-type': 'application/json' }).end('{"data":[]}');
+  });
+}).listen(8799);
+const people = Array.from({ length: 21 }, (_, i) => `p${i}-${stamp}@x.com`);
+const doc = (await call('/api/shares', { token: alice, body: { name: 'Mail.md', text: '' } })).body;
+const email = (token, to, more = {}) =>
+  call(`/api/shares/${doc.id}/email`, { token, body: { to, ...more } });
+for (const p of people)
+  s = await call(`/api/shares/${doc.id}/settings`, {
+    token: alice,
+    body: { addMember: { email: p, role: 'view' } },
+  });
+assert.equal(s.body.canEmail, true);
+assert.equal((await email(null, [people[0]])).status, 401);
+assert.equal((await email(bob, [people[0]])).status, 403, 'only the owner emails');
+assert.equal((await email(alice, [bobEmail])).status, 403, 'only people it is shared with');
+assert.equal((await email(alice, people)).status, 400, '20 at once');
+answer = 429;
+assert.equal((await email(alice, people.slice(0, 20))).status, 502, 'refused by the mail service');
+answer = 200;
+assert.equal((await email(alice, people.slice(0, 2))).status, 200, 'a refusal costs nothing');
+assert.deepEqual(
+  mails.map((m) => m.to),
+  [[people[0]], [people[1]]],
+  'one email each',
+);
+assert.match(mails[0].reply_to, /^alice/);
+assert.ok(mails[0].html.includes(`/#/s/${doc.id}"`) && !mails[0].html.includes(doc.linkKey));
+for (let i = 0; i < 4; i++) assert.equal((await email(alice, [people[0]])).status, 200);
+assert.equal((await email(alice, [people[0], people[2]])).status, 429, '5 a day for one address');
+assert.equal((await email(alice, people.slice(2, 16))).status, 200);
+assert.equal((await email(alice, [people[17]])).status, 429, '20 a day for one sender');
+assert.equal(mails.length, 20);
+await call(`/api/shares/${doc.id}`, { token: alice, method: 'DELETE' });
+resend.close();
 
 // AI: signed-in only, quota enforced, failed provider calls are refunded.
 assert.equal(

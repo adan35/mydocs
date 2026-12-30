@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { Mail } from 'lucide-react';
 import { useApp } from '@/app/app-store';
 import { cloudAvailable, useAccount } from '@/app/cloud';
 import { dialogs } from '@/app/dialog-store';
@@ -18,6 +17,7 @@ import type { EntryId } from '@/domain/types';
 import { Dialog } from '../components/Dialog';
 import { useLayout } from '../hooks';
 import { AddTeam } from './AddTeam';
+import { EmailPeople } from './EmailPeople';
 import { SignIn } from './SignIn';
 
 const MAX_AT_ONCE = 200;
@@ -32,6 +32,7 @@ export function ShareManyDialog({ entryIds, onClose }: { entryIds: EntryId[]; on
   const { phone } = useLayout();
   const [progress, setProgress] = useState<{ verb: string; done: number; of: number } | null>(null);
   const [result, setResult] = useState<{ text: string; team?: Team } | null>(null);
+  const [emailed, setEmailed] = useState(false);
   const [failed, setFailed] = useState<{ item: ShareItem; reason: string }[]>([]);
   // Closing the dialog stops after the document being sent.
   const abort = useRef<AbortController | null>(null);
@@ -43,6 +44,9 @@ export function ShareManyDialog({ entryIds, onClose }: { entryIds: EntryId[]; on
   const first = tree?.get(entryIds[0]!);
   const name = entryIds.length === 1 && first ? first.name : documents(items.length);
   const bytes = uploadBytes(items);
+  // Any document that went through can vouch for the team; the email names the folder.
+  const missed = new Set(failed.map((f) => f.item.entry.id));
+  const vouch = shared.find(({ entry }) => !missed.has(entry.id));
   // Looked up again, because the team may have been edited since.
   const mailTo = useTeams((s) => s.teams)?.find((t) => t.id === result?.team?.id)?.members;
 
@@ -54,6 +58,7 @@ export function ShareManyDialog({ entryIds, onClose }: { entryIds: EntryId[]; on
   ) => {
     abort.current = new AbortController();
     setResult(null);
+    setEmailed(false);
     setFailed([]);
     setProgress({ verb, done: 0, of: list.length });
     const bad = await fn(
@@ -136,24 +141,23 @@ export function ShareManyDialog({ entryIds, onClose }: { entryIds: EntryId[]; on
         {result && (
           <div role="status" className="text-[14px] text-ink">
             {result.text}
-            {mailTo && (
-              <a
-                className="btn btn-primary mt-3 flex w-fit max-w-full"
-                href={composeUrl({
+            {emailed && ' Invite emailed.'}
+            {!!mailTo?.length && vouch && !emailed && (
+              <EmailPeople
+                shareId={bindings[vouch.entry.id]!.id}
+                to={mailTo}
+                folder={name}
+                viaGmail={false}
+                gmailUrl={composeUrl({
                   to: mailTo,
                   subject: `${name} (shared with you)`,
                   body: `I shared "${name}" with you. Open it here:\n${location.origin}${location.pathname}#/shared\n\nSign in with the Google account this email was sent to.`,
                   from: user.email,
                   phone,
                 })}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <Mail size={16} aria-hidden />
-                <span className="truncate">
-                  Send the link to {mailTo.length} {mailTo.length === 1 ? 'person' : 'people'}
-                </span>
-              </a>
+                phone={phone}
+                onSent={() => setEmailed(true)}
+              />
             )}
           </div>
         )}
