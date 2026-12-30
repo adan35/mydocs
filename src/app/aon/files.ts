@@ -29,7 +29,8 @@ export function filesForModel(files: Attachment[], budget: number) {
   const parts: string[] = [];
   let left = budget;
   for (const f of [...files].reverse()) {
-    if (f.image) continue;
+    // A picture from before a reload has only its name left.
+    if (f.image || !f.text) continue;
     const text = f.text.slice(0, left);
     left -= text.length;
     const cut = text.length < f.text.length ? '\n(cut: the file is longer)' : '';

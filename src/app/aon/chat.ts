@@ -1,14 +1,14 @@
 import { createId } from '@/domain/ids';
 import { toast } from '../toast-store';
 import type { EntryId } from '@/domain/types';
-import { complete, AiError, type AiRequest } from '../ai';
+import { aiSource, complete, AiError, type AiRequest } from '../ai';
 import * as A from '../actions';
 import { session, useApp, ws } from '../app-store';
 import { useRouter } from '../router';
 import { editorActions, useEditor } from '../editor-store';
-import { currentChat, loadChats, saveChat, useAon, type ChatMessage } from './chats';
+import { currentChat, loadChats, saveChat, useAon, type ChatMessage, type Quote } from './chats';
 import { AON_FILE, STARTER, instructionsFor } from './memory';
-import { fileBudget, filesForModel } from './files';
+import { fileBudget, filesForModel, type Attachment } from './files';
 import { aonPage } from './page';
 import { chatSystem, mightBeToolCall, parseToolCall, withQuote } from './protocol';
 import { aonCanSee, runTool } from './tools';
@@ -38,12 +38,30 @@ useApp.subscribe((s, before) => s.session !== before.session && stopAon());
 export async function askAon(question: string) {
   if (useAon.getState().busy || !question.trim()) return;
   // Taken now: what is on screen may change while the earlier chats load.
-  const { quote, files: attached } = useAon.getState();
+  const { quote, files } = useAon.getState();
+  const { store } = ws();
   useAon.setState({ busy: true, quote: null, files: [] });
-  await loadChats();
+  try {
+    await loadChats();
+    if (useApp.getState().session?.workspace.store === store) await answer(question, quote, files);
+  } finally {
+    useAon.setState({ busy: false });
+  }
+}
+
+async function answer(question: string, quote: Quote | null, attached: Attachment[]) {
   const chat = currentChat();
+  const tree = ws().tree;
+  const about = chat.scope && tree.get(chat.scope);
+  // A folder is private when AON may not see what is in it.
+  const visible =
+    about &&
+    aonCanSee(about.id) &&
+    (about.kind === 'file' || tree.childrenOf(about.id).every((e) => aonCanSee(e.id)));
+  // What came from a file that is private by now is not sent again.
   const history = chat.messages
-    .filter((m) => !m.error && m.text)
+    .filter((m) => !m.error && m.text && (!m.quote || !chat.scope || visible))
+    .filter((m) => m.sources.every((s) => aonCanSee(s.id)))
     .map((m) => ({ role: m.role, content: withQuote(m.text, m.quote) }));
   let kept = 0;
   const past = history
@@ -69,10 +87,12 @@ export async function askAon(question: string) {
     created: [],
   };
   // Files stay part of the conversation, so a follow-up question can still be about them.
-  const files = filesForModel(
-    [...chat.messages, mine].flatMap((m) => m.files ?? []),
-    fileBudget(),
+  // Not a picture the model refused or now can't take: it would fail every later question too.
+  const pictures = aiSource() !== 'default-key';
+  const earlier = chat.messages.flatMap((m, i) =>
+    (m.files ?? []).filter((f) => !f.image || (pictures && !chat.messages[i + 1]?.error)),
   );
+  const files = filesForModel([...earlier, ...attached], fileBudget());
   useAon.setState((s) => ({
     asked: chat.id,
     chats: s.chats.map((c) =>
@@ -87,13 +107,6 @@ export async function askAon(question: string) {
   // The document last open says nothing about a question asked on the Board.
   const route = useRouter.getState().route;
   const activeId = route.name === 'doc' ? useEditor.getState().activeId : null;
-  const tree = ws().tree;
-  const about = chat.scope && tree.get(chat.scope);
-  // A folder is private when AON may not see what is in it.
-  const visible =
-    about &&
-    aonCanSee(about.id) &&
-    (about.kind === 'file' || tree.childrenOf(about.id).every((e) => aonCanSee(e.id)));
   const system = chatSystem({
     now: new Date(),
     instructions: instructionsFor(tree, ws().allTexts(), activeId ?? undefined),
@@ -158,7 +171,6 @@ export async function askAon(question: string) {
         error: true,
       }));
   } finally {
-    useAon.setState({ busy: false });
     saveChat(chat.id);
   }
 }
@@ -182,13 +194,12 @@ export const toggleAon = () => useAon.getState().setOpen(!useAon.getState().open
 
 /** Moves the notes an answer created to the Trash. */
 export async function undoCreated(messageId: string) {
-  const m = useAon
-    .getState()
-    .chats.flatMap((c) => c.messages)
-    .find((x) => x.id === messageId);
-  if (!m?.created.length) return;
+  const chat = useAon.getState().chats.find((c) => c.messages.some((m) => m.id === messageId));
+  const m = chat?.messages.find((x) => x.id === messageId);
+  if (!chat || !m?.created.length) return;
   await A.trashEntries(m.created);
   patch(messageId, (x) => ({ created: [], steps: [...x.steps, 'Moved the note to Trash'] }));
+  saveChat(chat.id);
 }
 
 /** Opens the workspace's AON.md, creating it from a starter first. */

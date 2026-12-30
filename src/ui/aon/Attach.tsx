@@ -13,6 +13,7 @@ export function pasteFiles(e: React.ClipboardEvent) {
 
 export function AttachButton() {
   const reading = useAon((s) => s.reading > 0);
+  const names = useAon((s) => s.files.map((f) => f.name).join(', '));
   const picker = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -21,11 +22,14 @@ export function AttachButton() {
         className={`icon-btn shrink-0 ${reading ? 'animate-pulse' : ''}`}
         aria-label={reading ? 'Reading the file…' : 'Attach a file'}
         title="Attach a file or picture"
-        disabled={reading}
-        onClick={() => picker.current?.click()}
+        aria-disabled={reading}
+        onClick={() => !reading && picker.current?.click()}
       >
         <Paperclip size={16} />
       </button>
+      <span aria-live="polite" className="sr-only">
+        {names && `Attached: ${names}`}
+      </span>
       <input
         ref={picker}
         type="file"

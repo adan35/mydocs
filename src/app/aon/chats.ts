@@ -126,7 +126,7 @@ let loading: Promise<void> | null = null;
 useApp.subscribe((s, before) => {
   if (s.session === before.session) return;
   loading = null;
-  useAon.setState({ chats: [], current: null, asked: null });
+  useAon.setState({ chats: [], current: null, asked: null, quote: null, files: [] });
   if (s.session && useAon.getState().open) void loadChats();
 });
 
