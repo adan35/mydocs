@@ -1,5 +1,6 @@
 import type { EntryId } from '@/domain/types';
 import type { Tree } from '@/domain/tree';
+import { ws } from '../app-store';
 import { parseFrontMatter, stripFrontMatter } from '@/domain/frontmatter';
 
 /** AON's memory is an ordinary Markdown file: `AON.md` at the root, or inside a folder. */
@@ -38,10 +39,52 @@ export function instructionsFor(tree: Tree, texts: Texts, docId?: EntryId): stri
  * reads nor sends anything inside it. (A root AON.md can't hide the whole workspace.)
  */
 export function isPrivate(tree: Tree, texts: Texts, id: EntryId): boolean {
-  return tree.ancestors(id).some((folder) => {
-    const file = aonFileIn(tree, folder.id);
-    return !!file && parseFrontMatter(texts.get(file.id) ?? '')?.private === true;
+  return tree.ancestors(id).some((folder) => saysPrivate(tree, texts, folder.id));
+}
+
+/** Documents AON may see: not in the trash and not in a folder marked private. */
+export function aonCanSee(id: EntryId): boolean {
+  const tree = ws().tree;
+  return !tree.isTrashed(id) && !isPrivate(tree, ws().allTexts(), id);
+}
+
+function saysPrivate(tree: Tree, texts: Texts, folderId: EntryId): boolean {
+  const file = aonFileIn(tree, folderId);
+  return !!file && parseFrontMatter(texts.get(file.id) ?? '')?.private === true;
+}
+
+/** Whether a folder path is, or lies in, a private folder; parts that don't exist yet are not. */
+export function isPrivatePath(tree: Tree, texts: Texts, path: string): boolean {
+  const parts = path.split('/').filter(Boolean);
+  return parts.some((_, i) => {
+    const folder = tree.findByPath(parts.slice(0, i + 1).join('/'));
+    return folder?.kind === 'folder' && saysPrivate(tree, texts, folder.id);
   });
+}
+
+export const MAX_MEMORY = 300;
+
+/** One line AON is asked to remember, as it goes in AON.md; '' when nothing is left of it. */
+export const memoryLine = (text: string): string =>
+  text
+    .replace(/<!--|-->/g, ' ')
+    .replace(/\s+/g, ' ')
+    .replace(/^[-*#>\s]+/, '')
+    .trim()
+    .slice(0, MAX_MEMORY);
+
+/** The root AON.md with one more line, or null when AON would not read that far. */
+export function withMemory(src: string, line: string): string | null {
+  const next = `${src.trimEnd()}\n- ${line}\n`;
+  const read = stripFrontMatter(next)
+    .body.replace(/<!--[\s\S]*?-->/g, '')
+    .trim();
+  return read.length <= MAX_PER_FILE && read.endsWith(line) ? next : null;
+}
+
+/** The workspace's AON.md, made from the starter when there is none yet. */
+export async function ensureAonFile(): Promise<EntryId> {
+  return aonFileIn(ws().tree, null)?.id ?? (await ws().createFile(null, AON_FILE, STARTER)).id;
 }
 
 export const STARTER = `# How AON should help me

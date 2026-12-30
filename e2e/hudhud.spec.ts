@@ -58,7 +58,7 @@ test('the empty chat introduces Hudhud, and motion stops when reduced', async ({
   await freshApp(page);
   await page.keyboard.press(`${mod}+j`);
   const panel = page.getByTestId('aon-panel');
-  await expect(panel).toContainText('I’m Hudhud');
+  await expect(panel).toContainText(/Good (morning|afternoon|evening)/);
   const img = panel.locator('.hudhud > img').last();
   await expect(img).toBeVisible();
   expect(await img.evaluate((e) => getComputedStyle(e).animationName)).toBe('none');

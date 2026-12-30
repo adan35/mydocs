@@ -5,9 +5,8 @@ import { stripFrontMatter } from '@/domain/frontmatter';
 import { editorActions } from '../editor-store';
 import { session, ws } from '../app-store';
 import { asString, askJson } from './json';
-import { instructionsFor } from './memory';
+import { aonCanSee, instructionsFor } from './memory';
 import { cleanFileName, cleanFolderPath, isTidyable } from './places';
-import { aonCanSee } from './tools';
 
 export interface TidyOp {
   id: string;

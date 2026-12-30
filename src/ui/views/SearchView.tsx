@@ -8,6 +8,8 @@ import { prefs } from '@/app/prefs';
 import { getSavedSearches, toggleSavedSearch, unsaveSearch } from '@/app/saved-searches';
 import { markMilestone } from '@/app/milestones';
 import { useUi } from '@/app/ui-store';
+import { askAon, useAon } from '@/app/aon/chat';
+import { useAonEnabled, useAonReady } from '@/app/aon/enabled';
 import { editorActions } from '@/app/editor-store';
 import { highlightsIn, type Place, type SearchHit } from '@/app/search';
 import { Page } from '../components/Page';
@@ -78,6 +80,7 @@ function FilesStatus() {
 
 export function SearchView({ q }: { q: string }) {
   const tree = useTree()!;
+  const aonReady = [useAonReady(), useAonEnabled()].every(Boolean);
   const indexVersion = useIndexVersion();
   const [query, setQuery] = useState(q);
   const [typeIdx, setTypeIdx] = useState<number | null>(null);
@@ -363,6 +366,18 @@ export function SearchView({ q }: { q: string }) {
                 >
                   Open by name instead
                 </button>
+                {aonReady && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary h-8"
+                    onClick={() => {
+                      useAon.getState().setOpen(true);
+                      void askAon(`Find my documents about: ${debounced}`);
+                    }}
+                  >
+                    Ask AON to look
+                  </button>
+                )}
               </div>
             </div>
           ) : (

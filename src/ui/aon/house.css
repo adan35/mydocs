@@ -1,0 +1,237 @@
+/* AON's house on its branch, and the first questions hanging from it. Sizes follow the chat's own width. */
+.aon-home {
+  --bird: 104px;
+  --house: 112px;
+  --tie: 10px;
+  position: relative;
+  display: flex;
+  min-height: 100%;
+  flex-direction: column;
+  justify-content: center;
+  isolation: isolate;
+}
+.aon-branch {
+  position: relative;
+  z-index: 2;
+  height: 96px;
+  margin-top: calc(var(--house) - 46px);
+  pointer-events: none;
+}
+.aon-branch > img {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  height: 100%;
+  width: auto;
+  max-width: none;
+  transform: translateX(-54%);
+}
+/* His toes on the top of the wood, 49% down the picture. */
+.aon-branch .aon-branch-bird {
+  --hudhud-size: var(--bird) !important;
+  position: absolute;
+  left: calc(50% + var(--bird) * 0.44);
+  bottom: calc(50.5% - var(--bird) * 0.0565);
+  margin-left: calc(var(--bird) / -2);
+}
+.aon-house {
+  position: absolute;
+  left: calc(50% - var(--house) * 0.39);
+  bottom: 48%;
+  height: var(--house);
+  aspect-ratio: 505 / 579;
+  transform: translateX(-50%);
+}
+.aon-house img {
+  height: 100%;
+  width: 100%;
+  max-width: none;
+}
+/* In the evening the lamp is on. */
+.aon-house[data-lamp]::after {
+  content: '';
+  position: absolute;
+  left: 49.9%;
+  top: 55.8%;
+  width: 27.6%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  clip-path: circle();
+  background: radial-gradient(circle at 50% 62%, #ffe9b0, #fbbf5a 48%, #c9772b 100%);
+}
+
+/* Beside the page and on phones: signs hung one under the other. */
+.aon-tags {
+  position: relative;
+  z-index: 1;
+  margin: -46px auto 0;
+  width: min(100%, 368px);
+  padding-top: 10px;
+}
+.aon-tags li {
+  position: relative;
+  padding-top: var(--tie);
+  transform-origin: 50% 0;
+}
+.aon-tags li::before,
+.aon-tags li::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 32px;
+  height: calc(var(--tie) + 6px);
+  width: 1px;
+  background: var(--stone);
+}
+.aon-tags li::after {
+  left: auto;
+  right: 32px;
+}
+.aon-tags li:first-child {
+  --tie: 30px;
+  margin-top: -6px;
+}
+.aon-tags button {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 12px;
+  background: var(--canvas);
+  padding: 8px 14px;
+  color: var(--ink);
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.3;
+  transition: background-color 0.15s;
+}
+.aon-tags button:hover {
+  background: color-mix(in srgb, var(--primary) 8%, var(--canvas));
+}
+/* Without the art there is nothing to hang from. */
+.aon-tags-plain {
+  margin-top: 0;
+}
+.aon-tags-plain li::before,
+.aon-tags-plain li::after {
+  display: none;
+}
+.aon-tags-plain li:first-child {
+  --tie: 0px;
+  margin-top: 0;
+}
+
+.aon-hello {
+  margin-top: 20px;
+  text-align: center;
+  color: var(--steel);
+}
+.aon-hello-title {
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* The whole window: tags side by side in one even row. */
+.aon-room {
+  container-type: inline-size;
+}
+@container (min-width: 640px) {
+  .aon-home {
+    --bird: 144px;
+    --house: 160px;
+  }
+  .aon-branch {
+    height: 158px;
+    margin-top: calc(var(--house) - 75px);
+  }
+  .aon-branch > img {
+    transform: translateX(-50%);
+  }
+  .aon-tags:not(.aon-tags-plain) {
+    display: flex;
+    gap: 14px;
+    width: 100%;
+    margin-top: -70px;
+    padding: 0 8px;
+    align-items: stretch;
+    justify-content: center;
+  }
+  .aon-tags:not(.aon-tags-plain) li {
+    --tie: 60px;
+    display: flex;
+    flex: 0 1 180px;
+    margin-top: 0;
+  }
+  .aon-tags:not(.aon-tags-plain) li::before {
+    left: 50%;
+    height: calc(var(--tie) + 11px);
+    z-index: 2;
+  }
+  .aon-tags:not(.aon-tags-plain) li::after {
+    display: none;
+  }
+  .aon-tags:not(.aon-tags-plain) button {
+    flex-direction: column;
+    align-items: flex-start;
+    min-height: 116px;
+    padding: 26px 14px 14px;
+  }
+  /* The hole the string goes through. */
+  .aon-tags:not(.aon-tags-plain) button::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 8px;
+    height: 8px;
+    width: 8px;
+    margin-left: -4px;
+    border: 1px solid var(--stone);
+    border-radius: 50%;
+  }
+  .aon-hello-title {
+    font-size: 28px;
+  }
+}
+
+/* A short window: the whole start fits without scrolling. */
+@media (max-height: 760px) {
+  .aon-home {
+    --bird: 84px;
+    --house: 90px;
+  }
+  .aon-branch {
+    height: 80px;
+    margin-top: calc(var(--house) - 38px);
+  }
+  .aon-tags li:first-child {
+    --tie: 20px;
+    margin-top: 4px;
+  }
+  .aon-hello {
+    margin-top: 14px;
+  }
+}
+
+/* The tags settle once when the chat opens, then hang still. */
+@media (prefers-reduced-motion: no-preference) {
+  .aon-tags:not(.aon-tags-plain) li {
+    animation: aon-swing 1.1s cubic-bezier(0.3, 0, 0.4, 1) both;
+  }
+}
+@keyframes aon-swing {
+  0% {
+    transform: rotate(1.6deg);
+  }
+  45% {
+    transform: rotate(-0.7deg);
+  }
+  100% {
+    transform: none;
+  }
+}

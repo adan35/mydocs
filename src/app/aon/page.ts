@@ -11,8 +11,9 @@ export interface AonPage {
 const SPRINTS = `Tasks tagged #sprint/N belong to sprint N (…/doing is in progress, …/waiting is waiting). ${SPRINTS_FILE} lists the sprints with their dates. A task's project is the folder its Tasks.md is in.`;
 
 const ANYWHERE = [
-  'What is due this week?',
+  'What should I do today?',
   'Find my notes about …',
+  'Add a task: …',
   'Remind me tomorrow at 9:00 to …',
 ];
 

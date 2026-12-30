@@ -382,6 +382,12 @@
       transform: translate(30%, -60%);
     }
   }
+  .hudhud[data-motion='still'] * {
+    animation: none;
+  }
+  .hudhud[data-motion='still'] :is(.hudhud-dots i, .hudhud-z) {
+    opacity: 1;
+  }
   @media (prefers-reduced-motion: reduce) {
     .hudhud > img,
     .hudhud-dots i,
@@ -797,11 +803,11 @@
   }
 
   /* The ask box shows focus around the whole box: its text field has no frame of its own. */
-  .ask-box:has(input:focus-visible) {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
+  .ask-box:has(:is(input, textarea):focus-visible) {
+    outline: 1px solid var(--primary);
+    border-color: var(--primary);
   }
-  .ask-box input:focus-visible {
+  .ask-box :is(input, textarea):focus-visible {
     outline: none !important;
   }
 

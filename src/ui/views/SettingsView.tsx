@@ -406,6 +406,19 @@ export function SettingsView() {
         )}
         {s.showAon && (
           <Row
+            label="Brief every morning"
+            hint="AON writes your daily brief by itself the first time you open Home each day. It uses your AI key once a day."
+            htmlFor="auto-brief"
+          >
+            <Toggle
+              id="auto-brief"
+              checked={s.autoBrief}
+              onChange={(autoBrief) => set({ autoBrief })}
+            />
+          </Row>
+        )}
+        {s.showAon && (
+          <Row
             label="Show AON"
             hint="The little hoopoe character that shows what AON is doing. Off keeps Ask AON but hides the character."
             htmlFor="show-hudhud"
@@ -414,6 +427,23 @@ export function SettingsView() {
               id="show-hudhud"
               checked={s.showHudhud}
               onChange={(showHudhud) => set({ showHudhud })}
+            />
+          </Row>
+        )}
+        {s.showAon && s.showHudhud && (
+          <Row
+            label="How much AON moves"
+            hint="Always still if your device is set to reduce motion."
+          >
+            <Segmented
+              label="How much AON moves"
+              value={s.hudhudMotion}
+              onChange={(hudhudMotion) => set({ hudhudMotion })}
+              options={[
+                ['full', 'Full'],
+                ['calm', 'Calm'],
+                ['still', 'Still'],
+              ]}
             />
           </Row>
         )}

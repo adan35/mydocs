@@ -42,6 +42,7 @@ export const SHORTCUTS = {
   quickNote: 'Alt+K',
   quickList: 'Alt+Shift+K',
   aon: 'Alt+A',
+  aonFull: 'Alt+Shift+A',
 } as const;
 
 /**
@@ -78,6 +79,7 @@ export const SHORTCUT_GROUPS: { title: string; items: [string, string][] }[] = [
       ['Toggle sidebar', SHORTCUTS.toggleSidebar],
       ['Toggle side panel', SHORTCUTS.togglePanel],
       ['Ask AON', SHORTCUTS.aon],
+      ['Ask AON in the full window', SHORTCUTS.aonFull],
       ['Select all (in the focused pane)', 'Mod+A'],
       ['Close overlays', 'Esc'],
     ],
