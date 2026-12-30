@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Folder } from 'lucide-react';
 import { cloudAvailable, signOut, useAccount } from '@/app/cloud';
 import { navigate } from '@/app/router';
 import {
@@ -124,7 +125,19 @@ export function ShareLanding({ id, secret }: { id: string; secret?: string }) {
   );
 }
 
-/** Documents invited to this account. */
+/** Documents shared as one folder by one person stay together; the newest group comes first. */
+function groupByFolder(items: Invite[]) {
+  const groups = new Map<string, { key: string; folder: string; items: Invite[] }>();
+  for (const i of items) {
+    const folder = i.folder?.split('/')[0] ?? '';
+    const key = folder ? `${i.ownerName}/${folder}` : '';
+    if (!groups.has(key)) groups.set(key, { key, folder, items: [] });
+    groups.get(key)!.items.push(i);
+  }
+  return [...groups.values()];
+}
+
+/** Documents shared with this account, by email or through a team. */
 export function SharedWithMe() {
   const user = useAccount((s) => s.user);
   const [items, setItems] = useState<Invite[] | null>(null);
@@ -151,27 +164,43 @@ export function SharedWithMe() {
       ) : !items.length ? (
         <p className="text-[14px] text-steel">Nothing has been shared with {user.email} yet.</p>
       ) : (
-        <ul className="divide-y divide-hairline-soft rounded-lg border border-hairline">
-          {items.map((i) => (
-            <li key={i.id} className="flex items-center gap-3 px-4 py-3">
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[14px] text-ink">{i.name}</div>
-                <div className="text-caption text-steel">
-                  {i.ownerName} · can {i.role === 'edit' ? 'edit' : 'view'}
-                </div>
-              </div>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() =>
-                  void openShared(i.id).catch((e: unknown) => toastError('Could not open it.', e))
-                }
-              >
-                Open
-              </button>
-            </li>
-          ))}
-        </ul>
+        groupByFolder(items).map((g) => (
+          <section key={g.key} className="mb-6">
+            {g.folder && (
+              <h2 className="mb-2 flex items-center gap-2 text-[14px] font-medium text-ink">
+                <Folder size={16} aria-hidden /> {g.folder}
+                <span className="font-normal text-steel">· {g.items[0]!.ownerName}</span>
+              </h2>
+            )}
+            <ul className="divide-y divide-hairline-soft rounded-lg border border-hairline">
+              {g.items.map((i) => (
+                <li key={i.id} className="flex items-center gap-3 px-4 py-3">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[14px] text-ink">{i.name}</div>
+                    <div className="truncate text-caption text-steel">
+                      {i.folder?.includes('/')
+                        ? i.folder.slice(i.folder.indexOf('/') + 1) + ' · '
+                        : ''}
+                      {g.folder ? '' : `${i.ownerName} · `}can {i.role === 'edit' ? 'edit' : 'view'}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    aria-label={`Open ${i.name}`}
+                    onClick={() =>
+                      void openShared(i.id).catch((e: unknown) =>
+                        toastError('Could not open it.', e),
+                      )
+                    }
+                  >
+                    Open
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))
       )}
     </Page>
   );

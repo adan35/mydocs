@@ -24,6 +24,7 @@ import { isNativeApp } from '@/platform';
 import { Dialog } from '../components/Dialog';
 import { useLayout } from '../hooks';
 import { SignIn } from './SignIn';
+import { AddTeam } from './AddTeam';
 
 const LINK_OPTIONS: [LinkRole, string][] = [
   ['off', 'Only people I invite'],
@@ -182,7 +183,10 @@ export function ShareDialog({ entryId, onClose }: { entryId: EntryId; onClose():
         setEmail(failed.join(', '));
         if (failed.length) throw new Error(`Not invited: ${failed.join(', ')}. ${reason}`);
       });
-    const members = Object.keys(info.members ?? {});
+    const teams = info.teams ?? [];
+    const members = [
+      ...new Set([...Object.keys(info.members ?? {}), ...teams.flatMap((t) => t.members)]),
+    ];
     const fresh = added.filter((a) => members.includes(a));
     const recipients = fresh.length ? fresh : members;
     const who = recipients.length === 1 ? recipients[0] : `${recipients.length} people`;
@@ -286,6 +290,62 @@ export function ShareDialog({ entryId, onClose }: { entryId: EntryId; onClose():
                 </button>
               </div>
             </>
+          )}
+        </section>
+
+        <section>
+          <h3 className="section-label mb-1.5">Share with a team</h3>
+          <AddTeam
+            file={info.file}
+            busy={busy}
+            onAdd={(team, role) =>
+              void run(() => updateSharing(binding.id, { addTeam: { id: team.id, role } })).then(
+                (i) => {
+                  if (!i) return;
+                  setInfo(i);
+                  setAdded((a) => [...new Set([...a, ...team.members])]);
+                },
+              )
+            }
+            // Its people may have changed, and this list shows them.
+            onManaged={() => void run(() => fetchInfo(binding)).then((i) => i && setInfo(i))}
+          />
+          {teams.length > 0 && (
+            <ul className="mt-2 divide-y divide-hairline-soft">
+              {teams.map((t) => (
+                <li key={t.id} className="flex items-center gap-2 py-1.5 text-[14px]">
+                  <span className="min-w-0 flex-1 truncate">
+                    {t.name}{' '}
+                    <span className="text-steel">
+                      · {t.members.length} {t.members.length === 1 ? 'person' : 'people'}
+                    </span>
+                  </span>
+                  {!info.file && (
+                    <select
+                      className="input h-8 w-auto"
+                      aria-label={`Role for ${t.name}`}
+                      value={t.role}
+                      disabled={busy}
+                      onChange={(e) =>
+                        set({ addTeam: { id: t.id, role: e.target.value as 'view' | 'edit' } })
+                      }
+                    >
+                      <option value="edit">Can edit</option>
+                      <option value="view">Can view</option>
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label={`Remove ${t.name}`}
+                    disabled={busy}
+                    onClick={() => set({ removeTeam: t.id })}
+                  >
+                    <X size={16} />
+                  </button>
+                </li>
+              ))}
+            </ul>
           )}
         </section>
 

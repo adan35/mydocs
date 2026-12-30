@@ -37,6 +37,9 @@ export interface ShareInfo {
   /** Owner only. */
   linkKey?: string;
   members?: Record<string, 'view' | 'edit'>;
+  teams?: { id: string; name: string; members: string[]; role: 'view' | 'edit' }[];
+  /** The folder it was shared with, e.g. `Project/Notes`. */
+  folder?: string;
 }
 
 export interface Invite {
@@ -45,6 +48,7 @@ export interface Invite {
   ownerName: string;
   role: string;
   at: number;
+  folder?: string;
 }
 
 const storeKey = (wsId: string) => `mydoc:shares:${wsId}`;
@@ -254,6 +258,9 @@ export const updateSharing = (
     rotateKey?: boolean;
     addMember?: { email: string; role: 'view' | 'edit' };
     removeMember?: string;
+    addTeam?: { id: string; role: 'view' | 'edit' };
+    removeTeam?: string;
+    folder?: string;
   },
 ) => api<ShareInfo>(`/api/shares/${encodeURIComponent(id)}/settings`, { body: patch });
 
@@ -285,7 +292,10 @@ export async function openShared(id: string, key?: string) {
     return existing[0];
   }
   const info = await fetchInfo({ id, key, role: 'view' });
-  const folder = await ws().ensureFolder(null, 'Shared with me');
+  let folder = await ws().ensureFolder(null, 'Shared with me');
+  // Someone else wrote this path, so each part is cleaned and the depth is limited.
+  for (const part of (info.folder ?? '').split('/').filter(Boolean).slice(0, 20))
+    folder = await ws().ensureFolder(folder.id, sanitizeName(part, 'Folder'));
   const content = info.file ? await api<Blob>(filePath(id, WHOLE), { key, blob: true }) : '';
   const entry = await ws().createFile(folder.id, info.name, content);
   setBinding(entry.id, { id, key, role: info.role, ...(info.file ? { file: true } : {}) });

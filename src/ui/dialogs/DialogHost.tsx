@@ -18,6 +18,8 @@ import { SprintDialog } from './SprintDialog';
 import { TableDialog } from './TableDialog';
 import { ConvertDialog, FormatsDialog, SlideShow } from '../lazy-views';
 import { ShareDialog } from '../share/ShareDialog';
+import { ShareManyDialog } from '../share/ShareManyDialog';
+import { TeamsDialog } from '../share/TeamsDialog';
 import { SharedHistoryDialog } from '../share/SharedHistoryDialog';
 
 export function DialogHost() {
@@ -69,6 +71,10 @@ function DialogFor({ req }: { req: DialogRequest }) {
       return <FormatsDialog onClose={() => req.resolve()} />;
     case 'share':
       return <ShareDialog entryId={req.entryId} onClose={() => req.resolve()} />;
+    case 'share-many':
+      return <ShareManyDialog entryIds={req.entryIds} onClose={() => req.resolve()} />;
+    case 'teams':
+      return <TeamsDialog isNew={req.isNew} onClose={() => req.resolve()} />;
     case 'share-history':
       return <SharedHistoryDialog entryId={req.entryId} onClose={() => req.resolve()} />;
   }

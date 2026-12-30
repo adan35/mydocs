@@ -35,6 +35,18 @@ describe('resolveRole', () => {
   });
 });
 
+describe('team access', () => {
+  const teams = { ...meta, teams: { t1: 'view' as const, t2: 'edit' as const } };
+  it('comes only from teams the document is shared with', () => {
+    expect(resolveRole(teams, 'eve@x.com', null, ['t1'])).toBe('view');
+    expect(resolveRole(teams, 'eve@x.com', null, ['t1', 't2'])).toBe('edit');
+    expect(resolveRole(teams, 'eve@x.com', null, ['t3'])).toBeNull();
+    expect(resolveRole(meta, 'eve@x.com', null, ['t1'])).toBeNull();
+    expect(resolveRole(teams, null, null, ['t1'])).toBeNull();
+    expect(resolveRole(teams, 'ann@x.com', null, ['t1'])).toBe('edit');
+  });
+});
+
 describe('AI quota', () => {
   it('reserves, refuses past the limit and settles to real usage', () => {
     expect(tryReserve(0, 1000, 600)).toEqual({ ok: true, used: 600 });

@@ -70,6 +70,15 @@ export function bulkMenu(entries: Entry[]): MenuEntry[] {
       onSelect: () => void A.favoriteEntries(ids, !allFavorite),
     },
     { label: 'Move to…', icon: <FolderInput />, onSelect: () => void A.moveEntries(ids) },
+    ...(cloudAvailable
+      ? [
+          {
+            label: 'Share with a team…',
+            icon: <Users />,
+            onSelect: () => void dialogs.shareMany(ids),
+          },
+        ]
+      : []),
     'separator',
     {
       label: 'Move to Trash',
@@ -138,8 +147,16 @@ export function entryMenu(e: Entry): MenuEntry[] {
       },
     );
   }
-  if (cloudAvailable && e.kind === 'file') {
-    items.push({ label: 'Share…', icon: <Users />, onSelect: () => void dialogs.share(e.id) });
+  if (cloudAvailable) {
+    items.push(
+      e.kind === 'file'
+        ? { label: 'Share…', icon: <Users />, onSelect: () => void dialogs.share(e.id) }
+        : {
+            label: 'Share folder with a team…',
+            icon: <Users />,
+            onSelect: () => void dialogs.shareMany([e.id]),
+          },
+    );
   }
   items.push({ label: 'Export', icon: <Download />, submenu: exportSubmenu(e) }, 'separator', {
     label: 'Move to Trash',

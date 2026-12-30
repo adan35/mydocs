@@ -4,6 +4,7 @@ import { signOut, useAccount, cloudAvailable } from '@/app/cloud';
 import { isNativeApp } from '@/platform';
 import { AiError, complete, listModels, useAiSettings, type AiSettings } from '@/app/ai';
 import { providerInfo } from '@/app/ai-providers';
+import { dialogs } from '@/app/dialog-store';
 import { useUi } from '@/app/ui-store';
 import { navigate } from '@/app/router';
 import { Row, Section } from '../components/Section';
@@ -37,6 +38,15 @@ export function AccountSection() {
           <Row label={user.name} hint={user.email}>
             <button type="button" className="btn btn-secondary" onClick={signOut}>
               Sign out
+            </button>
+          </Row>
+          <Row label="Teams" hint="Groups of people you share with, so you add them only once.">
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => void dialogs.teams()}
+            >
+              Manage
             </button>
           </Row>
           <Row label="Shared with me" hint="Documents other people shared with you.">
