@@ -109,6 +109,13 @@ async function start(id: EntryId, binding: Binding) {
       name: me?.name ?? 'Guest',
       color: colorOf(me?.email ?? String(ydoc.clientID)),
     });
+    // Others drop anyone they haven't heard from for 30 seconds, and a background tab's timers
+    // are too slow for that.
+    const heartbeat = new Worker(new URL('./heartbeat.worker.ts', import.meta.url), {
+      type: 'module',
+    });
+    heartbeat.onmessage = () =>
+      provider.awareness.setLocalState(provider.awareness.getLocalState());
     let begun = false;
     // Tells the others that new pictures are ready to download.
     let picturesAt = 0;
@@ -212,15 +219,26 @@ async function start(id: EntryId, binding: Binding) {
     };
     provider.on('sync', settle);
     provider.on('status', settle);
+    provider.on('status', ({ status }) => {
+      if (status !== 'disconnected') return;
+      // Forget how recent each person's last news was, or the list the server sends on
+      // reconnecting looks old and is ignored until they next send something.
+      for (const cid of provider.awareness.meta.keys())
+        if (cid !== ydoc.clientID) provider.awareness.meta.delete(cid);
+      // The same the other way: ours has to count as news to them.
+      provider.awareness.setLocalState(provider.awareness.getLocalState());
+    });
     provider.on('connection-close', (ev: CloseEvent | null) => {
       if (!ev || ev.code < 4000) return;
       // The server changed our access: stop here; a changed role reconnects with the new one.
+      heartbeat.terminate();
       provider.destroy();
       s.provider = undefined;
       if (ev.code === 4000 && !s.stopped) s.retry = setTimeout(() => void connect(), 500);
       else patch(id, { status: 'denied', message: 'You no longer have access to this document.' });
     });
     s.teardown.push(() => {
+      heartbeat.terminate();
       provider.awareness.off('change', onAwareness);
       provider.destroy();
       ydoc.destroy();
