@@ -6,3 +6,6 @@ DEV_AUTH=1
 # For `npm run worker:smoke`: a fake key and a small monthly allowance.
 AI_API_KEY=fake-key
 AI_MONTHLY_TOKENS=1000
+# Invite emails go to a stand-in for Resend that the tests start on this port.
+RESEND_API_KEY=fake-key
+RESEND_URL=http://localhost:8799

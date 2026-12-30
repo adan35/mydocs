@@ -2,6 +2,7 @@
 # Setup steps: docs/SHARING.md. Secrets (never put these in this file):
 #   wrangler secret put SESSION_SECRET   (any long random string)
 #   wrangler secret put AI_API_KEY       (optional: the default key for signed-in users)
+#   wrangler secret put RESEND_API_KEY   (optional: sends invite emails)
 name = "mydoc-api"
 main = "src/index.ts"
 compatibility_date = "2026-06-01"
@@ -17,6 +18,8 @@ AI_PROVIDER = "anthropic"
 AI_MODEL = ""
 # Tokens (input + output) each signed-in user may use per calendar month on the default key.
 AI_MONTHLY_TOKENS = "100000"
+# Invite emails come from this address. Its domain must be verified in Resend.
+MAIL_FROM = "invites@doerwise.com"
 
 [[durable_objects.bindings]]
 name = "ROOM"

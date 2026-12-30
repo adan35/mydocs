@@ -32,6 +32,7 @@ Edit `worker/wrangler.toml`:
 | ------------------------- | ---------------------------------------------------------------------- |
 | `GOOGLE_CLIENT_ID`        | The client ID from step 1.                                             |
 | `APP_ORIGINS`             | Where My Doc is served, comma separated: `https://mydocs.doerwise.com` |
+| `MAIL_FROM`               | The address invites come from. Verify its domain in Resend.            |
 | `AI_PROVIDER`, `AI_MODEL` | `anthropic` or `openai`; an empty model uses a small, cheap default.   |
 | `AI_MONTHLY_TOKENS`       | Tokens (input + output) per signed-in user per calendar month.         |
 
@@ -40,6 +41,7 @@ Add the secrets (they are stored by Cloudflare, not in the repo):
 ```bash
 npx wrangler secret put SESSION_SECRET -c worker/wrangler.toml   # paste any long random string
 npx wrangler secret put AI_API_KEY -c worker/wrangler.toml       # optional: your default AI key
+npx wrangler secret put RESEND_API_KEY -c worker/wrangler.toml   # optional: sends invite emails
 ```
 
 Create the storage bucket for shared files, then deploy:
@@ -75,7 +77,7 @@ Then redeploy the site. These two values are baked in at build time and also loo
 - **Files** (Word, Excel, PDF, images) are shared as a copy. The owner presses **Update the shared copy** to send a new version; others press **Get the latest version**, which adds a new file and never overwrites theirs.
 - **Storage.** Text lives in Durable Objects; pictures and files in the R2 bucket. Limits are in `worker/src/access.ts`: 10 MB a file, 100 MB per document owner, 2 GB for the whole site, and 500,000 uploads a month, so it stays inside R2's free 10 GB. Stop sharing deletes the online files.
 - **While offline**, a shared document is read-only (it shows "Offline · read-only") and becomes editable again on reconnect. This avoids two diverging copies; it is a deliberate limit.
-- **People who are invited** (one address or a pasted list) find the document on the **Shared** page. The app has no mail service: **Email … in Gmail** opens a filled-in Gmail message (the phone's mail app on phones) that the owner checks and sends. Several people go in Bcc. That link carries no secret, so only invited accounts can open it. A Google Group address is not an account that can sign in, so use link access for groups.
+- **People who are invited** (one address or a pasted list) find the document on the **Shared** page. MyDocs emails each of them through Resend, from `MAIL_FROM`, with replies going to the inviter (up to 20 a day per sender and 5 a day per address; Resend's free plan stops at 100 a day). Without `RESEND_API_KEY`, or when an email can't go out, **Email … in Gmail** opens a filled-in Gmail message (the phone's mail app on phones) that the owner checks and sends. Several people go in Bcc. That link carries no secret, so only invited accounts can open it. A Google Group address is not an account that can sign in, so use link access for groups.
 - **AI keys.** A key typed in Settings is stored only in that browser and sent only to the provider it belongs to. With no key, a signed-in user's requests go through the Worker with your key; each is limited by `AI_MONTHLY_TOKENS`, counted in a per-user Durable Object (tokens are reserved before the call and corrected to the real usage after, and failed calls cost nothing). Signed-out users cannot use the default key. `src/app/ai.ts` exports `complete()` for the AI features to call.
 
 ## Local development and tests

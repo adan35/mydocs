@@ -5,9 +5,11 @@ import { useApp, ws } from '@/app/app-store';
 import { dialogs } from '@/app/dialog-store';
 import {
   composeUrl,
+  emailInvites,
   fetchInfo,
   getLatest,
   leaveShare,
+  MAX_EMAILS,
   parseEmails,
   sendLatest,
   shareUrl,
@@ -25,6 +27,7 @@ import { Dialog } from '../components/Dialog';
 import { useLayout } from '../hooks';
 import { SignIn } from './SignIn';
 import { AddTeam } from './AddTeam';
+import { EmailPeople } from './EmailPeople';
 
 const LINK_OPTIONS: [LinkRole, string][] = [
   ['off', 'Only people I invite'],
@@ -47,6 +50,9 @@ export function ShareDialog({ entryId, onClose }: { entryId: EntryId; onClose():
   const [email, setEmail] = useState('');
   /** People added since the dialog opened: the ones who still need the email. */
   const [added, setAdded] = useState<string[]>([]);
+  const [emailed, setEmailed] = useState<string[]>([]);
+  /** MyDocs could not send the email, so the person sends it from Gmail. */
+  const [mailFailed, setMailFailed] = useState(false);
   const { phone } = useLayout();
   const [memberRole, setMemberRole] = useState<'view' | 'edit'>('edit');
 
@@ -157,16 +163,21 @@ export function ShareDialog({ entryId, onClose }: { entryId: EntryId; onClose():
       </>
     );
   } else {
-    const link = info.linkKey ? shareUrl(binding.id, info.linkKey) : '';
+    const open = info.linkRole !== 'off';
+    // Without link access the link carries no secret: it opens only for people already invited.
+    const link = shareUrl(binding.id, open ? info.linkKey : undefined);
     const message = `${name}: ${link}`;
     const sentAt = info.files.file?.at;
     const set = (patch: Parameters<typeof updateSharing>[1]) =>
       void run(() => updateSharing(binding.id, patch)).then((i) => i && setInfo(i));
+    const sent = (to: string[]) => setEmailed((a) => [...a, ...to]);
     const invite = () =>
       run(async () => {
+        setMailFailed(false);
         const { emails, bad } = parseEmails(email);
         const failed = [...bad];
         let reason = bad.length ? 'Not an email address' : '';
+        const invited: string[] = [];
         for (const addr of emails) {
           try {
             const i = await updateSharing(binding.id, {
@@ -174,22 +185,37 @@ export function ShareDialog({ entryId, onClose }: { entryId: EntryId; onClose():
             });
             setInfo(i);
             // The owner's own address is ignored by the server.
-            if (i.members?.[addr]) setAdded((a) => [...new Set([...a, addr])]);
+            if (!i.members?.[addr]) continue;
+            setAdded((a) => [...new Set([...a, addr])]);
+            // Someone who was already invited is not emailed again by a change of role.
+            if (!info.members?.[addr]) invited.push(addr);
           } catch (e) {
             failed.push(addr);
             reason = e instanceof Error ? e.message : 'Something went wrong.';
           }
         }
         setEmail(failed.join(', '));
-        if (failed.length) throw new Error(`Not invited: ${failed.join(', ')}. ${reason}`);
+        let mailError = '';
+        if (info.canEmail && invited.length && invited.length <= MAX_EMAILS) {
+          try {
+            await emailInvites(binding.id, invited);
+            sent(invited);
+          } catch (e) {
+            setMailFailed(true);
+            mailError = `They were added, but got no email. ${e instanceof Error ? e.message : ''}`;
+          }
+        }
+        if (failed.length)
+          throw new Error(`Not invited: ${failed.join(', ')}. ${reason} ${mailError}`.trim());
+        if (mailError) throw new Error(mailError);
       });
     const teams = info.teams ?? [];
     const members = [
       ...new Set([...Object.keys(info.members ?? {}), ...teams.flatMap((t) => t.members)]),
     ];
-    const fresh = added.filter((a) => members.includes(a));
-    const recipients = fresh.length ? fresh : members;
-    const who = recipients.length === 1 ? recipients[0] : `${recipients.length} people`;
+    const fresh = added.filter((a) => members.includes(a) && !emailed.includes(a));
+    const justSent = emailed.filter((a) => members.includes(a));
+    const recipients = fresh.length ? fresh : justSent.length ? [] : members;
     const mail = (to: string[], url: string, note = '') =>
       composeUrl({
         to,
@@ -222,75 +248,84 @@ export function ShareDialog({ entryId, onClose }: { entryId: EntryId; onClose():
               People need to sign in with Google to edit; without signing in they can only read.
             </p>
           )}
-          {info.linkRole !== 'off' && (
-            <>
-              <div className="mt-2 flex gap-2">
-                <input
-                  readOnly
-                  aria-label="Share link"
-                  className="input min-w-0 flex-1"
-                  value={link}
-                  onFocus={(e) => e.currentTarget.select()}
-                />
-                <button type="button" className="btn btn-primary" onClick={() => void copy(link)}>
-                  <Copy size={16} aria-hidden /> Copy
-                </button>
-              </div>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {'share' in navigator && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => void navigator.share({ title: name, url: link }).catch(() => {})}
-                  >
-                    <Share2 size={16} aria-hidden /> Share…
-                  </button>
-                )}
-                <a
-                  className="btn btn-secondary"
-                  href={`https://wa.me/?text=${encodeURIComponent(message)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <Link2 size={16} aria-hidden /> WhatsApp
-                </a>
-                {!phone && (
-                  <a
-                    className="btn btn-secondary"
-                    href={mail([], link)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <Mail size={16} aria-hidden /> Gmail
-                  </a>
-                )}
-                <a
-                  className="btn btn-secondary"
-                  href={`mailto:?subject=${encodeURIComponent(name)}&body=${encodeURIComponent(link)}`}
-                >
-                  <Mail size={16} aria-hidden /> Email
-                </a>
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  disabled={busy}
-                  title="Stops every link already sent from working"
-                  onClick={async () => {
-                    if (
-                      await dialogs.confirm({
-                        title: 'Make a new link?',
-                        message: 'Links you already sent will stop working.',
-                        confirmLabel: 'Make new link',
-                      })
-                    )
-                      set({ rotateKey: true });
-                  }}
-                >
-                  New link
-                </button>
-              </div>
-            </>
+          <div className="mt-2 flex gap-2">
+            <input
+              readOnly
+              aria-label="Share link"
+              className="input min-w-0 flex-1"
+              value={link}
+              onFocus={(e) => e.currentTarget.select()}
+            />
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy}
+              onClick={() => void copy(link)}
+            >
+              <Copy size={16} aria-hidden /> Copy link
+            </button>
+          </div>
+          {!open && (
+            <p className="mt-1 text-caption text-steel">
+              This link opens only for people you invite below. To let anyone open it, change link
+              access above.
+            </p>
           )}
+          <div className="mt-2 flex flex-wrap gap-2">
+            {'share' in navigator && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => void navigator.share({ title: name, url: link }).catch(() => {})}
+              >
+                <Share2 size={16} aria-hidden /> Share…
+              </button>
+            )}
+            <a
+              className="btn btn-secondary"
+              href={`https://wa.me/?text=${encodeURIComponent(message)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Link2 size={16} aria-hidden /> WhatsApp
+            </a>
+            {!phone && (
+              <a
+                className="btn btn-secondary"
+                href={mail([], link)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Mail size={16} aria-hidden /> Gmail
+              </a>
+            )}
+            <a
+              className="btn btn-secondary"
+              href={`mailto:?subject=${encodeURIComponent(name)}&body=${encodeURIComponent(link)}`}
+            >
+              <Mail size={16} aria-hidden /> Email
+            </a>
+            {open && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={busy}
+                title="Stops every link already sent from working"
+                onClick={async () => {
+                  if (
+                    await dialogs.confirm({
+                      title: 'Make a new link?',
+                      message: 'Links you already sent will stop working.',
+                      confirmLabel: 'Make new link',
+                    })
+                  )
+                    set({ rotateKey: true });
+                }}
+              >
+                New link
+              </button>
+            )}
+          </div>
         </section>
 
         <section>
@@ -385,26 +420,30 @@ export function ShareDialog({ entryId, onClose }: { entryId: EntryId; onClose():
             </button>
           </form>
           <p className="mt-1 text-caption text-steel">
-            Add one person or paste a list. Each signs in with that Google account. For a Google
-            Group address, turn on link access above and send the link instead.
+            Add one person or paste a list.{info.canEmail && ' MyDocs emails each of them.'} Each
+            signs in with that Google account. For a Google Group address, turn on link access above
+            and send the link instead.
           </p>
+          {justSent.length > 0 && (
+            <p role="status" className="mt-2 text-[14px] text-ink">
+              Invite emailed to {justSent.join(', ')}.
+            </p>
+          )}
           {recipients.length > 0 && (
-            <a
-              className="btn btn-primary mt-3 max-w-full"
-              href={mail(
+            <EmailPeople
+              key={recipients.join()}
+              shareId={binding.id}
+              to={recipients}
+              viaGmail={!info.canEmail || mailFailed}
+              gmailUrl={mail(
                 recipients,
                 // Invited people need no secret, so a forwarded email opens nothing by itself.
                 shareUrl(binding.id),
                 '\nSign in with the Google account this email was sent to.',
               )}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <Mail size={16} aria-hidden />
-              <span className="truncate">
-                Email {who} {phone ? '' : 'in Gmail'}
-              </span>
-            </a>
+              phone={phone}
+              onSent={() => sent(recipients)}
+            />
           )}
           <ul className="mt-2 divide-y divide-hairline-soft">
             {Object.entries(info.members ?? {}).map(([addr, role]) => (

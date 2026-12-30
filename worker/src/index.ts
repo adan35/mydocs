@@ -263,6 +263,13 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
       body: await req.text(),
     });
 
+  match = p.match(/^\/api\/shares\/([^/]+)\/email$/);
+  if (match && m === 'POST')
+    return room(env, match[1]!, '/email', need(user), null, {
+      method: 'POST',
+      body: await req.text(),
+    });
+
   match = p.match(/^\/ws\/([^/]+)$/);
   if (match && m === 'GET') {
     const origin = req.headers.get('origin');
