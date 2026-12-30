@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, EyeOff, Sparkles, TextQuote } from 'lucide-react';
+import { ArrowUp, Sparkles, TextQuote } from 'lucide-react';
 import { askAon, useAon, type Quote } from '@/app/aon/chat';
-import { aonPage, SELECTION_IDEAS } from '@/app/aon/page';
+import { aonPage } from '@/app/aon/page';
 import { MAX_QUOTE } from '@/app/aon/protocol';
 import { aonCanSee } from '@/app/aon/tools';
 import { ws } from '@/app/app-store';
@@ -12,9 +12,10 @@ import { useReadAloud } from '@/app/read-aloud';
 import { useRouter, type Route } from '@/app/router';
 import { useSettings } from '@/app/settings-store';
 import { useSprint } from '@/app/sprint';
-import { toast } from '@/app/toast-store';
 import { useUi } from '@/app/ui-store';
 import { useIndexVersion, useLayout, useTree } from '../hooks';
+import { AttachButton, FileChips, pasteFiles } from './Attach';
+import { MicButton } from './MicButton';
 import { QuoteChip } from './QuoteChip';
 
 const isField = (el: Element | null) =>
@@ -125,6 +126,7 @@ export function AskBar() {
   const selected = useSelectedText(route);
   const busy = useAon((s) => s.busy);
   const quote = useAon((s) => s.quote);
+  const reading = useAon((s) => s.reading > 0);
   const otherPill = [
     useSprint((s) => !!s.active),
     useMeeting((s) => !!s.record),
@@ -181,12 +183,11 @@ export function AskBar() {
     );
 
   const send = (text: string) => {
-    if (!text.trim()) return;
+    if (!text.trim() || reading) return;
     setDraft('');
     void askAon(text);
     useAon.getState().setOpen(true);
   };
-  const ideas = quote ? SELECTION_IDEAS : (aonPage(route)?.ideas ?? []);
   return (
     <div
       ref={bar}
@@ -194,7 +195,7 @@ export function AskBar() {
       aria-label="Ask AON"
       data-ask-bar
       data-testid="ask-bar"
-      className={`${place} popover flex w-[min(560px,calc(100%-32px))] flex-col gap-2 border border-hairline p-2.5`}
+      className={`${place} popover ask-box flex w-[min(560px,calc(100%-32px))] flex-col gap-1.5 border border-hairline p-1.5`}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return;
         e.stopPropagation();
@@ -203,67 +204,37 @@ export function AskBar() {
       }}
     >
       {quote && <QuoteChip quote={quote} />}
+      <FileChips />
       <form
-        className="flex items-center gap-2"
+        className="flex items-center gap-1"
         onSubmit={(e) => {
           e.preventDefault();
           send(draft);
         }}
       >
+        <AttachButton />
         <input
           ref={input}
-          className="input min-w-0 flex-1"
+          className="h-9 min-w-0 flex-1 bg-transparent px-1 text-ink placeholder:text-stone"
           aria-label="Ask AON"
           placeholder={quote ? 'Ask about the selected text…' : 'Ask about this page or anything…'}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
+          onPaste={pasteFiles}
+        />
+        <MicButton
+          className="icon-btn shrink-0"
+          onText={(t) => setDraft((d) => (d && !/\s$/.test(d) ? `${d} ${t}` : d + t))}
         />
         <button
           type="submit"
-          className="btn btn-primary"
+          className="btn btn-primary shrink-0"
           aria-label="Send"
-          disabled={!draft.trim()}
+          disabled={!draft.trim() || reading}
         >
           <ArrowUp size={16} />
         </button>
       </form>
-      <div className="flex items-center gap-1.5">
-        <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
-          {ideas.map((idea) => (
-            <button
-              key={idea}
-              type="button"
-              className="rounded-full border border-hairline px-3 py-1 text-caption text-charcoal hover:bg-hover"
-              onClick={() =>
-                idea.endsWith('…')
-                  ? (setDraft(idea.replace('…', '')), input.current?.focus())
-                  : send(idea)
-              }
-            >
-              {idea}
-            </button>
-          ))}
-        </div>
-        <button
-          type="button"
-          className="icon-btn shrink-0"
-          aria-label="Hide this button"
-          title="Hide this button"
-          onClick={() => {
-            close();
-            useSettings.getState().update({ showAskBar: false });
-            toast({
-              message: 'Button hidden. Turn it back on in Settings, under AON.',
-              action: {
-                label: 'Undo',
-                run: () => useSettings.getState().update({ showAskBar: true }),
-              },
-            });
-          }}
-        >
-          <EyeOff size={16} />
-        </button>
-      </div>
     </div>
   );
 }

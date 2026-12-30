@@ -1,84 +1,49 @@
-import { create } from 'zustand';
+import { createId } from '@/domain/ids';
 import { toast } from '../toast-store';
 import type { EntryId } from '@/domain/types';
-import { complete, AiError } from '../ai';
+import { complete, AiError, type AiRequest } from '../ai';
 import * as A from '../actions';
-import { session, ws } from '../app-store';
+import { session, useApp, ws } from '../app-store';
 import { useRouter } from '../router';
 import { editorActions, useEditor } from '../editor-store';
-import { aonEnabled } from './enabled';
+import { currentChat, loadChats, saveChat, useAon, type ChatMessage } from './chats';
 import { AON_FILE, STARTER, instructionsFor } from './memory';
+import { fileBudget, filesForModel } from './files';
 import { aonPage } from './page';
 import { chatSystem, mightBeToolCall, parseToolCall, withQuote } from './protocol';
 import { aonCanSee, runTool } from './tools';
 
-/** Text the user selected in a document, to ask about. */
-export interface Quote {
-  path: string;
-  text: string;
-}
+export { useAon, type ChatMessage, type Quote } from './chats';
 
-export interface ChatMessage {
-  id: number;
-  role: 'user' | 'assistant';
-  text: string;
-  /** The selected text a question is about. */
-  quote?: Quote;
-  /** Tools AON used, shown as small steps under the answer. */
-  steps: string[];
-  /** Documents the answer drew on. */
-  sources: { id: EntryId; path: string }[];
-  /** Notes this answer created, so they can be undone. */
-  created: EntryId[];
-  error?: boolean;
-}
-
-interface ChatState {
-  open: boolean;
-  busy: boolean;
-  messages: ChatMessage[];
-  /** Selected text that goes along with the next question. */
-  quote: Quote | null;
-  setOpen(open: boolean): void;
-  clear(): void;
-}
-
-let nextId = 1;
 let controller: AbortController | null = null;
 const MAX_STEPS = 6;
 /** Characters of earlier conversation sent along with a question. */
 const HISTORY_CHARS = 12_000;
 
-export const useAon = create<ChatState>((set) => ({
-  open: false,
-  busy: false,
-  messages: [],
-  quote: null,
-  setOpen(open) {
-    if (open && aonEnabled()) set({ open: true });
-    else set({ open: false, quote: null });
-  },
-  clear() {
-    controller?.abort();
-    set({ messages: [], busy: false, quote: null });
-  },
-}));
-
-const patch = (id: number, fn: (m: ChatMessage) => Partial<ChatMessage>) =>
+const patch = (id: string, fn: (m: ChatMessage) => Partial<ChatMessage>) =>
   useAon.setState((s) => ({
-    messages: s.messages.map((m) => (m.id === id ? { ...m, ...fn(m) } : m)),
+    chats: s.chats.map((c) =>
+      c.messages.some((m) => m.id === id)
+        ? { ...c, messages: c.messages.map((m) => (m.id === id ? { ...m, ...fn(m) } : m)) }
+        : c,
+    ),
   }));
 
 export function stopAon() {
   controller?.abort();
 }
+useApp.subscribe((s, before) => s.session !== before.session && stopAon());
 
 /** Sends one question and lets AON use its tools until it has an answer. */
 export async function askAon(question: string) {
   if (useAon.getState().busy || !question.trim()) return;
-  const history = useAon
-    .getState()
-    .messages.filter((m) => !m.error && m.text)
+  // Taken now: what is on screen may change while the earlier chats load.
+  const { quote, files: attached } = useAon.getState();
+  useAon.setState({ busy: true, quote: null, files: [] });
+  await loadChats();
+  const chat = currentChat();
+  const history = chat.messages
+    .filter((m) => !m.error && m.text)
     .map((m) => ({ role: m.role, content: withQuote(m.text, m.quote) }));
   let kept = 0;
   const past = history
@@ -86,23 +51,36 @@ export async function askAon(question: string) {
     .filter((m) => (kept += m.content.length) < HISTORY_CHARS)
     .reverse();
   const mine: ChatMessage = {
-    id: nextId++,
+    id: createId(),
     role: 'user',
     text: question.trim(),
-    quote: useAon.getState().quote ?? undefined,
+    quote: quote ?? undefined,
+    files: attached,
     steps: [],
     sources: [],
     created: [],
   };
   const reply: ChatMessage = {
-    id: nextId++,
+    id: createId(),
     role: 'assistant',
     text: '',
     steps: [],
     sources: [],
     created: [],
   };
-  useAon.setState((s) => ({ busy: true, quote: null, messages: [...s.messages, mine, reply] }));
+  // Files stay part of the conversation, so a follow-up question can still be about them.
+  const files = filesForModel(
+    [...chat.messages, mine].flatMap((m) => m.files ?? []),
+    fileBudget(),
+  );
+  useAon.setState((s) => ({
+    asked: chat.id,
+    chats: s.chats.map((c) =>
+      c.id === chat.id ? { ...c, at: Date.now(), messages: [...c.messages, mine, reply] } : c,
+    ),
+  }));
+  // Saved before the answer too, so that closing the app never loses the question.
+  saveChat(chat.id);
   controller = new AbortController();
   const { signal } = controller;
 
@@ -110,16 +88,27 @@ export async function askAon(question: string) {
   const route = useRouter.getState().route;
   const activeId = route.name === 'doc' ? useEditor.getState().activeId : null;
   const tree = ws().tree;
+  const about = chat.scope && tree.get(chat.scope);
+  // A folder is private when AON may not see what is in it.
+  const visible =
+    about &&
+    aonCanSee(about.id) &&
+    (about.kind === 'file' || tree.childrenOf(about.id).every((e) => aonCanSee(e.id)));
   const system = chatSystem({
     now: new Date(),
     instructions: instructionsFor(tree, ws().allTexts(), activeId ?? undefined),
     page: aonPage(route)?.where,
+    about: visible ? `the ${about.kind} ${tree.pathOf(about.id)}` : undefined,
     current:
       activeId && tree.get(activeId) && aonCanSee(activeId) ? tree.pathOf(activeId) : undefined,
   });
-  const messages: { role: 'user' | 'assistant'; content: string }[] = [
+  const messages: AiRequest['messages'] = [
     ...past,
-    { role: 'user', content: withQuote(mine.text, mine.quote) },
+    {
+      role: 'user',
+      content: files.text + withQuote(mine.text, mine.quote),
+      images: files.images,
+    },
   ];
   try {
     await session().ready;
@@ -170,6 +159,7 @@ export async function askAon(question: string) {
       }));
   } finally {
     useAon.setState({ busy: false });
+    saveChat(chat.id);
   }
 }
 
@@ -191,8 +181,11 @@ function describe(tool: string, args: Record<string, unknown>): string {
 export const toggleAon = () => useAon.getState().setOpen(!useAon.getState().open);
 
 /** Moves the notes an answer created to the Trash. */
-export async function undoCreated(messageId: number) {
-  const m = useAon.getState().messages.find((x) => x.id === messageId);
+export async function undoCreated(messageId: string) {
+  const m = useAon
+    .getState()
+    .chats.flatMap((c) => c.messages)
+    .find((x) => x.id === messageId);
   if (!m?.created.length) return;
   await A.trashEntries(m.created);
   patch(messageId, (x) => ({ created: [], steps: [...x.steps, 'Moved the note to Trash'] }));

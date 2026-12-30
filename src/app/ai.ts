@@ -20,7 +20,8 @@ export interface AiSettings {
 
 export interface AiRequest {
   system?: string;
-  messages: { role: 'user' | 'assistant'; content: string }[];
+  /** `images` are data URLs of pictures that go with the text. */
+  messages: { role: 'user' | 'assistant'; content: string; images?: string[] }[];
   maxTokens?: number;
 }
 
@@ -165,6 +166,26 @@ export function thinkFilter() {
   };
 }
 
+/** Messages as the provider wants them: pictures turn the text into a list of parts. */
+function wireMessages(messages: AiRequest['messages'], provider: AiProvider) {
+  return messages.map(({ role, content, images }) =>
+    images?.length
+      ? {
+          role,
+          content: [
+            ...images.map((url) => {
+              if (provider !== 'anthropic') return { type: 'image_url', image_url: { url } };
+              const [head = '', data] = url.split(',');
+              const media_type = head.slice('data:'.length).split(';')[0];
+              return { type: 'image', source: { type: 'base64', media_type, data } };
+            }),
+            { type: 'text', text: content },
+          ],
+        }
+      : { role, content },
+  );
+}
+
 const localUrl = (base: string) => base.trim().replace(/\/+$/, '') || DEFAULT_LOCAL_URL;
 
 /** Room for hidden reasoning, which today's models count as part of the answer's length. */
@@ -248,7 +269,7 @@ export async function complete(
               max_tokens: maxTokens + THINKING_TOKENS,
               ...(stream ? { stream } : {}),
               ...(req.system ? { system: req.system } : {}),
-              messages: req.messages,
+              messages: wireMessages(req.messages, provider),
             }),
           })
         : fetch(`${local ? localUrl(baseUrl) : info.url}/chat/completions`, {
@@ -263,7 +284,7 @@ export async function complete(
               ...(stream ? { stream } : {}),
               messages: [
                 ...(req.system ? [{ role: 'system', content: req.system }] : []),
-                ...req.messages,
+                ...wireMessages(req.messages, provider),
               ],
             }),
           });
@@ -318,6 +339,8 @@ export async function complete(
         : 'Add your own API key in Settings to use AI.',
     );
   }
+  if (req.messages.some((m) => m.images?.length))
+    throw new AiError('Pictures need your own API key. Add one in Settings.');
   try {
     const r = await api<{ text: string }>('/api/ai', {
       body: { ...req, maxTokens },

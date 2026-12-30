@@ -12,6 +12,11 @@ const bar = (page: Page) => page.getByTestId('ask-bar');
 const pill = (page: Page) => bar(page).getByRole('button');
 const panel = (page: Page) => page.getByTestId('aon-panel');
 
+const ask = async (page: Page, text: string) => {
+  await bar(page).getByRole('textbox', { name: 'Ask AON' }).fill(text);
+  await page.keyboard.press('Enter');
+};
+
 test('no key, no button; it appears once a key is added', async ({ page }) => {
   await freshApp(page);
   await page.goto('/#/tasks');
@@ -34,7 +39,7 @@ test('asks about the Board, and the answer comes in the panel', async ({ page })
   await page.keyboard.press('Escape');
   await expect(pill(page)).toBeFocused();
   await pill(page).click();
-  await bar(page).getByRole('button', { name: 'What should I do next in this sprint?' }).click();
+  await ask(page, 'What is next?');
   await expect(panel(page)).toContainText('Start with the specs.');
   await expect(bar(page)).toHaveCount(0);
   expect(calls[0]!.system).toContain('looking at the Board');
@@ -54,7 +59,7 @@ test('steps aside while typing, and offers to ask about a selection', async ({ p
   await page.keyboard.press(`${mod}+a`);
   await expect(pill(page)).toHaveText('Ask about selection');
   await pill(page).click();
-  await bar(page).getByRole('button', { name: 'Explain this' }).click();
+  await ask(page, 'Explain this');
   await expect(panel(page)).toContainText('It means later.');
   const sent = calls[0]!.messages.at(-1)!.content;
   expect(sent).toContain('<selection path="Plan.md">\nLine 0 of the plan');
@@ -133,21 +138,124 @@ test('text shown from another document is not offered', async ({ page }) => {
   await expect(pill(page)).toHaveText('Ask about selection');
 });
 
-test('can be hidden, undone, and turned on again in Settings', async ({ page }) => {
+test('can be hidden in Settings', async ({ page }) => {
   await mockProvider(page, () => 'x');
   await freshApp(page);
-  await page.goto('/#/tasks');
-  await pill(page).click();
-  await bar(page).getByRole('button', { name: 'Hide this button' }).click();
-  await expect(bar(page)).toHaveCount(0);
-  await page.getByRole('button', { name: 'Undo' }).click();
-  await expect(pill(page)).toBeVisible();
   await page.goto('/#/settings');
   await expect(bar(page)).toHaveCount(0);
   await page.getByRole('switch', { name: 'Button on pages' }).click();
   await page.goto('/#/tasks');
   await expect(page.getByRole('heading', { name: 'Tasks', level: 1 })).toBeVisible();
   await expect(bar(page)).toHaveCount(0);
+});
+
+const PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test('files go along with a question and its follow-up; pictures too', async ({ page }) => {
+  const calls = await mockProvider(page, () => 'Noted.');
+  await freshApp(page);
+  await page.goto('/#/tasks');
+  await pill(page).click();
+  const pick = bar(page).locator('input[type="file"]');
+  await pick.setInputFiles([
+    { name: 'budget.txt', mimeType: 'text/plain', buffer: Buffer.from('Rent is 900.') },
+    { name: 'app.exe', mimeType: 'application/octet-stream', buffer: Buffer.from([0, 1, 2, 255]) },
+    { name: 'shot.png', mimeType: 'image/png', buffer: PNG },
+  ]);
+  // What can't be read is refused, and the rest still goes.
+  await expect(page.getByRole('alert')).toContainText('app.exe was not attached.');
+  await expect(bar(page).getByRole('listitem')).toHaveText(['budget.txt', 'shot.png']);
+  await ask(page, 'How much is rent?');
+  await expect(panel(page)).toContainText('Noted.');
+  await expect(panel(page)).toContainText('budget.txt, shot.png');
+  const sent = calls[0]!.messages.at(-1)!.content as unknown as {
+    type: string;
+    text?: string;
+    source?: { media_type: string; data: string };
+  }[];
+  expect(sent.map((p) => p.type)).toEqual(['image', 'text']);
+  expect(sent[0]!.source!.media_type).toBe('image/jpeg');
+  expect(sent[0]!.source!.data).toMatch(/^\/9j\//);
+  expect(sent[1]!.text).toBe(
+    '<file name="budget.txt">\nRent is 900.\n</file>\n\nHow much is rent?',
+  );
+  await panel(page).getByRole('textbox', { name: 'Message AON' }).fill('And per day?');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => calls.length).toBe(2);
+  expect(JSON.stringify(calls[1]!.messages.at(-1))).toContain('Rent is 900.');
+});
+
+test('each file has its own chats, and they are still there after a reload', async ({ page }) => {
+  await mockProvider(page, (b) => `Answer to ${String(b.messages.at(-1)!.content)}`);
+  await freshApp(page);
+  await newDocInRoot(page, 'One.md');
+  const one = page.url();
+  await newDocInRoot(page, 'Two.md');
+  const two = page.url();
+  await page.keyboard.press('Alt+a');
+  const box = panel(page).getByRole('textbox', { name: 'Message AON' });
+  const say = async (text: string) => {
+    await box.fill(text);
+    await box.press('Enter');
+    await expect(panel(page)).toContainText(`Answer to ${text}`);
+  };
+  await say('about two');
+  await page.goto(one);
+  await expect(panel(page)).not.toContainText('about two');
+  await say('about one');
+  await panel(page).getByRole('button', { name: 'New chat' }).click();
+  await expect(panel(page)).not.toContainText('about one');
+  await say('one again');
+
+  await page.reload();
+  await expect(page.locator('.cm-content')).toBeVisible();
+  await page.keyboard.press('Alt+a');
+  await expect(panel(page)).toContainText('Answer to one again');
+  await page.goto(two);
+  await expect(panel(page)).toContainText('Answer to about two');
+  await page.goto(one);
+
+  const history = panel(page).getByRole('button', { name: 'Chat history' });
+  await history.click();
+  await page.getByRole('menuitemradio', { name: /about one/ }).click();
+  await expect(panel(page)).toContainText('Answer to about one');
+  // A chat of another file opens that file with it.
+  await history.click();
+  await page.getByRole('menuitem', { name: 'Other chats' }).click();
+  await page.getByRole('menuitemradio', { name: /about two/ }).click();
+  await expect(panel(page)).toContainText('Answer to about two');
+  expect(page.url()).toBe(two);
+
+  await history.click();
+  await page.getByRole('menuitem', { name: 'Delete this chat' }).click();
+  await expect(panel(page)).not.toContainText('about two');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(panel(page)).toContainText('Answer to about two');
+});
+
+test('an answer lands in the chat it was asked in', async ({ page }) => {
+  await mockProvider(page, () => 'Late answer.');
+  await page.route('https://api.anthropic.com/v1/messages', async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.fallback();
+  });
+  await freshApp(page);
+  await newDocInRoot(page, 'Asked.md');
+  await page.keyboard.press('Alt+a');
+  await panel(page).getByRole('textbox', { name: 'Message AON' }).fill('slow one');
+  await page.keyboard.press('Enter');
+  await expect(panel(page)).toContainText('Working…');
+  await page.goto('/#/tasks');
+  await expect(panel(page)).not.toContainText('slow one');
+  await panel(page).getByRole('button', { name: 'Close AON' }).click();
+  const float = page.getByTestId('hudhud-float');
+  await expect(float).toHaveAccessibleName(/answer/);
+  await float.click();
+  await expect(panel(page)).toContainText('Late answer.');
+  await expect(page).toHaveURL(/#\/doc\//);
 });
 
 test('on a phone it opens the panel with questions about the page', async ({ page }) => {

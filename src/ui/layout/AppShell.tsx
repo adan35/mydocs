@@ -196,7 +196,7 @@ export function AppShell() {
   const aonOn = useAonEnabled();
   const aonReady = useAonReady();
   const aonOpen = useAon((s) => s.open) && aonOn;
-  const aonStarted = useAon((s) => s.messages.length > 0);
+  const aonStarted = useAon((s) => s.asked !== null);
   const askBar = useSettings((s) => s.showAskBar) && aonReady && aonOn && !aonOpen;
   const aonDialog = useAonDialog((s) => s.kind !== null) && aonOn;
   const hasTabs = useEditor((s) => s.tabs.length > 0);

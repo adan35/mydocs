@@ -2,7 +2,7 @@ import { ArchiveRestore, ClipboardPaste, Copy, Download, Keyboard } from 'lucide
 import { useSettings, type Settings } from '@/app/settings-store';
 import { canWatchFolders } from '@/app/folder-sync';
 import { useApp } from '@/app/app-store';
-import { useAon } from '@/app/aon/chat';
+import { stopAon, useAon } from '@/app/aon/chat';
 import { dialogs } from '@/app/dialog-store';
 import * as A from '@/app/actions';
 import { formatBytes } from '@/domain/names';
@@ -386,7 +386,7 @@ export function SettingsView() {
             checked={s.showAon}
             onChange={(showAon) => {
               set({ showAon });
-              if (!showAon) useAon.getState().clear();
+              if (!showAon) stopAon();
               if (!showAon) useAon.getState().setOpen(false);
             }}
           />

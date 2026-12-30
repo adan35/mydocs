@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, FileText, Sparkles, Square, Trash2, X } from 'lucide-react';
+import {
+  ArrowUp,
+  FileText,
+  Folder,
+  History,
+  MessageSquarePlus,
+  Sparkles,
+  Square,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { aiSource } from '@/app/ai';
 import { openEntry } from '@/app/actions';
 import {
@@ -11,11 +21,24 @@ import {
   type ChatMessage,
 } from '@/app/aon/chat';
 import { aonPage, SELECTION_IDEAS } from '@/app/aon/page';
+import {
+  deleteChat,
+  loadChats,
+  messagesOf,
+  newChat,
+  scopeName,
+  scopeNow,
+  showChat,
+  type Chat,
+} from '@/app/aon/chats';
+import { ws } from '@/app/app-store';
 import { navigate, useRouter } from '@/app/router';
 import { useSettings } from '@/app/settings-store';
 import { renderMarkdown } from '@/lib/markdown/render';
-import { useLayout } from '../hooks';
+import { openMenuAt, type MenuEntry } from '../components/Menu';
+import { relativeTime, useLayout } from '../hooks';
 import { Hudhud } from './Hudhud';
+import { AttachButton, FileChips, pasteFiles } from './Attach';
 import { MicButton } from './MicButton';
 import { QuoteChip } from './QuoteChip';
 import { useHudhud } from './useHudhud';
@@ -52,7 +75,11 @@ function Answer({ m }: { m: ChatMessage }) {
               key={s.id}
               type="button"
               className="btn btn-secondary h-7 max-w-full gap-1 px-2 text-caption"
-              onClick={() => void openEntry(s.id)}
+              onClick={() => {
+                // Stay in this chat instead of going to that document's own.
+                const { current } = useAon.getState();
+                void openEntry(s.id).then(() => useAon.setState({ current }));
+              }}
               title={s.path}
             >
               <FileText size={14} aria-hidden />
@@ -76,9 +103,59 @@ function Answer({ m }: { m: ChatMessage }) {
   );
 }
 
+/** This page's chats, then those of the folder it is in, then all others. */
+function historyMenu(): MenuEntry[] {
+  const { chats, current } = useAon.getState();
+  const here = scopeNow();
+  const item = (c: Chat): MenuEntry => ({
+    label: messagesOf(useAon.getState(), c.id)[0]?.text.slice(0, 60) || 'Empty chat',
+    hint: `${c.scope === here ? '' : `${scopeName(c.scope)}, `}${relativeTime(c.at)}`,
+    checked: c.id === current,
+    onSelect: () => showChat(c.id),
+  });
+  const { tree } = ws();
+  const folder = here ? tree.parentOf(here) : undefined;
+  const recent = [...chats].sort((a, b) => b.at - a.at);
+  const mine = recent.filter((c) => c.scope === here);
+  const near = folder
+    ? recent.filter(
+        (c) =>
+          c.scope !== here &&
+          c.scope !== null &&
+          (c.scope === folder.id || tree.isWithin(c.scope, folder.id)),
+      )
+    : [];
+  const rest = recent.filter((c) => !mine.includes(c) && !near.includes(c));
+  const group = (label: string, icon: React.ReactNode, list: Chat[]): MenuEntry[] =>
+    list.length ? [{ label, icon, submenu: list.slice(0, 50).map(item) }] : [];
+  const open = chats.find((c) => c.id === current);
+  const more = [
+    ...group(`In ${folder?.name ?? ''}`, <Folder />, near),
+    ...group('Other chats', <History />, rest),
+  ];
+  if (open)
+    more.push({
+      label: 'Delete this chat',
+      icon: <Trash2 />,
+      danger: true,
+      onSelect: () => {
+        if (useAon.getState().asked === open.id) stopAon();
+        deleteChat(open.id);
+      },
+    });
+  return [
+    ...(mine.length
+      ? mine.slice(0, 20).map(item)
+      : [{ label: `No chats yet: ${scopeName(here)}`, disabled: true }]),
+    ...(more.length ? ['separator' as const, ...more] : []),
+  ];
+}
+
 export function AonPanel() {
   const { phone, desktop } = useLayout();
-  const { messages, busy, quote } = useAon();
+  const { busy, quote, files, reading, current } = useAon();
+  const messages = useAon((s) => messagesOf(s, s.current));
+  const chat = useAon((s) => s.chats.find((c) => c.id === s.current));
   const route = useRouter((s) => s.route);
   const ideas = quote ? SELECTION_IDEAS : (aonPage(route) ?? aonPage({ name: 'home' })!).ideas;
   const [draft, setDraft] = useState('');
@@ -89,13 +166,16 @@ export function AonPanel() {
   const showHudhud = useSettings((s) => s.showHudhud);
   const mood = useHudhud(draft.trim() !== '');
 
-  useEffect(() => input.current?.focus(), []);
+  useEffect(() => {
+    input.current?.focus();
+    void loadChats();
+  }, []);
   useEffect(() => {
     log.current?.scrollTo({ top: log.current.scrollHeight });
-  }, [messages]);
+  }, [messages, current]);
 
   const send = (text = draft) => {
-    if (!text.trim() || busy) return;
+    if (!text.trim() || busy || reading) return;
     setDraft('');
     void askAon(text);
   };
@@ -120,19 +200,32 @@ export function AonPanel() {
         )}
         <h2 className="text-[15px] font-semibold text-ink">AON</h2>
         <span className="flex-1 truncate text-caption text-steel" data-testid="hudhud-mood">
-          {MOOD[mood] ?? ''}
+          {MOOD[mood] ?? scopeName(chat ? chat.scope : scopeNow())}
         </span>
-        {messages.length > 0 && (
+        {chat && (
           <button
             type="button"
             className="icon-btn"
-            aria-label="Clear conversation"
-            title="Clear conversation"
-            onClick={() => useAon.getState().clear()}
+            aria-label="New chat"
+            title="New chat"
+            onClick={() => {
+              newChat();
+              input.current?.focus();
+            }}
           >
-            <Trash2 size={16} />
+            <MessageSquarePlus size={16} />
           </button>
         )}
+        <button
+          type="button"
+          className="icon-btn"
+          aria-label="Chat history"
+          title="Chat history"
+          aria-haspopup="menu"
+          onClick={(e) => openMenuAt(e.currentTarget, historyMenu(), 'Chat history')}
+        >
+          <History size={16} />
+        </button>
         <button
           type="button"
           className="icon-btn"
@@ -217,6 +310,11 @@ export function AonPanel() {
                   {m.quote.text}
                 </blockquote>
               )}
+              {!!m.files?.length && (
+                <p className="mb-1 text-caption text-steel">
+                  {m.files.map((f) => f.name).join(', ')}
+                </p>
+              )}
               <p>{m.text}</p>
             </div>
           ) : (
@@ -227,9 +325,10 @@ export function AonPanel() {
           <p className="text-caption text-steel">Working…</p>
         )}
       </div>
-      {quote && (
-        <div className="px-3 pb-2">
-          <QuoteChip quote={quote} />
+      {(quote || files.length > 0) && (
+        <div className="flex flex-col gap-1.5 px-3 pb-2">
+          {quote && <QuoteChip quote={quote} />}
+          <FileChips />
         </div>
       )}
       <form
@@ -239,7 +338,11 @@ export function AonPanel() {
           send();
         }}
       >
+        <div className="mb-1">
+          <AttachButton />
+        </div>
         <textarea
+          onPaste={pasteFiles}
           ref={input}
           className="input min-h-[40px] flex-1 resize-none py-2"
           rows={2}
@@ -267,7 +370,7 @@ export function AonPanel() {
             type="submit"
             className="btn btn-primary"
             aria-label="Send"
-            disabled={!draft.trim()}
+            disabled={!draft.trim() || reading > 0}
           >
             <ArrowUp size={16} />
           </button>
