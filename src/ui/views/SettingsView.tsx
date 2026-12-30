@@ -8,10 +8,12 @@ import * as A from '@/app/actions';
 import { formatBytes } from '@/domain/names';
 import { Page } from '../components/Page';
 import { PaletteGrid } from '../components/ThemePicker';
-import { Row, Section } from '../components/Section';
+import { Row, Section, SettingsQuery, useSettingMark } from '../components/Section';
+import { Filter } from '../components/Filter';
+import { PALETTES } from '@/app/themes';
 import { AccountSection, AiSection } from '../share/AccountSettings';
 import { MeetingSection } from '../aon/MeetingSettings';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { bookmarklet } from '@/app/clipper';
 import { toast } from '@/app/toast-store';
 import { installedVersion, isNativeApp, updateMode } from '@/platform';
@@ -101,6 +103,7 @@ function ClipperSection() {
     >
       <Row
         label="Clip to My Doc"
+        keywords="bookmarklet bookmark save web page copy"
         hint="Drag this button to your bookmarks bar, or right-click it and choose Bookmark link. On a page, select what matters and click the bookmark."
       >
         <div className="flex flex-wrap gap-2">
@@ -133,6 +136,7 @@ function BackupRows() {
       {auto && (
         <Row
           label="Daily backup"
+          keywords="automatic folder password encrypted encryption OneDrive Google Drive back up now turn off"
           hint={
             <>
               <BackupStatus />{' '}
@@ -181,6 +185,7 @@ function BackupRows() {
       {!folder && (
         <Row
           label="Backup reminders"
+          keywords="remind weekly notification"
           hint={
             <>
               {!auto && (
@@ -203,6 +208,7 @@ function BackupRows() {
       )}
       <Row
         label="Restore a backup"
+        keywords="import recover"
         hint="Opens a backup as a new workspace, with its password if it is encrypted. Nothing you have now is changed. Trash, version history and favorites are not part of a backup."
       >
         <input
@@ -243,7 +249,7 @@ function UpdatesSection() {
   }[status.phase];
   return (
     <Section title="Updates" description="Updates are signed and verified before they install.">
-      <Row label="Version" hint={message}>
+      <Row label="Version" keywords="check for updates upgrade signed verified" hint={message}>
         <div className="flex items-center gap-3">
           {version && <span className="text-[14px] text-charcoal">{version}</span>}
           {status.phase === 'available' ? (
@@ -263,6 +269,28 @@ function UpdatesSection() {
         </div>
       </Row>
     </Section>
+  );
+}
+
+function PaletteSetting({ children }: { children: ReactNode }) {
+  const mark = useSettingMark(
+    `Color palette colour theme ${PALETTES.map((p) => p.label).join(' ')}`,
+  );
+  return (
+    <div {...mark} className="px-1 pt-2">
+      {children}
+    </div>
+  );
+}
+
+function ResetSettings() {
+  const reset = useSettings((s) => s.reset);
+  return (
+    <div {...useSettingMark('Reset settings to defaults restore')} className="mt-2 text-center">
+      <button type="button" className="tap text-xs text-steel hover:underline" onClick={reset}>
+        Reset settings to defaults
+      </button>
+    </div>
   );
 }
 
@@ -291,7 +319,7 @@ function Toggle({
   );
 }
 
-export function SettingsView() {
+function SettingsList({ searching }: { searching: boolean }) {
   const s = useSettings();
   const set = (patch: Partial<Settings>) => s.update(patch);
   const session = useApp((st) => st.session);
@@ -304,7 +332,7 @@ export function SettingsView() {
   const tree = session?.workspace.tree;
 
   return (
-    <Page title="Settings">
+    <>
       <AccountSection />
       <AiSection />
       <Section
@@ -312,13 +340,14 @@ export function SettingsView() {
         description="Documents are stored on this device. A backup is a zip with a separate copy of them."
       >
         <BackupRows />
-        <Row label="Provider">
+        <Row label="Provider" keywords="IndexedDB location">
           <span className="text-[14px] text-charcoal">
             {isNativeApp ? 'On-device storage (IndexedDB)' : provider.label}
           </span>
         </Row>
         <Row
           label="Workspace"
+          keywords="rename export download zip"
           hint={
             tree
               ? `${tree.liveFiles().length} files · ${tree.liveEntries().filter((e) => e.kind === 'folder').length} folders`
@@ -344,6 +373,7 @@ export function SettingsView() {
         </Row>
         <Row
           label="Storage used"
+          keywords="disk space size quota"
           hint={
             isNativeApp
               ? 'Stored in app data. Keep a separate backup before clearing app data or uninstalling.'
@@ -360,6 +390,7 @@ export function SettingsView() {
         </Row>
         <Row
           label="Delete workspace"
+          keywords="remove erase"
           hint="Permanently removes this workspace from this device. Export a backup first."
         >
           <button
@@ -378,6 +409,7 @@ export function SettingsView() {
       >
         <Row
           label="Ask AON"
+          keywords="AI assistant chat"
           hint="Turn this off to hide AON everywhere: sidebar, Home, editor and shortcuts."
           htmlFor="show-aon"
         >
@@ -394,6 +426,7 @@ export function SettingsView() {
         {s.showAon && (
           <Row
             label="Show AON"
+            keywords="Hudhud mascot bird AI"
             hint="The little hoopoe character that shows what AON is doing. Off keeps Ask AON but hides the character."
             htmlFor="show-hudhud"
           >
@@ -407,7 +440,7 @@ export function SettingsView() {
       </Section>
       <MeetingSection />
       <Section title="Appearance">
-        <Row label="Theme">
+        <Row label="Theme" keywords="dark mode light system night colour">
           <Segmented
             label="Theme"
             value={s.theme}
@@ -419,15 +452,19 @@ export function SettingsView() {
             ]}
           />
         </Row>
-        <div className="px-1 pt-2">
+        <PaletteSetting>
           <p className="px-3 text-[14px] text-ink">Color palette</p>
           <p className="px-3 text-caption text-steel">
             Each palette has a light and a dark version. Switch quickly from the palette button next
             to the sidebar's theme button.
           </p>
           <PaletteGrid />
-        </div>
-        <Row label="Density" hint="Spacing in the sidebar and lists.">
+        </PaletteSetting>
+        <Row
+          label="Density"
+          keywords="comfortable compact"
+          hint="Spacing in the sidebar and lists."
+        >
           <Segmented
             label="Density"
             value={s.density}
@@ -438,7 +475,12 @@ export function SettingsView() {
             ]}
           />
         </Row>
-        <Row label="Text size" hint="Editor and reader." htmlFor="font-size">
+        <Row
+          label="Text size"
+          keywords="font size zoom bigger smaller"
+          hint="Editor and reader."
+          htmlFor="font-size"
+        >
           <div className="flex w-full items-center gap-3">
             <input
               id="font-size"
@@ -453,7 +495,7 @@ export function SettingsView() {
             <span className="w-10 text-right text-caption text-steel">{s.fontSize}px</span>
           </div>
         </Row>
-        <Row label="Reading width">
+        <Row label="Reading width" keywords="narrow normal wide full page">
           <Segmented
             label="Reading width"
             value={s.readingWidth}
@@ -468,6 +510,7 @@ export function SettingsView() {
         </Row>
         <Row
           label="Table row height"
+          keywords="compact medium"
           hint="Tables in documents and spreadsheets. Full shows every row whole; Compact keeps each row to one line, like a spreadsheet."
         >
           <Segmented
@@ -485,7 +528,7 @@ export function SettingsView() {
       </Section>
 
       <Section title="Editor">
-        <Row label="Editor font">
+        <Row label="Editor font" keywords="monospace sans serif typeface">
           <Segmented
             label="Editor font"
             value={s.editorFont}
@@ -496,7 +539,7 @@ export function SettingsView() {
             ]}
           />
         </Row>
-        <Row label="Open Markdown in">
+        <Row label="Open Markdown in" keywords="default view mode source split rich read preview">
           <Segmented
             label="Default view"
             value={s.defaultViewMode}
@@ -511,6 +554,7 @@ export function SettingsView() {
         </Row>
         <Row
           label="Keep single line breaks"
+          keywords="newline"
           hint="Shows each line on its own, as Obsidian does. Off joins the lines of a paragraph, as standard Markdown does."
           htmlFor="line-breaks"
         >
@@ -527,21 +571,21 @@ export function SettingsView() {
             onChange={(syncScroll) => set({ syncScroll })}
           />
         </Row>
-        <Row label="Formatting toolbar" htmlFor="toolbar">
+        <Row label="Formatting toolbar" keywords="ribbon show hide" htmlFor="toolbar">
           <Toggle
             id="toolbar"
             checked={s.formatToolbar}
             onChange={(formatToolbar) => set({ formatToolbar })}
           />
         </Row>
-        <Row label="Names on toolbar buttons" htmlFor="toolbar-labels">
+        <Row label="Names on toolbar buttons" keywords="labels ribbon" htmlFor="toolbar-labels">
           <Toggle
             id="toolbar-labels"
             checked={s.toolbarLabels}
             onChange={(toolbarLabels) => set({ toolbarLabels })}
           />
         </Row>
-        <Row label="Word wrap" htmlFor="wrap">
+        <Row label="Word wrap" keywords="long lines" htmlFor="wrap">
           <Toggle id="wrap" checked={s.wordWrap} onChange={(wordWrap) => set({ wordWrap })} />
         </Row>
         <Row label="Line numbers" htmlFor="lines">
@@ -551,7 +595,7 @@ export function SettingsView() {
             onChange={(lineNumbers) => set({ lineNumbers })}
           />
         </Row>
-        <Row label="Spellcheck" htmlFor="spell">
+        <Row label="Spellcheck" keywords="spell check spelling" htmlFor="spell">
           <Toggle
             id="spell"
             checked={s.spellcheck}
@@ -569,7 +613,7 @@ export function SettingsView() {
             onChange={(typewriter) => set({ typewriter })}
           />
         </Row>
-        <Row label="Tab size">
+        <Row label="Tab size" keywords="indent indentation spaces">
           <Segmented
             label="Tab size"
             value={s.tabSize}
@@ -582,6 +626,7 @@ export function SettingsView() {
         </Row>
         <Row
           label="Autosave delay"
+          keywords="auto save fast normal relaxed"
           hint="How long after you stop typing before saving. Check the document status to confirm your changes are saved."
         >
           <Segmented
@@ -604,6 +649,7 @@ export function SettingsView() {
         >
           <Row
             label="Sync folders in real time"
+            keywords="live linked"
             hint="Keeps each folder the same here and on your computer. Files you add, edit, rename, move or delete change on both sides."
             htmlFor="live-folders"
           >
@@ -615,6 +661,7 @@ export function SettingsView() {
           </Row>
           <Row
             label="When a file is deleted on disk"
+            keywords="ask me move to trash"
             hint="In folders synced in real time. Removed files go to Trash, where you can restore them."
           >
             <Segmented
@@ -649,6 +696,7 @@ export function SettingsView() {
       <Section title="Writing">
         <Row
           label="Daily goal"
+          keywords="word count target"
           hint="Words to write a day, shown on Home with your streak. 0 turns the goal off."
           htmlFor="daily-words-goal"
         >
@@ -668,7 +716,11 @@ export function SettingsView() {
       <ClipperSection />
 
       <Section title="Keyboard">
-        <Row label="Keyboard shortcuts" hint="Custom shortcuts are planned for a later version.">
+        <Row
+          label="Keyboard shortcuts"
+          keywords="hotkeys keys"
+          hint="Custom shortcuts are planned for a later version."
+        >
           <button
             type="button"
             className="btn btn-secondary"
@@ -683,7 +735,11 @@ export function SettingsView() {
 
       {!isNativeApp && (
         <Section title="Apps" description="The same My Doc, installed on your computer or phone.">
-          <Row label="Desktop and mobile apps" hint="Windows, macOS, Linux and Android.">
+          <Row
+            label="Desktop and mobile apps"
+            keywords="download install phone"
+            hint="Windows, macOS, Linux and Android."
+          >
             <button
               type="button"
               className="btn btn-secondary"
@@ -695,18 +751,68 @@ export function SettingsView() {
         </Section>
       )}
 
-      <img src="/favicon.svg" alt="" width={32} height={32} className="mx-auto mb-2 rounded-lg" />
-      <p className="text-center text-xs text-stone">
-        My Doc · Local storage, portable documents · Your backups are yours to keep.
+      {!searching && (
+        <>
+          <img
+            src="/favicon.svg"
+            alt=""
+            width={32}
+            height={32}
+            className="mx-auto mb-2 rounded-lg"
+          />
+          <p className="text-center text-xs text-stone">
+            My Doc · Local storage, portable documents · Your backups are yours to keep.
+          </p>
+        </>
+      )}
+      <ResetSettings />
+    </>
+  );
+}
+
+export function SettingsView() {
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState(0);
+  const list = useRef<HTMLDivElement>(null);
+  const searching = !!query.trim();
+  // Watches the page itself: a row's text can also change with an AI key, a backup or a sign-in.
+  useEffect(() => {
+    const count = () =>
+      setFound(list.current!.querySelectorAll('[data-setting]:not([data-miss])').length);
+    count();
+    const observer = new MutationObserver(count);
+    observer.observe(list.current!, {
+      subtree: true,
+      childList: true,
+      attributeFilter: ['data-miss'],
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <Page title="Settings">
+      <div className="sticky top-0 z-10 -mx-1 mb-6 bg-canvas px-1 py-2">
+        <Filter
+          value={query}
+          onChange={(q) => {
+            setQuery(q);
+            list.current?.closest('.scroll-area')?.scrollTo(0, 0);
+          }}
+          label="Search settings"
+          placeholder="Search settings"
+        />
+      </div>
+      <p role="status" className={searching && !found ? 'py-10 text-center text-steel' : 'sr-only'}>
+        {!searching
+          ? ''
+          : found
+            ? `${found} ${found === 1 ? 'setting' : 'settings'} found`
+            : `No settings match “${query.trim()}”.`}
       </p>
-      <div className="mt-2 text-center">
-        <button
-          type="button"
-          className="tap text-xs text-steel hover:underline"
-          onClick={() => s.reset()}
-        >
-          Reset settings to defaults
-        </button>
+      <div ref={list}>
+        <SettingsQuery value={query}>
+          <SettingsList searching={searching} />
+        </SettingsQuery>
       </div>
     </Page>
   );
