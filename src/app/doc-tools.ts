@@ -63,7 +63,7 @@ export async function editComment(id: EntryId, c: Comment) {
 export const resolveComment = (id: EntryId, c: Comment) =>
   editWithUndo(id, 'Comment resolved', (text) => setComment(text, c, ''));
 
-const nameValidator = (value: string) => {
+export const nameValidator = (value: string) => {
   const err = validateName(value);
   return err ? NAME_ERROR_MESSAGES[err] : null;
 };

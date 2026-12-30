@@ -54,7 +54,8 @@ test('plan a week from the backlog, work it on the board, finish it', async ({ p
     .filter({ hasText: 'Book the venue' })
     .dragTo(region(page, 'Launch week'));
   await expect(region(page, 'Launch week')).toContainText('Book the venue');
-  await page.getByRole('button', { name: 'Move Print badges' }).click();
+  await page.getByRole('button', { name: 'Options for Print badges' }).click();
+  await page.getByRole('menuitem', { name: 'Move to' }).click();
   await page.getByRole('menuitem', { name: /^Launch week/ }).click();
   await expect(region(page, 'Launch week')).toContainText('Print badges');
   await expect(region(page, 'Backlog')).not.toContainText('Print badges');
@@ -68,7 +69,7 @@ test('plan a week from the backlog, work it on the board, finish it', async ({ p
     .filter({ hasText: 'Book the venue' })
     .dragTo(region(page, 'Done'));
   await expect(region(page, 'Done')).toContainText('Book the venue');
-  await page.getByRole('button', { name: 'Move Print badges' }).click();
+  await page.getByRole('button', { name: 'Options for Print badges' }).click();
   await page.getByRole('menuitemradio', { name: 'In progress' }).click();
   await expect(region(page, 'In progress')).toContainText('Print badges');
   await page.getByRole('button', { name: 'Undo', exact: true }).last().click();
@@ -88,13 +89,17 @@ test('plan a week from the backlog, work it on the board, finish it', async ({ p
 
   // Finishing: what is left goes to a new sprint, and the next one is shown.
   await nav(page, 'Board');
-  await page.getByRole('button', { name: 'Move Print badges' }).click();
+  await page.getByRole('button', { name: 'Options for Print badges' }).click();
   await page.getByRole('menuitemradio', { name: 'In progress' }).click();
   await expect(region(page, 'In progress')).toContainText('Print badges');
   await page.getByRole('button', { name: 'Finish Launch week' }).click();
-  await expect(page.getByRole('menuitem', { name: /^2 unfinished tasks/ })).toBeVisible();
+  await expect(
+    page.getByRole('menuitem', { name: /^2 unfinished tasks in this sprint/ }),
+  ).toBeVisible();
   await page.getByRole('menuitem', { name: 'New sprint…' }).click();
-  await expect(page.getByRole('dialog').getByLabel('Name')).toHaveValue('Sprint 2');
+  // Named after its dates, until it is given a name.
+  await expect(page.getByRole('dialog').getByLabel('Name')).toHaveValue(/^\w+ \w+ to \w+ \w+$/);
+  await page.getByRole('dialog').getByLabel('Name').fill('Sprint 2');
   await page.getByRole('dialog').getByRole('button', { name: 'Create sprint' }).click();
   await expect(page.getByRole('button', { name: 'Sprint: Sprint 2. Change' })).toBeVisible();
   await expect(region(page, 'To do')).toContainText('Order cake');
@@ -152,4 +157,103 @@ test('the sidebar has Board and Calendar; recent and favorite files are in the F
   await page.getByRole('menuitem', { name: 'Recent' }).click();
   await page.getByRole('menuitem', { name: 'Launch.md' }).click();
   await expect(page.locator('.cm-content')).toContainText('Book the venue');
+});
+
+test('projects: tasks are kept in team, sprint and project folders, on one board', async ({
+  page,
+}) => {
+  await start(page);
+  await nav(page, 'Board');
+  await newSprint(page, 'Week 1', '1 week');
+  const box = page.getByRole('textbox', { name: 'New task' });
+  const prompt = async (value: string) => {
+    await page.getByRole('dialog').getByRole('textbox').fill(value);
+    await page.keyboard.press('Enter');
+  };
+
+  // The task of the screenshot: added with no project, then given one.
+  await box.fill('specs');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Options for specs' }).click();
+  await page.getByRole('menuitem', { name: 'Project', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'New project…' }).click();
+  await prompt('DeepDopple');
+  await prompt('Doerwise');
+  // It is in both documents for a moment.
+  await expect(region(page, 'To do')).toContainText('DeepDopple');
+  await expect(region(page, 'To do').getByRole('listitem')).toHaveCount(1);
+
+  await page.getByRole('button', { name: 'Project: none. Change' }).click();
+  await page.getByRole('menuitem', { name: 'New project…' }).click();
+  await prompt('ShopSyncer');
+  await expect(page.getByRole('button', { name: 'Project: ShopSyncer. Change' })).toBeVisible();
+  await box.fill('fix invoice');
+  await page.keyboard.press('Enter');
+  await expect(region(page, 'To do').getByRole('listitem')).toHaveCount(2);
+
+  // One project at a time; what is added then belongs to it.
+  await page.getByRole('button', { name: 'Showing: all projects. Change' }).click();
+  await page.getByRole('menuitemradio', { name: 'DeepDopple' }).click();
+  await expect(region(page, 'To do').getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('main')).not.toContainText('fix invoice');
+  await box.fill('demo');
+  await page.keyboard.press('Enter');
+  await expect(region(page, 'To do').getByRole('listitem')).toHaveCount(2);
+
+  // To the backlog and back: the board shows it whatever folder it is in.
+  await page.getByRole('button', { name: 'Options for demo' }).click();
+  await page.getByRole('menuitem', { name: 'Move to' }).click();
+  await page.getByRole('menuitem', { name: 'Backlog' }).click();
+  await expect(region(page, 'To do').getByRole('listitem')).toHaveCount(1);
+  await page.reload();
+  await expect(region(page, 'To do').getByRole('listitem')).toHaveCount(2);
+  const files = await page.evaluate(async () => {
+    const path = '/src/app/app-store.ts';
+    const { ws } = (await import(/* @vite-ignore */ path)) as {
+      ws(): {
+        tree: { liveFiles(): { id: string }[]; pathOf(id: string): string };
+        allTexts(): Map<string, string>;
+      };
+    };
+    return Object.fromEntries(
+      ws()
+        .tree.liveFiles()
+        .map((f) => [ws().tree.pathOf(f.id), ws().allTexts().get(f.id) ?? '']),
+    );
+  });
+  expect(files['Doerwise/Week 1/DeepDopple/Tasks.md']).toMatch(
+    /# Tasks\n\n- \[ \] specs #sprint\/1\n$/,
+  );
+  expect(files['Doerwise/Week 1/ShopSyncer/Tasks.md']).toContain('- [ ] fix invoice #sprint/1');
+  expect(files['Doerwise/Backlog/DeepDopple/Tasks.md']).toContain('- [ ] demo\n');
+  expect(files['Doerwise/Sprints.md']).toContain('| 1 | Week 1 |');
+});
+
+test('a task can be edited and deleted from its card, and undone', async ({ page }) => {
+  await start(page);
+  await nav(page, 'Board');
+  await newSprint(page, 'Week 1', '1 week');
+  const box = page.getByRole('textbox', { name: 'New task' });
+  const cards = region(page, 'To do').getByRole('listitem');
+  for (const n of [1, 2, 3]) {
+    await box.fill('specs');
+    await page.keyboard.press('Enter');
+    await expect(cards).toHaveCount(n);
+  }
+  const options = (name: string) =>
+    page.getByRole('button', { name: `Options for ${name}`, exact: true });
+  await options('specs').nth(1).click();
+  await page.getByRole('menuitem', { name: 'Edit…' }).click();
+  await expect(page.getByRole('dialog').getByRole('textbox')).toHaveValue('specs');
+  await page.getByRole('dialog').getByRole('textbox').fill('write the specs');
+  await page.keyboard.press('Enter');
+  await expect(cards.nth(1)).toContainText('write the specs');
+  await expect(cards.nth(0)).not.toContainText('write');
+  await options('write the specs').click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  await expect(cards).toHaveCount(2);
+  await expect(page.getByText('Deleted “write the specs”')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo', exact: true }).last().click();
+  await expect(cards).toHaveCount(3);
+  await expect(cards.nth(1)).toContainText('write the specs');
 });

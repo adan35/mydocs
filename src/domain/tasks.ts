@@ -126,6 +126,34 @@ export function editTask(
   return lines.join('\n');
 }
 
+/** A task's words with their Markdown, and apart from them its dates, tags for planning and marks. */
+export function taskWords(raw: string): { words: string; marks: string[] } {
+  let words = TASK.exec(raw)?.[4] ?? '';
+  const bare = ownText(words);
+  const marks = [MARKS, SPRINT, /\s\^[\w-]+$/g].flatMap((re) =>
+    [...bare.matchAll(re)].map((m) => ({ at: m.index, text: m[0] })),
+  );
+  const due = findDue(words);
+  if (due && asDate(due.date)) marks.push({ at: due.from, text: words.slice(due.from, due.to) });
+  const repeat = repeatOf(words) && REPEAT.exec(bare);
+  if (repeat) marks.push({ at: repeat.index, text: repeat[0] });
+  marks.sort((a, b) => a.at - b.at);
+  for (const m of marks.toReversed()) {
+    // One of the spaces around it goes too.
+    const from = words[m.at - 1] === ' ' ? m.at - 1 : m.at;
+    words = words.slice(0, from) + words.slice(m.at + m.text.length);
+  }
+  return { words: words.trim(), marks: marks.map((m) => m.text.trim()) };
+}
+
+/** Changes what a task says; its dates, sprint and marks stay. */
+export function withWords(raw: string, words: string): string {
+  const m = TASK.exec(raw);
+  if (!m) return raw;
+  const end = /\s*$/.exec(raw)![0];
+  return m[1]! + m[2]! + m[3]! + [words.trim(), ...taskWords(raw).marks].join(' ') + end;
+}
+
 /** Sets or (with '') removes the due date on a task's line. */
 export function withDue(raw: string, due: string): string {
   const m = findDue(raw);
@@ -164,7 +192,7 @@ export function withSprint(raw: string, sprint: number, state: TaskState = ''): 
   return `${bare.slice(0, at)} #sprint/${sprint}${state && `/${state}`}${bare.slice(at)}`;
 }
 
-/** Adds a task under the "Tasks" heading (over its empty checkbox, if any), else at the end. */
+/** A new task, added as `insertBlock` does. */
 export function insertTask(
   src: string,
   text: string,
@@ -172,30 +200,78 @@ export function insertTask(
   repeat = '',
   sprint = 0,
 ): string {
-  const cr = /^[^\n]*\r\n/.test(src) ? '\r' : '';
   const line = withDue(withRepeat(`- [ ] ${text.trim()}`, repeat), due);
-  const task = (sprint ? withSprint(line, sprint) : line) + cr;
+  return insertBlock(src, sprint ? withSprint(line, sprint) : line);
+}
+
+/** Puts a task under the "Tasks" heading (over its empty checkbox, if any), else at the end. */
+export function insertBlock(src: string, block: string): string {
+  const cr = /^[^\n]*\r\n/.test(src) ? '\r' : '';
+  const task = block.replace(/$/gm, cr);
   const lines = src.split('\n');
   const prose = [...proseLines(src)];
   const head = prose.findIndex((l) => /^#{1,6}\s+tasks\s*$/i.test(l.text));
   if (head < 0) return `${src.trimEnd()}${src.trim() ? `${cr}\n${cr}\n` : ''}${task}\n`;
-  let last = prose[head]!.index;
-  let any = false;
+  const start = prose[head]!.index;
+  let end = lines.length;
   for (const l of prose.slice(head + 1)) {
-    if (/^#{1,6}\s/.test(l.text)) break;
+    if (/^#{1,6}\s/.test(l.text)) {
+      end = l.index;
+      break;
+    }
     if (/^\s*[-*+]\s+\[ \]\s*$/.test(l.text)) {
       lines[l.index] = task;
       return lines.join('\n');
     }
-    if (l.text.trim()) {
-      last = l.index;
-      any = true;
-    }
   }
-  const gap = any && TASK.test(lines[last]!) ? [] : [cr];
+  // The last line with anything on it, code that belongs to the task above included.
+  let last = end - 1;
+  while (last > start && !lines[last]!.trim()) last--;
+  // Right below another task, or what is indented below that one.
+  const gap = last > start && /^\s+\S|^(?:[-*+]|\d+[.)])\s+\[/.test(lines[last]!) ? [] : [cr];
   lines.splice(last + 1, 0, ...gap, task);
   return lines.join('\n');
 }
+
+/** Takes a task out, with what is indented below it; null when the document no longer has it. */
+export function cutTask(
+  src: string,
+  task: Pick<Task, 'line' | 'raw'>,
+): { rest: string; block: string; at: number; above?: string; raw: string } | null {
+  const lines = src.split('\n');
+  const at = locateTask(lines, task);
+  if (at < 0) return null;
+  const own = indent(lines[at]!);
+  let end = at + 1;
+  // A blank line belongs to it only when more of it follows.
+  for (let i = end; i < lines.length; i++) {
+    if (!lines[i]!.trim()) continue;
+    if (indent(lines[i]!) <= own) break;
+    end = i + 1;
+  }
+  const lead = /^\s*/.exec(lines[at]!)![0];
+  const taken = lines.splice(at, end - at);
+  const block = taken
+    .map((l) => (l.startsWith(lead) ? l.slice(lead.length) : l).replace(/\r$/, ''))
+    .join('\n');
+  return { rest: lines.join('\n'), block, at, above: lines[at - 1], raw: taken.join('\n') };
+}
+
+/** Puts a task that was cut back in its place, or with the other tasks when that place is gone. */
+export function uncutTask(src: string, cut: NonNullable<ReturnType<typeof cutTask>>): string {
+  const lf = (l?: string) => l?.replace(/\r$/, '');
+  const lines = src.split('\n');
+  if (lf(lines[cut.at - 1]) !== lf(cut.above)) return insertBlock(src, cut.block);
+  const crlf = /^[^\n]*\r\n/.test(src);
+  const last = cut.at >= lines.length;
+  // An open document has LF line ends whatever its file has.
+  const raw = cut.raw.replace(/\r/g, '').replace(crlf ? (last ? /$(?=\n)/gm : /$/gm) : /$^/, '\r');
+  lines.splice(cut.at, 0, raw);
+  return lines.join('\n');
+}
+
+/** How far a line is indented, in spaces. */
+const indent = (l: string) => /^\s*/.exec(l)![0].replace(/\t/g, '    ').length;
 
 /**
  * Ticks or unticks the task on a line. Ticking one that repeats adds its next turn below it
@@ -216,7 +292,6 @@ export function tickTaskAt(src: string, line: number, today: string): string {
     .replace(PLANNED, (m, mark: string, d: string) => (asDate(d) ? mark + addDays(d, moved) : m))
     // A block id names one line only.
     .replace(/\s+\^[\w-]+(\s*)$/, '$1');
-  const indent = (l: string) => /^\s*/.exec(l)![0].replace(/\t/g, '    ').length;
   let at = line + 1;
   while (at < lines.length && lines[at]!.trim() && indent(lines[at]!) > indent(old)) at++;
   if (at === lines.length && lines[0]!.endsWith('\r')) {

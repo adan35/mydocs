@@ -1,6 +1,11 @@
 import { editSprint, SPRINTS_FILE, SPRINTS_STARTER, type Sprint } from '@/domain/sprints';
+import { locateTask, tickTaskAt, toggleTaskAt, withSprint, type TaskState } from '@/domain/tasks';
+import { isoDate } from '@/domain/templates';
+import type { EntryId } from '@/domain/types';
 import { useApp, ws } from './app-store';
-import { editDoc, planTasks, useTasks, type DocTask } from './doc-edits';
+import { renameTo } from './actions';
+import { editDoc, pending, useTasks, type DocTask } from './doc-edits';
+import { placeTasks, sameProject, sprintFolder, teamFolder } from './projects';
 import { toast, toastError } from './toast-store';
 
 /** Sprints and the backlog: which tasks are planned for when. */
@@ -58,6 +63,79 @@ export function usePlanning(): Planning {
   return cache.planning;
 }
 
+export interface Plan {
+  /** 0 is the backlog. */
+  sprint: number;
+  state?: TaskState;
+  done?: boolean;
+}
+
+/**
+ * Plans tasks in a sprint, with one change per document. Resolves with one undo for them all,
+ * or null when nothing changed.
+ */
+export async function planTasks(
+  tasks: DocTask[],
+  to: Plan,
+  message?: string,
+): Promise<(() => Promise<boolean>) | null> {
+  const todo = tasks.filter((t) => !pending.has(t.key));
+  if (!todo.length) return null;
+  const byDoc = new Map<EntryId, DocTask[]>();
+  for (const t of todo) {
+    pending.add(t.key);
+    byDoc.set(t.docId, [...(byDoc.get(t.docId) ?? []), t]);
+  }
+  const undos: (() => Promise<boolean>)[] = [];
+  const moved: DocTask[] = [];
+  try {
+    for (const [id, list] of byDoc) {
+      // From the last line up: a repeating task adds a line below itself.
+      list.sort((a, b) => b.line - a.line);
+      const now: DocTask[] = [];
+      const undo = await editDoc(id, (text) => {
+        now.length = 0;
+        let out = text;
+        let found = false;
+        for (const t of list) {
+          const lines = out.split('\n');
+          const at = locateTask(lines, t);
+          if (at < 0) continue;
+          found = true;
+          lines[at] = withSprint(lines[at]!, to.sprint, to.state ?? t.state);
+          out = lines.join('\n');
+          const done = to.done ?? t.done;
+          if (done !== t.done) out = done ? tickTaskAt(out, at, isoDate()) : toggleTaskAt(out, at);
+          if (t.sprint !== to.sprint) now.push({ ...t, line: at, raw: out.split('\n')[at]! });
+        }
+        return found ? out : null;
+      });
+      if (!undo) continue;
+      undos.unshift(undo);
+      moved.push(...now);
+    }
+    const back = await placeTasks(moved, to.sprint);
+    if (back) undos.unshift(back);
+  } finally {
+    for (const t of todo) pending.delete(t.key);
+  }
+  if (!undos.length) return null;
+  const undoAll = async () => {
+    for (const undo of undos) if (!(await undo())) return false;
+    return true;
+  };
+  if (message)
+    toast({
+      message,
+      tone: 'success',
+      action: {
+        label: 'Undo',
+        run: () => void undoAll(),
+      },
+    });
+  return undoAll;
+}
+
 /** Adds, changes or (with null) removes a sprint in the list, making the list first if needed. */
 export async function saveSprint(id: number, next: Sprint | null, docId?: string) {
   try {
@@ -69,15 +147,28 @@ export async function saveSprint(id: number, next: Sprint | null, docId?: string
   }
 }
 
+/** Changes a sprint's name and dates; its folder is named after it. */
+export async function renameSprint(p: Planning, s: Sprint, next: Sprint) {
+  if (!(await saveSprint(s.id, next, p.docId))) return;
+  const [was, name] = [sprintFolder(s.name), sprintFolder(next.name)];
+  const { tree } = ws();
+  const inTeam = tree.childrenOf(teamFolder()?.id ?? null).filter((e) => e.kind === 'folder');
+  const folder = teamFolder() && inTeam.find((e) => e.name === was);
+  // A sprint with that name may already have its folder.
+  if (folder && was !== name && !inTeam.some((e) => sameProject(e.name, name) && e !== folder))
+    await renameTo(folder.id, name);
+}
+
 /**
- * Moves what is left to `to`, then marks the sprint finished. For the backlog (0) nothing is
- * rewritten: an open task of a finished sprint is in the backlog, and Reopen brings it back.
+ * Moves what is left to `to`, then marks the sprint finished. For the backlog (0) the tasks keep
+ * its tag: an open task of a finished sprint is in the backlog, and Reopen brings it back.
  */
 export async function finishSprint(p: Planning, s: Sprint, to: number) {
   const left = (p.tasks.get(s.id) ?? []).filter((t) => !t.done);
   // If a document can't be changed, its tasks show in the backlog.
-  const undoMove = left.length && to ? await planTasks(left, { sprint: to }) : null;
+  let undoMove = left.length && to ? await planTasks(left, { sprint: to }) : null;
   if (!(await saveSprint(s.id, { ...s, done: true }, p.docId))) return false;
+  if (!to) undoMove = await placeTasks(left, 0);
   toast({
     message: `${s.name} is finished`,
     tone: 'success',
@@ -87,6 +178,14 @@ export async function finishSprint(p: Planning, s: Sprint, to: number) {
     },
   });
   return true;
+}
+
+export async function reopenSprint(p: Planning, s: Sprint) {
+  if (await saveSprint(s.id, { ...s, done: false }, p.docId))
+    await placeTasks(
+      p.backlog.filter((t) => t.sprint === s.id),
+      s.id,
+    );
 }
 
 export async function deleteSprint(p: Planning, s: Sprint) {
