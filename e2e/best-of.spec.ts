@@ -73,8 +73,8 @@ test('board: move a document by menu and by drag, with undo', async ({ page }) =
     .getByRole('navigation', { name: 'Workspace' })
     .getByRole('button', { name: /^Table/ })
     .click();
-  await page.getByRole('button', { name: 'Board', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Board', level: 1 })).toBeVisible();
+  await page.getByRole('button', { name: 'By status', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Documents by status', level: 1 })).toBeVisible();
   const column = (name: string) => page.getByRole('region', { name, exact: true });
   // The spelling in the documents names the column.
   const launch = column('idea').getByRole('listitem').filter({ hasText: 'Launch' });
@@ -92,15 +92,7 @@ test('board: move a document by menu and by drag, with undo', async ({ page }) =
   await launch.dragTo(column('Done'));
   await expect(column('Done')).toContainText('Launch');
 
-  // The view is remembered.
-  await page
-    .getByRole('navigation', { name: 'Workspace' })
-    .getByRole('button', { name: /^Tasks/ })
-    .click();
-  await page
-    .getByRole('navigation', { name: 'Workspace' })
-    .getByRole('button', { name: /^Table/ })
-    .click();
+  await page.reload();
   await expect(column('Done')).toContainText('Launch');
 });
 

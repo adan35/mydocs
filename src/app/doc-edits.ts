@@ -6,11 +6,16 @@ import { addTag, normalizeTag, removeTag } from '@/domain/tags';
 import {
   editTask,
   insertTask,
+  locateTask,
   repeatOf,
   tickTask as tick,
+  tickTaskAt,
+  toggleTaskAt,
   withDue,
   withRepeat,
+  withSprint,
   type Task,
+  type TaskState,
 } from '@/domain/tasks';
 import { isoDate } from '@/domain/templates';
 import { ensureDailyNote, openEntry, templatesFolder } from './actions';
@@ -258,6 +263,70 @@ export const setTaskRepeat = (t: DocTask, repeat: string) =>
     ),
   );
 
+export interface Plan {
+  /** 0 is the backlog. */
+  sprint: number;
+  state?: TaskState;
+  done?: boolean;
+}
+
+/**
+ * Plans tasks in a sprint, with one change per document. Resolves with one undo for them all,
+ * or null when nothing changed.
+ */
+export async function planTasks(
+  tasks: DocTask[],
+  to: Plan,
+  message?: string,
+): Promise<(() => Promise<void>) | null> {
+  const todo = tasks.filter((t) => !pending.has(t.key));
+  if (!todo.length) return null;
+  const byDoc = new Map<EntryId, DocTask[]>();
+  for (const t of todo) {
+    pending.add(t.key);
+    byDoc.set(t.docId, [...(byDoc.get(t.docId) ?? []), t]);
+  }
+  const undos: (() => Promise<boolean>)[] = [];
+  try {
+    for (const [id, list] of byDoc) {
+      // From the last line up: a repeating task adds a line below itself.
+      list.sort((a, b) => b.line - a.line);
+      const undo = await editDoc(id, (text) => {
+        let out = text;
+        let found = false;
+        for (const t of list) {
+          const lines = out.split('\n');
+          const at = locateTask(lines, t);
+          if (at < 0) continue;
+          found = true;
+          lines[at] = withSprint(lines[at]!, to.sprint, to.state ?? t.state);
+          out = lines.join('\n');
+          const done = to.done ?? t.done;
+          if (done !== t.done) out = done ? tickTaskAt(out, at, isoDate()) : toggleTaskAt(out, at);
+        }
+        return found ? out : null;
+      });
+      if (undo) undos.push(undo);
+    }
+  } finally {
+    for (const t of todo) pending.delete(t.key);
+  }
+  if (!undos.length) return null;
+  const undoAll = async () => {
+    for (const undo of undos) await undo();
+  };
+  if (message)
+    toast({
+      message,
+      tone: 'success',
+      action: {
+        label: 'Undo',
+        run: () => void undoAll(),
+      },
+    });
+  return undoAll;
+}
+
 export const setDocProperty = (
   row: Pick<DocRow, 'id'>,
   key: 'status' | 'due' | 'icon',
@@ -288,11 +357,16 @@ export function toggleDocTag(row: Pick<DocRow, 'id' | 'tags'>, input: string) {
 }
 
 /** Adds a task to today's daily note, creating the note if needed. */
-export async function addTask(text: string, due: string, repeat = ''): Promise<boolean> {
+export async function addTask(
+  text: string,
+  due: string,
+  repeat = '',
+  sprint = 0,
+): Promise<boolean> {
   try {
     const { entry } = await ensureDailyNote();
     return await editWithUndo(entry.id, "Added to today's note", (src) =>
-      insertTask(src, text, due, repeat),
+      insertTask(src, text, due, repeat, sprint),
     );
   } catch (err) {
     toastError("Unable to add the task to today's note.", err);

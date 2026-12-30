@@ -787,3 +787,65 @@ html[data-palette='chonkpop'] .peek {
     right: calc(50% - 16px);
   }
 }
+
+/* --- sprints --- */
+.sprint-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 36px;
+  margin-bottom: 12px;
+}
+.sprint-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 36px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.sprint-pick:hover {
+  background: var(--hover);
+}
+.sprint-section {
+  margin: 0 -12px 20px;
+  padding: 8px 12px;
+  border-radius: 14px;
+}
+.sprint-section.is-over {
+  background: var(--primary-soft);
+  box-shadow: inset 0 0 0 2px var(--cp-select, var(--primary));
+}
+.sprint-section .quick-add,
+.sprint-bar + .quick-add {
+  margin-bottom: 16px;
+}
+.sprint-empty {
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  font-size: 14px;
+  color: var(--steel);
+}
+@media (max-width: 767px) {
+  .board-card .due-btn,
+  .task-row .due-btn {
+    height: 44px;
+  }
+  .sprint-section .task-source {
+    flex: 1 1 0;
+    min-width: 60px;
+    max-width: none;
+    margin: 0;
+  }
+  .sprint-section .status-tag {
+    margin-left: 4px;
+  }
+}

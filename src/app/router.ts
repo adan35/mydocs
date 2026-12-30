@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-export type TableMode = 'table' | 'board' | 'calendar';
+export type TableMode = 'table' | 'board';
 
 /** Hash routes keep the app a static SPA that works from any host or file. */
 export type Route =
@@ -20,8 +20,11 @@ export type Route =
   | { name: 'shared' }
   /** Keep-style notes; `view` picks Reminders, Archive or Trash, `label` one label. */
   | { name: 'notes'; view?: 'reminders' | 'archive' | 'trash'; label?: string }
-  /** Every document with its status, tags and due date; without `view`, as last shown. */
+  /** Every document with its status, tags and due date; `board` groups them by status. */
   | { name: 'table'; view?: TableMode }
+  /** The tasks of one sprint by how far they are, or (`backlog`) every sprint and what is unplanned. */
+  | { name: 'board'; view?: 'backlog' }
+  | { name: 'calendar' }
   /** Every checkbox from every document. */
   | { name: 'tasks' }
   /** `id` shows the local graph around one document. */
@@ -72,9 +75,13 @@ export function parseHash(hash: string): Route {
         ? { name: 'notes', view: rest[0] }
         : { name: 'notes' };
     case 'table':
-      return rest[0] === 'table' || rest[0] === 'board' || rest[0] === 'calendar'
-        ? { name: 'table', view: rest[0] }
-        : { name: 'table' };
+      // The calendar was a view of the table before it had its own page.
+      if (rest[0] === 'calendar') return { name: 'calendar' };
+      return rest[0] === 'board' ? { name: 'table', view: 'board' } : { name: 'table' };
+    case 'board':
+      return rest[0] === 'backlog' ? { name: 'board', view: 'backlog' } : { name: 'board' };
+    case 'calendar':
+      return { name: 'calendar' };
     case 'tasks':
       return { name: 'tasks' };
     case 'graph':
@@ -119,7 +126,9 @@ export function routeToHash(r: Route): string {
     case 'home':
       return '#/';
     case 'table':
-      return r.view ? `#/table/${r.view}` : '#/table';
+      return r.view === 'board' ? '#/table/board' : '#/table';
+    case 'board':
+      return r.view ? '#/board/backlog' : '#/board';
     case 'graph':
       return r.id ? `#/graph/${encodeURIComponent(r.id)}` : '#/graph';
     default:

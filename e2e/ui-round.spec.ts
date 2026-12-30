@@ -16,8 +16,12 @@ test('a dragged document can be dropped on Favorites and Trash', async ({ page }
   await newDocInRoot(page, 'Dragme');
   const row = page.getByRole('treeitem', { name: 'Dragme.md' });
   const nav = page.getByRole('navigation', { name: 'Workspace' });
-  await row.dragTo(nav.getByRole('button', { name: 'Favorites' }));
-  await expect(page.getByRole('button', { name: 'Remove from favorites' })).toBeVisible();
+  await page.evaluate(() => (location.hash = '#/'));
+  const favorites = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'Favorites' }) });
+  await row.dragTo(favorites);
+  await expect(favorites).toContainText('Dragme.md');
   await row.dragTo(nav.getByRole('button', { name: /^Trash/ }));
   await expect(page.getByRole('treeitem', { name: 'Dragme.md' })).toHaveCount(0);
 });
