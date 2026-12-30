@@ -23,7 +23,7 @@ import { NotesView } from '../notes/NotesView';
 import { NoteHost } from '../notes/NoteHost';
 import { useNoteReminders } from '@/app/notes';
 import { useAon } from '@/app/aon/chat';
-import { useAonEnabled } from '@/app/aon/enabled';
+import { useAonEnabled, useAonReady } from '@/app/aon/enabled';
 import { useAonDialog } from '@/app/aon/dialog';
 import { useLayout } from '../hooks';
 import { TREE_DRAG_TYPE } from './FileTree';
@@ -36,6 +36,8 @@ const DocPanes = lazy(() => import('../document/DocPanes').then((m) => ({ defaul
 const HudhudFloat = lazy(() =>
   import('../aon/HudhudFloat').then((m) => ({ default: m.HudhudFloat })),
 );
+
+const AskBar = lazy(() => import('../aon/AskBar').then((m) => ({ default: m.AskBar })));
 
 const AonPanel = lazy(() => import('../aon/AonPanel').then((m) => ({ default: m.AonPanel })));
 
@@ -192,8 +194,10 @@ export function AppShell() {
   const readingMode = useUi((s) => s.readingMode);
   const route = useRouter((s) => s.route);
   const aonOn = useAonEnabled();
+  const aonReady = useAonReady();
   const aonOpen = useAon((s) => s.open) && aonOn;
   const aonStarted = useAon((s) => s.messages.length > 0);
+  const askBar = useSettings((s) => s.showAskBar) && aonReady && aonOn && !aonOpen;
   const aonDialog = useAonDialog((s) => s.kind !== null) && aonOn;
   const hasTabs = useEditor((s) => s.tabs.length > 0);
   const density = useSettings((s) => s.density);
@@ -374,9 +378,16 @@ export function AppShell() {
               <div className="min-w-0 flex-1">{hasTabs && <TabBar />}</div>
             </div>
           )}
-          <main id="main" className="min-h-0 flex-1 outline-none" tabIndex={-1}>
-            <RouteView />
-          </main>
+          <div className="relative min-h-0 flex-1">
+            <main id="main" className="h-full outline-none" tabIndex={-1}>
+              <RouteView />
+            </main>
+            {askBar && !immersive && (
+              <Suspense fallback={null}>
+                <AskBar />
+              </Suspense>
+            )}
+          </div>
           {phone && !immersive && <MobileNav />}
         </div>
         {/* In the row, beside the document: the menu bar above makes the root a column. */}

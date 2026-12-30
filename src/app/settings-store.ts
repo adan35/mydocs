@@ -50,6 +50,8 @@ export interface Settings {
   diskDeleteAction: 'ask' | 'remove';
   /** AON, the AI assistant. Off hides it everywhere. */
   showAon: boolean;
+  /** The "Ask AON" button at the bottom of the page. */
+  showAskBar: boolean;
   /** Hudhud, AON's animated mascot. */
   showHudhud: boolean;
   /** Words to write a day; 0 turns the goal off (the streak and chart stay). */
@@ -84,6 +86,7 @@ export const DEFAULT_SETTINGS: Settings = {
   liveFolderSync: true,
   diskDeleteAction: 'remove',
   showAon: true,
+  showAskBar: true,
   showHudhud: true,
   dailyWordsGoal: 500,
   backupReminders: true,

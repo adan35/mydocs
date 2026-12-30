@@ -10,12 +10,14 @@ import {
   useAon,
   type ChatMessage,
 } from '@/app/aon/chat';
-import { navigate } from '@/app/router';
+import { aonPage, SELECTION_IDEAS } from '@/app/aon/page';
+import { navigate, useRouter } from '@/app/router';
 import { useSettings } from '@/app/settings-store';
 import { renderMarkdown } from '@/lib/markdown/render';
 import { useLayout } from '../hooks';
 import { Hudhud } from './Hudhud';
 import { MicButton } from './MicButton';
+import { QuoteChip } from './QuoteChip';
 import { useHudhud } from './useHudhud';
 
 const MOOD: Record<string, string> = {
@@ -25,13 +27,6 @@ const MOOD: Record<string, string> = {
   success: 'Done',
   sleeping: 'Resting. Ask me anything.',
 };
-
-const IDEAS = [
-  'What is due this week?',
-  'Find my notes about …',
-  'Remind me tomorrow at 9:00 to …',
-  'Summarize what I changed recently',
-];
 
 function Answer({ m }: { m: ChatMessage }) {
   const html = useMemo(() => (m.text ? renderMarkdown(m.text).html : ''), [m.text]);
@@ -83,7 +78,9 @@ function Answer({ m }: { m: ChatMessage }) {
 
 export function AonPanel() {
   const { phone, desktop } = useLayout();
-  const { messages, busy } = useAon();
+  const { messages, busy, quote } = useAon();
+  const route = useRouter((s) => s.route);
+  const ideas = quote ? SELECTION_IDEAS : (aonPage(route) ?? aonPage({ name: 'home' })!).ideas;
   const [draft, setDraft] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -182,7 +179,7 @@ export function AonPanel() {
               documents I need for each question.
             </p>
             <div className="flex flex-col gap-1.5">
-              {IDEAS.map((idea) => (
+              {ideas.map((idea) => (
                 <button
                   key={idea}
                   type="button"
@@ -211,12 +208,17 @@ export function AonPanel() {
         )}
         {messages.map((m) =>
           m.role === 'user' ? (
-            <p
+            <div
               key={m.id}
               className="max-w-[90%] self-end whitespace-pre-wrap rounded-lg bg-active px-3 py-2 text-ink"
             >
-              {m.text}
-            </p>
+              {m.quote && (
+                <blockquote className="mb-1 line-clamp-2 border-l-2 border-hairline-strong pl-2 text-caption text-steel">
+                  {m.quote.text}
+                </blockquote>
+              )}
+              <p>{m.text}</p>
+            </div>
           ) : (
             <Answer key={m.id} m={m} />
           ),
@@ -225,6 +227,11 @@ export function AonPanel() {
           <p className="text-caption text-steel">Working…</p>
         )}
       </div>
+      {quote && (
+        <div className="px-3 pb-2">
+          <QuoteChip quote={quote} />
+        </div>
+      )}
       <form
         className="flex items-end gap-2 border-t border-hairline p-3"
         onSubmit={(e) => {

@@ -4,16 +4,26 @@ import type { EntryId } from '@/domain/types';
 import { complete, AiError } from '../ai';
 import * as A from '../actions';
 import { session, ws } from '../app-store';
+import { useRouter } from '../router';
 import { editorActions, useEditor } from '../editor-store';
 import { aonEnabled } from './enabled';
 import { AON_FILE, STARTER, instructionsFor } from './memory';
-import { chatSystem, mightBeToolCall, parseToolCall } from './protocol';
+import { aonPage } from './page';
+import { chatSystem, mightBeToolCall, parseToolCall, withQuote } from './protocol';
 import { aonCanSee, runTool } from './tools';
+
+/** Text the user selected in a document, to ask about. */
+export interface Quote {
+  path: string;
+  text: string;
+}
 
 export interface ChatMessage {
   id: number;
   role: 'user' | 'assistant';
   text: string;
+  /** The selected text a question is about. */
+  quote?: Quote;
   /** Tools AON used, shown as small steps under the answer. */
   steps: string[];
   /** Documents the answer drew on. */
@@ -27,6 +37,8 @@ interface ChatState {
   open: boolean;
   busy: boolean;
   messages: ChatMessage[];
+  /** Selected text that goes along with the next question. */
+  quote: Quote | null;
   setOpen(open: boolean): void;
   clear(): void;
 }
@@ -41,10 +53,14 @@ export const useAon = create<ChatState>((set) => ({
   open: false,
   busy: false,
   messages: [],
-  setOpen: (open) => set({ open: open && aonEnabled() }),
+  quote: null,
+  setOpen(open) {
+    if (open && aonEnabled()) set({ open: true });
+    else set({ open: false, quote: null });
+  },
   clear() {
     controller?.abort();
-    set({ messages: [], busy: false });
+    set({ messages: [], busy: false, quote: null });
   },
 }));
 
@@ -63,7 +79,7 @@ export async function askAon(question: string) {
   const history = useAon
     .getState()
     .messages.filter((m) => !m.error && m.text)
-    .map((m) => ({ role: m.role, content: m.text }));
+    .map((m) => ({ role: m.role, content: withQuote(m.text, m.quote) }));
   let kept = 0;
   const past = history
     .reverse()
@@ -73,6 +89,7 @@ export async function askAon(question: string) {
     id: nextId++,
     role: 'user',
     text: question.trim(),
+    quote: useAon.getState().quote ?? undefined,
     steps: [],
     sources: [],
     created: [],
@@ -85,21 +102,24 @@ export async function askAon(question: string) {
     sources: [],
     created: [],
   };
-  useAon.setState((s) => ({ busy: true, messages: [...s.messages, mine, reply] }));
+  useAon.setState((s) => ({ busy: true, quote: null, messages: [...s.messages, mine, reply] }));
   controller = new AbortController();
   const { signal } = controller;
 
-  const activeId = useEditor.getState().activeId;
+  // The document last open says nothing about a question asked on the Board.
+  const route = useRouter.getState().route;
+  const activeId = route.name === 'doc' ? useEditor.getState().activeId : null;
   const tree = ws().tree;
   const system = chatSystem({
     now: new Date(),
     instructions: instructionsFor(tree, ws().allTexts(), activeId ?? undefined),
+    page: aonPage(route)?.where,
     current:
       activeId && tree.get(activeId) && aonCanSee(activeId) ? tree.pathOf(activeId) : undefined,
   });
   const messages: { role: 'user' | 'assistant'; content: string }[] = [
     ...past,
-    { role: 'user', content: mine.text },
+    { role: 'user', content: withQuote(mine.text, mine.quote) },
   ];
   try {
     await session().ready;

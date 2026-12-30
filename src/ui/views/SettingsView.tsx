@@ -393,6 +393,19 @@ export function SettingsView() {
         </Row>
         {s.showAon && (
           <Row
+            label="Button on pages"
+            hint="A small button at the bottom of the page to ask about what you see. It appears once AI is set up, and steps aside while you type."
+            htmlFor="show-ask-bar"
+          >
+            <Toggle
+              id="show-ask-bar"
+              checked={s.showAskBar}
+              onChange={(showAskBar) => set({ showAskBar })}
+            />
+          </Row>
+        )}
+        {s.showAon && (
+          <Row
             label="Show AON"
             hint="The little hoopoe character that shows what AON is doing. Off keeps Ask AON but hides the character."
             htmlFor="show-hudhud"
