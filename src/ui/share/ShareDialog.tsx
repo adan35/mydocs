@@ -157,7 +157,9 @@ export function ShareDialog({ entryId, onClose }: { entryId: EntryId; onClose():
       </>
     );
   } else {
-    const link = info.linkKey ? shareUrl(binding.id, info.linkKey) : '';
+    const open = info.linkRole !== 'off';
+    // Without link access the link carries no secret: it opens only for people already invited.
+    const link = shareUrl(binding.id, open ? info.linkKey : undefined);
     const message = `${name}: ${link}`;
     const sentAt = info.files.file?.at;
     const set = (patch: Parameters<typeof updateSharing>[1]) =>
@@ -222,75 +224,84 @@ export function ShareDialog({ entryId, onClose }: { entryId: EntryId; onClose():
               People need to sign in with Google to edit; without signing in they can only read.
             </p>
           )}
-          {info.linkRole !== 'off' && (
-            <>
-              <div className="mt-2 flex gap-2">
-                <input
-                  readOnly
-                  aria-label="Share link"
-                  className="input min-w-0 flex-1"
-                  value={link}
-                  onFocus={(e) => e.currentTarget.select()}
-                />
-                <button type="button" className="btn btn-primary" onClick={() => void copy(link)}>
-                  <Copy size={16} aria-hidden /> Copy
-                </button>
-              </div>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {'share' in navigator && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => void navigator.share({ title: name, url: link }).catch(() => {})}
-                  >
-                    <Share2 size={16} aria-hidden /> Share…
-                  </button>
-                )}
-                <a
-                  className="btn btn-secondary"
-                  href={`https://wa.me/?text=${encodeURIComponent(message)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <Link2 size={16} aria-hidden /> WhatsApp
-                </a>
-                {!phone && (
-                  <a
-                    className="btn btn-secondary"
-                    href={mail([], link)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <Mail size={16} aria-hidden /> Gmail
-                  </a>
-                )}
-                <a
-                  className="btn btn-secondary"
-                  href={`mailto:?subject=${encodeURIComponent(name)}&body=${encodeURIComponent(link)}`}
-                >
-                  <Mail size={16} aria-hidden /> Email
-                </a>
-                <button
-                  type="button"
-                  className="btn btn-ghost"
-                  disabled={busy}
-                  title="Stops every link already sent from working"
-                  onClick={async () => {
-                    if (
-                      await dialogs.confirm({
-                        title: 'Make a new link?',
-                        message: 'Links you already sent will stop working.',
-                        confirmLabel: 'Make new link',
-                      })
-                    )
-                      set({ rotateKey: true });
-                  }}
-                >
-                  New link
-                </button>
-              </div>
-            </>
+          <div className="mt-2 flex gap-2">
+            <input
+              readOnly
+              aria-label="Share link"
+              className="input min-w-0 flex-1"
+              value={link}
+              onFocus={(e) => e.currentTarget.select()}
+            />
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={busy}
+              onClick={() => void copy(link)}
+            >
+              <Copy size={16} aria-hidden /> Copy link
+            </button>
+          </div>
+          {!open && (
+            <p className="mt-1 text-caption text-steel">
+              This link opens only for people you invite below. To let anyone open it, change link
+              access above.
+            </p>
           )}
+          <div className="mt-2 flex flex-wrap gap-2">
+            {'share' in navigator && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => void navigator.share({ title: name, url: link }).catch(() => {})}
+              >
+                <Share2 size={16} aria-hidden /> Share…
+              </button>
+            )}
+            <a
+              className="btn btn-secondary"
+              href={`https://wa.me/?text=${encodeURIComponent(message)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Link2 size={16} aria-hidden /> WhatsApp
+            </a>
+            {!phone && (
+              <a
+                className="btn btn-secondary"
+                href={mail([], link)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Mail size={16} aria-hidden /> Gmail
+              </a>
+            )}
+            <a
+              className="btn btn-secondary"
+              href={`mailto:?subject=${encodeURIComponent(name)}&body=${encodeURIComponent(link)}`}
+            >
+              <Mail size={16} aria-hidden /> Email
+            </a>
+            {open && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                disabled={busy}
+                title="Stops every link already sent from working"
+                onClick={async () => {
+                  if (
+                    await dialogs.confirm({
+                      title: 'Make a new link?',
+                      message: 'Links you already sent will stop working.',
+                      confirmLabel: 'Make new link',
+                    })
+                  )
+                    set({ rotateKey: true });
+                }}
+              >
+                New link
+              </button>
+            )}
+          </div>
         </section>
 
         <section>

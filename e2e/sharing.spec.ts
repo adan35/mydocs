@@ -43,7 +43,12 @@ test('two people edit the same document live, and a viewer cannot', async ({ bro
   await alice.getByRole('button', { name: 'Share', exact: true }).click();
   const dialog = alice.getByRole('dialog', { name: 'Share' });
   await dialog.getByRole('button', { name: 'Share this document' }).click();
+  // The link is there from the start; while access is off it carries no secret.
+  await expect(dialog.getByRole('button', { name: 'Copy link' })).toBeEnabled();
+  await expect(dialog.getByLabel('Share link')).toHaveValue(/#\/s\/[^?]+$/);
+  await expect(dialog.getByRole('link', { name: 'WhatsApp' })).toBeVisible();
   await dialog.getByLabel('Link access').selectOption('edit');
+  await expect(dialog.getByLabel('Share link')).toHaveValue(/\?k=/);
   const editLink = await dialog.getByLabel('Share link').inputValue();
   expect(editLink).toContain('#/s/');
   await dialog.getByLabel('Link access').selectOption('view');
@@ -192,6 +197,7 @@ test('pictures travel with a shared document, but only ones their owner put in',
   const dialog = ann.getByRole('dialog', { name: 'Share' });
   await dialog.getByRole('button', { name: 'Share this document' }).click();
   await dialog.getByLabel('Link access').selectOption('edit');
+  await expect(dialog.getByLabel('Share link')).toHaveValue(/\?k=/);
   const link = await dialog.getByLabel('Share link').inputValue();
   await dialog.getByRole('button', { name: 'Close' }).click();
 
@@ -251,6 +257,7 @@ test('an Excel file is shared as a copy, and a new version never overwrites', as
   const dialog = fay.getByRole('dialog', { name: 'Share' });
   await dialog.getByRole('button', { name: 'Share this document' }).click();
   await dialog.getByLabel('Link access').selectOption('view');
+  await expect(dialog.getByLabel('Share link')).toHaveValue(/\?k=/);
   const link = await dialog.getByLabel('Share link').inputValue();
 
   const gus = await signedIn(browser, 'gus');
