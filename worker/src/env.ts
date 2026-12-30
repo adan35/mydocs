@@ -12,6 +12,11 @@ export interface Env {
   AI_MONTHLY_TOKENS: string;
   /** Secret: the owner's default AI key. Unset means the default key is off. */
   AI_API_KEY?: string;
+  /** Secret: Resend key that sends invite emails. Unset means the app offers Gmail instead. */
+  RESEND_API_KEY?: string;
+  MAIL_FROM: string;
+  /** Local development only: a stand-in for Resend. */
+  RESEND_URL?: string;
   /** Local development only (`worker/.dev.vars`): lets tests sign in without Google. */
   DEV_AUTH?: string;
 }
