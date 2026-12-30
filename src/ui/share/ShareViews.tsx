@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Folder } from 'lucide-react';
 import { cloudAvailable, signOut, useAccount } from '@/app/cloud';
 import { navigate } from '@/app/router';
@@ -24,22 +24,7 @@ export function ShareLanding({ id, secret }: { id: string; secret?: string }) {
   const [error, setError] = useState<{ text: string; status: number } | null>(null);
   const [opening, setOpening] = useState(false);
 
-  useEffect(() => {
-    if (!cloudAvailable) return;
-    let live = true;
-    setError(null);
-    fetchInfo({ id, key: secret, role: 'view' }).then(
-      (i) => live && setInfo(i),
-      (e: { message: string; status?: number }) =>
-        live && setError({ text: e.message, status: e.status ?? 0 }),
-    );
-    return () => {
-      live = false;
-    };
-    // Signing in can turn "no access" into access.
-  }, [id, secret, user?.email]);
-
-  const open = async () => {
+  const open = useCallback(async () => {
     setOpening(true);
     try {
       await openShared(id, secret);
@@ -47,7 +32,28 @@ export function ShareLanding({ id, secret }: { id: string; secret?: string }) {
       toastError('Could not open the shared document.', e);
       setOpening(false);
     }
-  };
+  }, [id, secret]);
+
+  useEffect(() => {
+    if (!cloudAvailable) return;
+    let live = true;
+    setError(null);
+    fetchInfo({ id, key: secret, role: 'view' }).then(
+      (i) => {
+        if (!live) return;
+        setInfo(i);
+        // An invited person opens it at once: the owner already knows them. A link anyone can
+        // pass on asks first, because opening it shows the owner who came.
+        if (!secret) void open();
+      },
+      (e: { message: string; status?: number }) =>
+        live && setError({ text: e.message, status: e.status ?? 0 }),
+    );
+    return () => {
+      live = false;
+    };
+    // Signing in can turn "no access" into access.
+  }, [id, secret, user?.email, open]);
 
   // Already here: go straight to it.
   useEffect(() => {
@@ -60,6 +66,10 @@ export function ShareLanding({ id, secret }: { id: string; secret?: string }) {
         {!cloudAvailable ? (
           <p className="text-[14px] text-steel">
             Sharing is not available in this app. Open the link in your browser.
+          </p>
+        ) : info && opening ? (
+          <p role="status" className="text-[14px] text-steel">
+            Opening {info.name}…
           </p>
         ) : info ? (
           <>
@@ -75,18 +85,13 @@ export function ShareLanding({ id, secret }: { id: string; secret?: string }) {
                 <SignIn />
               </div>
             )}
-            <button
-              type="button"
-              className="btn btn-primary mt-4"
-              disabled={opening}
-              onClick={() => void open()}
-            >
+            <button type="button" className="btn btn-primary mt-4" onClick={() => void open()}>
               Open in My Doc
             </button>
             <p className="mt-2 text-caption text-steel">
               {info.file
-                ? 'A copy is added to a "Shared with me" folder here.'
-                : 'A copy is added to a "Shared with me" folder here and stays in sync while you are online.'}
+                ? 'A copy is added to the "Shared" folder here.'
+                : 'A copy is added to the "Shared" folder here and stays in sync while you are online.'}
             </p>
           </>
         ) : error ? (
