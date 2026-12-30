@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { cloudAvailable, useAccount } from '@/app/cloud';
+import { cloudAvailable, signOut, useAccount } from '@/app/cloud';
 import { navigate } from '@/app/router';
 import {
   fetchInfo,
@@ -81,8 +81,9 @@ export function ShareLanding({ id, secret }: { id: string; secret?: string }) {
               Open in My Doc
             </button>
             <p className="mt-2 text-caption text-steel">
-              A copy is added to a "Shared with me" folder here and stays in sync while you are
-              online.
+              {info.file
+                ? 'A copy is added to a "Shared with me" folder here.'
+                : 'A copy is added to a "Shared with me" folder here and stays in sync while you are online.'}
             </p>
           </>
         ) : error ? (
@@ -94,6 +95,14 @@ export function ShareLanding({ id, secret }: { id: string; secret?: string }) {
                   ? 'This link does not work. It may have been turned off, or this account has no access.'
                   : error.text}
             </p>
+            {error.status === 403 && user && (
+              <>
+                <p className="mt-2 text-[14px] text-steel">You are signed in as {user.email}.</p>
+                <button type="button" className="btn btn-secondary mt-4 mr-2" onClick={signOut}>
+                  Use another account
+                </button>
+              </>
+            )}
             {error.status === 401 && !user && (
               <div className="mt-3">
                 <SignIn />

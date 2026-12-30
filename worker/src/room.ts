@@ -5,6 +5,12 @@ import * as syncProtocol from 'y-protocols/sync';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import {
   canWrite,
+  MAX_FILE,
+  MAX_FILES,
+  MAX_PERSON_BYTES,
+  MAX_PERSON_UPLOADS,
+  MAX_TOTAL_BYTES,
+  MAX_TOTAL_UPLOADS,
   normEmail,
   resolveRole,
   type LinkRole,
@@ -56,6 +62,10 @@ export class Room implements DurableObject {
   private doc = new Y.Doc();
   private awareness = new awarenessProtocol.Awareness(this.doc);
   private meta: ShareMeta | null = null;
+  /** Files kept in R2 for this document, by the path the text uses for them. */
+  private files: Record<string, { size: number; at: number }> = {};
+  /** File writes run one at a time, so the byte counts can't race. */
+  private fileQueue: Promise<unknown> = Promise.resolve();
   private conns = new Map<WebSocket, Conn>();
   private sinceCompact = 0;
   private rows = 0;
@@ -77,6 +87,7 @@ export class Room implements DurableObject {
       sql.exec('CREATE TABLE IF NOT EXISTS base (id INTEGER PRIMARY KEY, state TEXT NOT NULL)');
       this.rows = Number(sql.exec('SELECT COUNT(*) AS n FROM history').one().n);
       this.meta = (await ctx.storage.get<ShareMeta>('meta')) ?? null;
+      this.files = (await ctx.storage.get<Room['files']>('files')) ?? {};
       for (const row of ctx.storage.sql.exec('SELECT data FROM updates ORDER BY id'))
         Y.applyUpdate(this.doc, new Uint8Array(row.data as ArrayBuffer));
     });
@@ -133,7 +144,11 @@ export class Room implements DurableObject {
 
     if (url.pathname === '/init' && req.method === 'POST') {
       if (this.meta || !email) return json({ error: 'Already exists' }, 409);
-      const { name: title, text } = (await req.json()) as { name: string; text: string };
+      const {
+        name: title,
+        text,
+        file,
+      } = (await req.json()) as { name: string; text: string; file: boolean };
       this.meta = {
         name: title,
         ownerEmail: normEmail(email),
@@ -141,6 +156,7 @@ export class Room implements DurableObject {
         linkRole: 'off',
         linkKey: randomToken(),
         members: {},
+        ...(file ? { file } : {}),
         createdAt: Date.now(),
       };
       await this.ctx.storage.put('meta', this.meta);
@@ -163,6 +179,33 @@ export class Room implements DurableObject {
           email ? 403 : 401,
         );
       return this.accept(email, name, key, role);
+    }
+
+    if (url.pathname === '/file') {
+      const name = url.searchParams.get('name') ?? '';
+      if (!role)
+        return json(
+          { error: email ? 'No access' : 'Sign in to open this document' },
+          email ? 403 : 401,
+        );
+      if (req.method === 'GET') {
+        const obj = Object.hasOwn(this.files, name)
+          ? await this.env.FILES.get(this.fileKey(url, name))
+          : null;
+        if (!obj) return json({ error: 'Not found' }, 404);
+        // Never shown by the browser itself: these are other people's files on the API's origin.
+        return new Response(obj.body, {
+          headers: {
+            'content-type': 'application/octet-stream',
+            'x-content-type-options': 'nosniff',
+            'content-disposition': 'attachment',
+            'cache-control': 'private, no-store',
+          },
+        });
+      }
+      if (meta.file ? role !== 'owner' : !canWrite(role))
+        return json({ error: 'You cannot change this document.' }, 403);
+      return this.putFile(url, name, await req.arrayBuffer());
     }
 
     if (url.pathname === '/history' && req.method === 'GET') {
@@ -223,9 +266,9 @@ export class Room implements DurableObject {
     if (url.pathname === '/' && req.method === 'DELETE') {
       for (const who of Object.keys(meta.members))
         await this.inbox(who, 'remove', { id: this.shareId(url) });
+      await this.dropFiles(url);
       for (const ws of this.conns.keys()) ws.close(4403, 'Sharing stopped');
       this.conns.clear();
-      this.meta = null;
       await this.ctx.storage.deleteAll();
       return json({ ok: true });
     }
@@ -234,6 +277,82 @@ export class Room implements DurableObject {
 
   private shareId(url: URL) {
     return url.searchParams.get('id') ?? '';
+  }
+
+  private fileKey = (url: URL, name: string) => `${this.shareId(url)}/${name}`;
+
+  /** Runs after every earlier file change of this document has finished. */
+  private queued<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.fileQueue.then(fn);
+    this.fileQueue = run.catch(() => {});
+    return run;
+  }
+
+  /** Counts bytes against the document's owner and the whole site; false when over a limit. */
+  private async count(delta: number, upload = false): Promise<'ok' | 'person' | 'total'> {
+    const add = async (who: string, d: number, limit: number, uploads: number) => {
+      const res = await this.env.USER.get(this.env.USER.idFromName(who)).fetch(
+        'https://user/files/add',
+        {
+          method: 'POST',
+          body: JSON.stringify({ delta: d, limit, ...(upload ? { uploads } : {}) }),
+        },
+      );
+      return ((await res.json()) as { ok: boolean }).ok;
+    };
+    const owner = this.meta!.ownerEmail;
+    if (!(await add(owner, delta, MAX_PERSON_BYTES, MAX_PERSON_UPLOADS))) return 'person';
+    if (await add('*files', delta, MAX_TOTAL_BYTES, MAX_TOTAL_UPLOADS)) return 'ok';
+    await add(owner, -delta, MAX_PERSON_BYTES, 0);
+    return 'total';
+  }
+
+  private putFile(url: URL, name: string, data: ArrayBuffer): Promise<Response> {
+    return this.queued(async () => {
+      if (!this.meta) return json({ error: 'Not found' }, 404);
+      if (!name || name.length > 300) return json({ error: 'That file name is too long.' }, 400);
+      if (data.byteLength > MAX_FILE)
+        return json({ error: 'Shared files can be at most 10 MB.' }, 413);
+      const old = Object.hasOwn(this.files, name) ? this.files[name] : undefined;
+      if (!old && Object.keys(this.files).length >= MAX_FILES)
+        return json({ error: `A document can share up to ${MAX_FILES} pictures.` }, 400);
+      const delta = data.byteLength - (old?.size ?? 0);
+      const room = await this.count(delta, true);
+      if (room !== 'ok')
+        return json(
+          {
+            error:
+              room === 'person'
+                ? 'The owner of this document has used their 100 MB, or this month’s uploads, for shared files.'
+                : 'The space for shared files on this site is full for now.',
+          },
+          507,
+        );
+      try {
+        await this.env.FILES.put(this.fileKey(url, name), data);
+      } catch (err) {
+        await this.count(-delta);
+        throw err;
+      }
+      this.files = { ...this.files, [name]: { size: data.byteLength, at: Date.now() } };
+      await this.ctx.storage.put('files', this.files);
+      return json({ ok: true });
+    });
+  }
+
+  /** Ends the share: deletes its files, and refuses any that are still arriving. */
+  private dropFiles(url: URL): Promise<void> {
+    return this.queued(async () => {
+      const names = Object.keys(this.files);
+      if (names.length) {
+        await this.env.FILES.delete(names.map((n) => this.fileKey(url, n)));
+        await this.count(-Object.values(this.files).reduce((sum, f) => sum + f.size, 0));
+        this.files = {};
+        await this.ctx.storage.put('files', this.files);
+      }
+      // Set here, so an upload waiting its turn finds the document gone.
+      this.meta = null;
+    });
   }
 
   private async inbox(email: string, op: 'add' | 'remove', extra: { id: string; role?: string }) {
@@ -255,6 +374,8 @@ export class Room implements DurableObject {
       owner: { name: m.ownerName, email: m.ownerEmail },
       role,
       linkRole: m.linkRole,
+      file: !!m.file,
+      files: this.files,
       ...(role === 'owner' ? { linkKey: m.linkKey, members: m.members } : {}),
     };
   }

@@ -9,7 +9,7 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 # From Google Cloud Console > Credentials > OAuth client ID (type: Web application).
-GOOGLE_CLIENT_ID = "REPLACE_WITH_YOUR_CLIENT_ID.apps.googleusercontent.com"
+GOOGLE_CLIENT_ID = "324688665669-0jfjqu93orufikv7cjtuoffbcjg1p37p.apps.googleusercontent.com"
 # Comma-separated origins allowed to call this API (the deployed app).
 APP_ORIGINS = "https://mydocs.doerwise.com"
 # Default AI key settings. Provider is "anthropic" or "openai"; an empty model uses the provider default.
@@ -25,6 +25,12 @@ class_name = "Room"
 [[durable_objects.bindings]]
 name = "USER"
 class_name = "UserState"
+
+# Files and pictures of shared documents. Limits (10 MB a file, 100 MB a person, 2 GB in all)
+# are in src/access.ts. Create it once: npx wrangler r2 bucket create mydocs-shared
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "mydocs-shared"
 
 [[migrations]]
 tag = "v1"

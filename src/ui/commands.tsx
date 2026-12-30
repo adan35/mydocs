@@ -859,7 +859,8 @@ export function getCommands(): Command[] {
                 keywords: 'collaborate invite link google live edit',
                 run: () => void dialogs.share(doc.id),
               },
-              ...(useShares.getState().bindings[doc.id]
+              ...(useShares.getState().bindings[doc.id] &&
+              !useShares.getState().bindings[doc.id]!.file
                 ? [
                     {
                       id: 'share-history',

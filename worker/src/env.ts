@@ -1,6 +1,8 @@
 export interface Env {
   ROOM: DurableObjectNamespace;
   USER: DurableObjectNamespace;
+  /** Files and pictures of shared documents. */
+  FILES: R2Bucket;
   GOOGLE_CLIENT_ID: string;
   APP_ORIGINS: string;
   /** Secret: signs session tokens. */

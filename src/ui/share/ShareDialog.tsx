@@ -1,11 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Copy, Link2, Mail, Share2, X } from 'lucide-react';
 import { cloudAvailable, useAccount } from '@/app/cloud';
-import { useApp } from '@/app/app-store';
+import { useApp, ws } from '@/app/app-store';
 import { dialogs } from '@/app/dialog-store';
 import {
+  composeUrl,
   fetchInfo,
+  getLatest,
   leaveShare,
+  parseEmails,
+  sendLatest,
   shareUrl,
   startSharing,
   stopSharing,
@@ -18,6 +22,7 @@ import { toast, toastError } from '@/app/toast-store';
 import type { EntryId } from '@/domain/types';
 import { isNativeApp } from '@/platform';
 import { Dialog } from '../components/Dialog';
+import { useLayout } from '../hooks';
 import { SignIn } from './SignIn';
 
 const LINK_OPTIONS: [LinkRole, string][] = [
@@ -30,10 +35,18 @@ export function ShareDialog({ entryId, onClose }: { entryId: EntryId; onClose():
   const user = useAccount((s) => s.user);
   const binding = useShares((s) => s.bindings[entryId]);
   const name = useApp((s) => s.session?.workspace.get(entryId)?.name ?? '');
+  /** Word, Excel, PDF…: people get a copy instead of editing together. */
+  const file = useApp((s) => {
+    const e = s.session?.workspace.get(entryId);
+    return !!e && !ws().isEditable(e);
+  });
   const [info, setInfo] = useState<ShareInfo | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [email, setEmail] = useState('');
+  /** People added since the dialog opened: the ones who still need the email. */
+  const [added, setAdded] = useState<string[]>([]);
+  const { phone } = useLayout();
   const [memberRole, setMemberRole] = useState<'view' | 'edit'>('edit');
 
   const run = useCallback(async <T,>(fn: () => Promise<T>): Promise<T | undefined> => {
@@ -89,9 +102,11 @@ export function ShareDialog({ entryId, onClose }: { entryId: EntryId; onClose():
     body = (
       <>
         <p className="mb-3 text-[14px] text-steel">
-          Sharing puts a live copy of <strong className="text-ink">{name}</strong> online so you can
-          send a link or invite people by email. Your copy here stays yours; it keeps saving on this
-          device.
+          Sharing puts a {file ? '' : 'live '}copy of <strong className="text-ink">{name}</strong>{' '}
+          online so you can send a link or invite people by email. Your copy here stays yours; it
+          keeps saving on this device.
+          {file &&
+            ' People can open and download it (up to 10 MB). To edit together, share a document or a CSV sheet.'}
         </p>
         <button
           type="button"
@@ -115,28 +130,70 @@ export function ShareDialog({ entryId, onClose }: { entryId: EntryId; onClose():
         <button
           type="button"
           className="btn btn-secondary mt-4 mr-2"
-          onClick={() => void dialogs.shareHistory(entryId)}
+          disabled={busy}
+          onClick={() =>
+            info.file
+              ? void run(async () => {
+                  await getLatest(entryId);
+                  onClose();
+                })
+              : void dialogs.shareHistory(entryId)
+          }
         >
-          Who changed what
+          {info.file ? 'Get the latest version' : 'Who changed what'}
         </button>
         <button
           type="button"
           className="btn btn-secondary mt-4"
           onClick={() => {
             leaveShare(entryId);
-            toast({ message: 'Stopped syncing. This copy is now just yours.' });
+            toast({ message: 'This copy is now just yours.' });
             onClose();
           }}
         >
-          Stop syncing this copy
+          {info.file ? 'Keep as my own copy' : 'Stop syncing this copy'}
         </button>
       </>
     );
   } else {
     const link = info.linkKey ? shareUrl(binding.id, info.linkKey) : '';
     const message = `${name}: ${link}`;
+    const sentAt = info.files.file?.at;
     const set = (patch: Parameters<typeof updateSharing>[1]) =>
       void run(() => updateSharing(binding.id, patch)).then((i) => i && setInfo(i));
+    const invite = () =>
+      run(async () => {
+        const { emails, bad } = parseEmails(email);
+        const failed = [...bad];
+        let reason = bad.length ? 'Not an email address' : '';
+        for (const addr of emails) {
+          try {
+            const i = await updateSharing(binding.id, {
+              addMember: { email: addr, role: info.file ? 'view' : memberRole },
+            });
+            setInfo(i);
+            // The owner's own address is ignored by the server.
+            if (i.members?.[addr]) setAdded((a) => [...new Set([...a, addr])]);
+          } catch (e) {
+            failed.push(addr);
+            reason = e instanceof Error ? e.message : 'Something went wrong.';
+          }
+        }
+        setEmail(failed.join(', '));
+        if (failed.length) throw new Error(`Not invited: ${failed.join(', ')}. ${reason}`);
+      });
+    const members = Object.keys(info.members ?? {});
+    const fresh = added.filter((a) => members.includes(a));
+    const recipients = fresh.length ? fresh : members;
+    const who = recipients.length === 1 ? recipients[0] : `${recipients.length} people`;
+    const mail = (to: string[], url: string, note = '') =>
+      composeUrl({
+        to,
+        subject: `${name} (shared with you)`,
+        body: `I shared "${name}" with you. Open it here:\n${url}\n${note}`,
+        from: user.email,
+        phone,
+      });
     body = (
       <div className="space-y-5">
         <section>
@@ -150,7 +207,7 @@ export function ShareDialog({ entryId, onClose }: { entryId: EntryId; onClose():
             disabled={busy}
             onChange={(e) => set({ linkRole: e.target.value as LinkRole })}
           >
-            {LINK_OPTIONS.map(([v, l]) => (
+            {LINK_OPTIONS.filter(([v]) => !info.file || v !== 'edit').map(([v, l]) => (
               <option key={v} value={v}>
                 {l}
               </option>
@@ -193,6 +250,16 @@ export function ShareDialog({ entryId, onClose }: { entryId: EntryId; onClose():
                 >
                   <Link2 size={16} aria-hidden /> WhatsApp
                 </a>
+                {!phone && (
+                  <a
+                    className="btn btn-secondary"
+                    href={mail([], link)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <Mail size={16} aria-hidden /> Gmail
+                  </a>
+                )}
                 <a
                   className="btn btn-secondary"
                   href={`mailto:?subject=${encodeURIComponent(name)}&body=${encodeURIComponent(link)}`}
@@ -228,52 +295,75 @@ export function ShareDialog({ entryId, onClose }: { entryId: EntryId; onClose():
             className="flex flex-wrap gap-2"
             onSubmit={(e) => {
               e.preventDefault();
-              if (!email.trim()) return;
-              set({ addMember: { email, role: memberRole } });
-              setEmail('');
+              if (email.trim()) void invite();
             }}
           >
             <input
               className="input w-auto min-w-0 flex-1"
-              type="email"
-              aria-label="Email address"
-              placeholder="name@gmail.com"
+              type="text"
+              inputMode="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-label="Email addresses"
+              placeholder="ann@gmail.com, bob@gmail.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
             />
-            <select
-              className="input w-auto"
-              aria-label="Role"
-              value={memberRole}
-              onChange={(e) => setMemberRole(e.target.value as 'view' | 'edit')}
-            >
-              <option value="edit">Can edit</option>
-              <option value="view">Can view</option>
-            </select>
+            {!info.file && (
+              <select
+                className="input w-auto"
+                aria-label="Role"
+                value={memberRole}
+                onChange={(e) => setMemberRole(e.target.value as 'view' | 'edit')}
+              >
+                <option value="edit">Can edit</option>
+                <option value="view">Can view</option>
+              </select>
+            )}
             <button type="submit" className="btn btn-secondary" disabled={busy}>
               Invite
             </button>
           </form>
           <p className="mt-1 text-caption text-steel">
-            They sign in with that Google account and find it under Shared with me. No email is
-            sent, so send them the link too.
+            Add one person or paste a list. Each signs in with that Google account. For a Google
+            Group address, turn on link access above and send the link instead.
           </p>
+          {recipients.length > 0 && (
+            <a
+              className="btn btn-primary mt-3 max-w-full"
+              href={mail(
+                recipients,
+                // Invited people need no secret, so a forwarded email opens nothing by itself.
+                shareUrl(binding.id),
+                '\nSign in with the Google account this email was sent to.',
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <Mail size={16} aria-hidden />
+              <span className="truncate">
+                Email {who} {phone ? '' : 'in Gmail'}
+              </span>
+            </a>
+          )}
           <ul className="mt-2 divide-y divide-hairline-soft">
             {Object.entries(info.members ?? {}).map(([addr, role]) => (
               <li key={addr} className="flex items-center gap-2 py-1.5 text-[14px]">
                 <span className="min-w-0 flex-1 truncate">{addr}</span>
-                <select
-                  className="input h-8 w-auto"
-                  aria-label={`Role for ${addr}`}
-                  value={role}
-                  disabled={busy}
-                  onChange={(e) =>
-                    set({ addMember: { email: addr, role: e.target.value as 'view' | 'edit' } })
-                  }
-                >
-                  <option value="edit">Can edit</option>
-                  <option value="view">Can view</option>
-                </select>
+                {!info.file && (
+                  <select
+                    className="input h-8 w-auto"
+                    aria-label={`Role for ${addr}`}
+                    value={role}
+                    disabled={busy}
+                    onChange={(e) =>
+                      set({ addMember: { email: addr, role: e.target.value as 'view' | 'edit' } })
+                    }
+                  >
+                    <option value="edit">Can edit</option>
+                    <option value="view">Can view</option>
+                  </select>
+                )}
                 <button
                   type="button"
                   className="icon-btn"
@@ -288,12 +378,27 @@ export function ShareDialog({ entryId, onClose }: { entryId: EntryId; onClose():
           </ul>
         </section>
 
+        {info.file && sentAt && (
+          <p className="text-caption text-steel">
+            People get the version from {new Date(sentAt).toLocaleString()}. Changes you make here
+            are not sent until you update it.
+          </p>
+        )}
         <button
           type="button"
           className="btn btn-secondary mr-2"
-          onClick={() => void dialogs.shareHistory(entryId)}
+          disabled={busy}
+          onClick={() =>
+            info.file
+              ? void run(async () => {
+                  await sendLatest(entryId);
+                  setInfo(await fetchInfo(binding));
+                  toast({ message: 'The shared copy is up to date.', tone: 'success' });
+                })
+              : void dialogs.shareHistory(entryId)
+          }
         >
-          Who changed what
+          {info.file ? 'Update the shared copy' : 'Who changed what'}
         </button>
         <button
           type="button"

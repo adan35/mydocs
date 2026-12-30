@@ -118,6 +118,48 @@ const d = join(id, { token: bob });
 await synced(d);
 assert.equal(d.text.toString(), '>> hello world', 'state survives');
 
+// Files: editors upload, anyone with access downloads, limits hold, and deleting frees them.
+const file = (path, { token, body } = {}) =>
+  fetch(`${BASE}/api/shares/${path}`, {
+    method: body ? 'PUT' : 'GET',
+    headers: token ? { authorization: `Bearer ${token}` } : {},
+    body,
+  });
+const pic = `${id}/file?name=${encodeURIComponent('../img/a b.png')}`;
+assert.equal((await file(pic, { token: carol, body: 'x' })).status, 403, 'stranger cannot upload');
+assert.equal((await file(`${pic}&k=${linkKey}`, { token: carol, body: 'x' })).status, 403);
+assert.equal((await file(pic, { token: bob, body: 'png bytes' })).status, 200, 'editor uploads');
+assert.equal((await file(pic, {})).status, 401);
+const got = await file(`${pic}&k=${linkKey}`);
+assert.equal(await got.text(), 'png bytes', 'link viewer downloads');
+assert.equal(got.headers.get('content-type'), 'application/octet-stream');
+const mb = (n) => new Uint8Array(n * 1024 * 1024);
+assert.equal((await file(pic, { token: bob, body: mb(11) })).status, 413, '10 MB a file');
+const many = await call('/api/shares', { token: carol, body: { name: 'Many.md', text: '' } });
+const up = (n, body) => file(`${many.body.id}/file?name=${n}.png`, { token: carol, body });
+for (let i = 0; i < 9; i++) assert.equal((await up(i, mb(10))).status, 200);
+const race = await Promise.all([up('x', mb(6)), up('y', mb(6))]);
+assert.deepEqual(race.map((r) => r.status).sort(), [200, 507], '100 MB a person, even at once');
+assert.equal((await up(0, 'small')).status, 200, 'replacing a file counts only the difference');
+await call(`/api/shares/${many.body.id}`, { token: carol, method: 'DELETE' });
+const again = await call('/api/shares', {
+  token: carol,
+  body: { name: 'A.pdf', text: '', file: true },
+});
+const whole = `${again.body.id}/file?name=file`;
+for (let i = 0; i < 9; i++)
+  assert.equal(
+    (await file(`${again.body.id}/file?name=${i}`, { token: carol, body: mb(10) })).status,
+    200,
+    'deleting a share frees its space',
+  );
+await call(`/api/shares/${again.body.id}/settings`, {
+  token: carol,
+  body: { addMember: { email: bobEmail, role: 'edit' } },
+});
+assert.equal((await file(whole, { token: bob, body: 'x' })).status, 403, 'only the owner replaces');
+await call(`/api/shares/${again.body.id}`, { token: carol, method: 'DELETE' });
+
 // Revoking the link closes the viewer; stopping sharing closes everyone.
 const c2 = join(id, { k: linkKey });
 await synced(c2);

@@ -18,6 +18,7 @@ import { createLinkedDocument, openEntry } from '@/app/actions';
 import { sectionOf, wikiAnchor } from '@/domain/outline';
 import { stripFrontMatter } from '@/domain/frontmatter';
 import { baseName, isMarkdownName } from '@/domain/names';
+import { sharedImage, useShares } from '@/app/share';
 import { resolveMarkdownLink } from '@/app/workspace';
 import { resolveWikiTarget } from '@/app/wiki';
 import { editorActions } from '@/app/editor-store';
@@ -78,6 +79,7 @@ export function Preview({
   ref,
 }: Props) {
   const root = useRef<HTMLDivElement>(null);
+  const pictures = useShares((s) => s.bindings[docId]?.images);
   // While editing in place the preview must follow every change at once (the caret lives in it).
   const deferredText = useDeferredValue(text);
   const deferred = rich ? text : deferredText;
@@ -144,10 +146,12 @@ export function Preview({
       if (isExternalHref(src) || src.startsWith('data:') || src.startsWith('blob:')) continue;
       img.dataset.src = src;
       const wiki = img.dataset.wiki;
-      const dir = tree.dirOf(sourceDoc(img, docId));
-      const target = wiki
-        ? resolveWikiTarget(tree, wiki, dir)
-        : resolveMarkdownLink(tree, dir, safeDecode(src.split('#')[0]!.split('?')[0]!));
+      const from = sourceDoc(img, docId);
+      const dir = tree.dirOf(from);
+      const path = wiki ?? safeDecode(src.split('#')[0]!.split('?')[0]!);
+      const target =
+        sharedImage(from, path) ??
+        (wiki ? resolveWikiTarget(tree, wiki, dir) : resolveMarkdownLink(tree, dir, path));
       if (!img.src.startsWith('blob:')) img.removeAttribute('src');
       if (!target) {
         markMissing(img, src);
@@ -155,8 +159,11 @@ export function Preview({
       }
       void imageUrlFor(target.id).then((url) => {
         if (cancelled) return;
-        if (url) img.src = url;
-        else markMissing(img, src);
+        if (!url) return markMissing(img, src);
+        img.src = url;
+        // A shared picture can arrive after the text that shows it.
+        img.classList.remove('img-missing');
+        img.alt = img.dataset.alt ?? img.alt;
       });
     }
     for (const block of el.querySelectorAll<HTMLElement>('.code-block')) {
@@ -183,7 +190,7 @@ export function Preview({
     return () => {
       cancelled = true;
     };
-  }, [rendered, tree, docId, theme]);
+  }, [rendered, tree, docId, theme, pictures]);
 
   // Table row height (Default, Normal, Medium, Full). Cells edited in place show in full.
   useLayoutEffect(() => {
