@@ -416,3 +416,65 @@ test('a folder is shared with a team, and leaving the team ends access', async (
   await expect(noah.getByRole('button', { name: 'Open Budget.md' })).toBeVisible();
   await expect(noah.getByRole('button', { name: 'Open Plan.md' })).toHaveCount(0);
 });
+
+test('people stay listed through a slow background tab and a dropped connection', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const uma = await signedIn(browser, 'uma');
+  let drop = () => {};
+  await uma.routeWebSocket(/\/ws\//, (ws) => {
+    ws.connectToServer();
+    drop = () => void ws.close();
+  });
+  await freshApp(uma);
+  await uma.getByRole('button', { name: 'Share', exact: true }).click();
+  const dialog = uma.getByRole('dialog', { name: 'Share' });
+  await dialog.getByRole('button', { name: 'Share this document' }).click();
+  await dialog.getByLabel('Link access').selectOption('edit');
+  await expect(dialog.getByLabel('Share link')).toHaveValue(/k=/);
+  const link = await dialog.getByLabel('Share link').inputValue();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  const vic = await signedIn(browser, 'vic');
+  await vic.addInitScript(() => {
+    const real = window.setInterval.bind(window);
+    window.setInterval = ((fn: () => void, ms: number) =>
+      real(() => document.title !== 'slow' && fn(), ms)) as typeof window.setInterval;
+  });
+  await vic.goto(link);
+  await vic.getByRole('button', { name: 'Open in My Doc' }).click();
+  const both = uma.getByRole('button', { name: 'Live · 2' });
+  await expect(both).toBeVisible();
+  const vicSees = vic.getByRole('button', { name: 'Live · 2' });
+
+  // Back within moments of reconnecting, for both of them.
+  for (let i = 0; i < 3; i++) {
+    drop();
+    await expect(both).toBeHidden();
+    await expect(both).toBeVisible({ timeout: 2000 });
+    await expect(vicSees).toBeVisible({ timeout: 2000 });
+  }
+
+  // A browser nearly stops the timers of a tab in the background. Others are dropped after 30
+  // seconds of silence.
+  await vic.evaluate(() =>
+    Object.defineProperty(document, 'title', { get: () => 'slow', set: () => {} }),
+  );
+  const seen = await uma.evaluate(async () => {
+    const labels = new Set<string>();
+    const look = () => {
+      for (const pill of document.querySelectorAll('.status-pill'))
+        if (pill.textContent?.includes('Live')) labels.add(pill.textContent.trim());
+    };
+    new MutationObserver(look).observe(document.body, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+    });
+    look();
+    await new Promise((r) => setTimeout(r, 45_000));
+    return [...labels];
+  });
+  expect(seen).toEqual(['Live · 2']);
+});
