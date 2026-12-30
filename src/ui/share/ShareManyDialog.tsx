@@ -9,6 +9,7 @@ import {
   shareWithTeam,
   stopSharingAll,
   uploadBytes,
+  useTeams,
   type ShareItem,
   type Team,
 } from '@/app/teams';
@@ -42,6 +43,8 @@ export function ShareManyDialog({ entryIds, onClose }: { entryIds: EntryId[]; on
   const first = tree?.get(entryIds[0]!);
   const name = entryIds.length === 1 && first ? first.name : documents(items.length);
   const bytes = uploadBytes(items);
+  // Looked up again, because the team may have been edited since.
+  const mailTo = useTeams((s) => s.teams)?.find((t) => t.id === result?.team?.id)?.members;
 
   const run = async (
     verb: string,
@@ -133,13 +136,13 @@ export function ShareManyDialog({ entryIds, onClose }: { entryIds: EntryId[]; on
         {result && (
           <div role="status" className="text-[14px] text-ink">
             {result.text}
-            {result.team && (
+            {mailTo && (
               <a
                 className="btn btn-primary mt-3 flex w-fit max-w-full"
                 href={composeUrl({
-                  to: result.team.members,
+                  to: mailTo,
                   subject: `${name} (shared with you)`,
-                  body: `I shared "${name}" with you. Open "Shared with me" here:\n${location.origin}${location.pathname}#/shared\n\nSign in with the Google account this email was sent to.`,
+                  body: `I shared "${name}" with you. Open it here:\n${location.origin}${location.pathname}#/shared\n\nSign in with the Google account this email was sent to.`,
                   from: user.email,
                   phone,
                 })}
@@ -148,7 +151,7 @@ export function ShareManyDialog({ entryIds, onClose }: { entryIds: EntryId[]; on
               >
                 <Mail size={16} aria-hidden />
                 <span className="truncate">
-                  Email {result.team.name} {phone ? '' : 'in Gmail'}
+                  Send the link to {mailTo.length} {mailTo.length === 1 ? 'person' : 'people'}
                 </span>
               </a>
             )}
@@ -189,7 +192,10 @@ export function ShareManyDialog({ entryIds, onClose }: { entryIds: EntryId[]; on
                 );
             }}
           >
-            Stop sharing {shared.length === items.length ? 'all' : documents(shared.length)}
+            Stop sharing{' '}
+            {first?.kind === 'folder' && entryIds.length === 1 && shared.length === items.length
+              ? 'this folder'
+              : documents(shared.length)}
           </button>
         )}
       </div>

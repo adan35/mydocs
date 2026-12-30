@@ -168,7 +168,7 @@ export function Sidebar({ onClose, drawer }: { onClose?: () => void; drawer?: bo
           {cloudAvailable && (
             <NavItem
               icon={<Users size={16} />}
-              label="Shared with me"
+              label="Shared"
               route={{ name: 'shared' }}
               current={route.name === 'shared'}
             />

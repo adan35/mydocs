@@ -23,7 +23,8 @@ import { dueLabel, dueTone, openDueMenu } from './due';
 import { navigate, type TableMode } from '@/app/router';
 import { FileIcon } from '../components/FileIcon';
 import { BoardView, type BoardColumn } from './BoardView';
-import { Filter, onListKey } from './TasksView';
+import { Filter } from '../components/Filter';
+import { onListKey } from './TasksView';
 import './table-tasks.css';
 
 const COLUMNS = [

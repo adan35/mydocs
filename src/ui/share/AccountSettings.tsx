@@ -49,7 +49,7 @@ export function AccountSection() {
               Manage
             </button>
           </Row>
-          <Row label="Shared with me" hint="Documents other people shared with you.">
+          <Row label="Shared" hint="Documents other people shared with you.">
             <button
               type="button"
               className="btn btn-secondary"

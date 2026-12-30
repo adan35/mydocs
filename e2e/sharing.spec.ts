@@ -298,16 +298,22 @@ test('a folder is shared with a team, and leaving the team ends access', async (
   await form.getByLabel('Name').fill('Marketing');
   await form.getByLabel('People').fill(`${emails.get(mia)}\n${emails.get(noah)}`);
   await form.getByRole('button', { name: 'Create team' }).click();
-  await expect(dialog.getByLabel('Team', { exact: true })).toContainText('Marketing (2)');
+  await expect(dialog.getByLabel('Team', { exact: true })).toContainText('Marketing · 2 people');
   await dialog.getByRole('button', { name: 'Share', exact: true }).click();
   await expect(dialog.getByText('Shared 2 documents with Marketing.')).toBeVisible();
   const mail = new URL(
-    (await dialog.getByRole('link', { name: 'Email Marketing in Gmail' }).getAttribute('href'))!,
+    (await dialog.getByRole('link', { name: 'Send the link to 2 people' }).getAttribute('href'))!,
   );
   expect(mail.searchParams.get('bcc')).toBe(`${emails.get(mia)},${emails.get(noah)}`);
 
   await mia.goto('/#/shared');
   await expect(mia.getByRole('heading', { name: /^Launch/ })).toBeVisible();
+  await mia.getByLabel('Search shared documents').fill('money');
+  await expect(mia.getByText('1 of 2')).toBeVisible();
+  await expect(mia.getByRole('button', { name: 'Open Plan.md' })).toHaveCount(0);
+  await mia.getByLabel('Access').selectOption('view');
+  await expect(mia.getByText('Nothing here matches your search or filters.')).toBeVisible();
+  await mia.getByRole('button', { name: 'Clear' }).click();
   await mia.getByRole('button', { name: 'Open Plan.md' }).click();
   await mode(mia, 'Source');
   await expect(mia.locator('.cm-content')).toContainText('Plan text');
@@ -331,9 +337,9 @@ test('a folder is shared with a team, and leaving the team ends access', async (
   await lead.getByRole('treeitem', { name: 'Plan.md' }).click();
   await lead.getByRole('button', { name: /^Live/ }).click();
   const one = lead.getByRole('dialog', { name: 'Share', exact: true });
-  await expect(one.getByText('Marketing · 1 person')).toBeVisible();
+  await expect(one.getByRole('listitem').filter({ hasText: 'Marketing' })).toBeVisible();
   await one.getByRole('button', { name: 'Remove Marketing' }).click();
-  await expect(one.getByText('Marketing · 1 person')).toBeHidden();
+  await expect(one.getByRole('listitem').filter({ hasText: 'Marketing' })).toBeHidden();
   await noah.goto('/#/shared');
   await expect(noah.getByRole('button', { name: 'Open Budget.md' })).toBeVisible();
   await expect(noah.getByRole('button', { name: 'Open Plan.md' })).toHaveCount(0);

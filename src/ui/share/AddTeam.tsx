@@ -53,14 +53,14 @@ export function AddTeam({
   return (
     <div className="flex flex-wrap gap-2">
       <select
-        className="input w-auto min-w-0 flex-1"
+        className="input w-full"
         aria-label="Team"
         value={team.id}
         onChange={(e) => setPicked(e.target.value)}
       >
         {teams.map((t) => (
           <option key={t.id} value={t.id}>
-            {t.name} ({t.members.length})
+            {t.name} · {t.members.length} {t.members.length === 1 ? 'person' : 'people'}
           </option>
         ))}
       </select>

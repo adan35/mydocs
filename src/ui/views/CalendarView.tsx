@@ -18,7 +18,8 @@ import { Page } from '../components/Page';
 import { DocPeek, usePeek } from './DocPeek';
 import { atNoon, dueLabel, openDueMenu } from './due';
 import { tone } from './TableView';
-import { Filter, TASK_DRAG } from './TasksView';
+import { Filter } from '../components/Filter';
+import { TASK_DRAG } from './TasksView';
 import './table-tasks.css';
 
 /** Items shown in a day before "+3 more". */
