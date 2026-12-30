@@ -219,6 +219,16 @@ assert.equal(
 );
 assert.equal((await save(carol, { name: 'Mine', members: [carolEmail] })).status, 404);
 assert.deepEqual((await call('/api/teams', { token: carol })).body, [], 'teams are private');
+// The folder's name is for the team, not for someone who only has the link.
+const pub = await call(`/api/shares/${docs[0]}/settings`, {
+  token: alice,
+  body: { linkRole: 'view' },
+});
+const byLink = await call(`/api/shares/${docs[0]}?k=${pub.body.linkKey}`, {});
+assert.equal(byLink.body.role, 'view');
+assert.equal(byLink.body.folder, undefined);
+assert.equal((await call(`/api/shares/${docs[0]}`, { token: bob })).body.folder, 'Plans');
+await call(`/api/shares/${docs[0]}/settings`, { token: alice, body: { linkRole: 'off' } });
 // Swapping Bob for Carol closes Bob's open document at once.
 const bobLive = join(docs[0], { token: bob });
 await synced(bobLive);

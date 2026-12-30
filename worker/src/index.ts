@@ -121,7 +121,7 @@ async function recheck(env: Env, user: SessionUser, shares: string[]) {
   if (done.some((d) => d.status === 'rejected' || (!d.value.ok && d.value.status !== 404)))
     throw new HttpError(
       502,
-      'The team was changed, but someone removed may keep a document that is open right now until they close it.',
+      'The team was changed, but someone removed may keep a document that is open right now until they close it. Saving the team again checks once more.',
     );
 }
 
@@ -191,7 +191,6 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
       id: string;
       name: string;
       members: string[];
-      removed: string[];
       shares: string[];
     };
     const joined = await Promise.allSettled(
@@ -201,7 +200,8 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
       const j = joined[i]!;
       return j.status === 'rejected' || !j.value.ok;
     });
-    if (t.removed.length) await recheck(env, u, t.shares);
+    // Every time, not only when someone left, so saving again finishes a check that failed.
+    await recheck(env, u, t.shares);
     if (missed.length)
       throw new HttpError(
         502,
@@ -235,8 +235,7 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
   if (match && m === 'DELETE') {
     const u = need(user);
     const res = await userState(env, u.email, '/teams/delete', { id: match[1] });
-    const t = (await res.json()) as { removed: string[]; shares: string[] };
-    if (t.removed.length) await recheck(env, u, t.shares);
+    await recheck(env, u, ((await res.json()) as { shares: string[] }).shares);
     return reply({ ok: true });
   }
 

@@ -169,7 +169,8 @@ export class Room implements DurableObject {
 
     const meta = this.meta;
     if (!meta) return json({ error: 'Not found' }, 404);
-    const role = resolveRole(meta, email, key, await this.teamsOf(email));
+    const inTeams = await this.teamsOf(email);
+    const role = resolveRole(meta, email, key, inTeams);
 
     if (url.pathname === '/ws') {
       if (req.headers.get('upgrade') !== 'websocket')
@@ -226,7 +227,7 @@ export class Room implements DurableObject {
           { error: email ? 'No access' : 'Sign in to open this document' },
           email ? 403 : 401,
         );
-      return json(await this.info(role));
+      return json(await this.info(role, inTeams));
     }
 
     if (role !== 'owner') return json({ error: 'Only the owner can do that' }, 403);
@@ -401,7 +402,6 @@ export class Room implements DurableObject {
       ...extra,
       name: this.meta?.name,
       ownerName: this.meta?.ownerName,
-      folder: this.meta?.folder,
     });
   }
 
@@ -429,8 +429,10 @@ export class Room implements DurableObject {
       .map((t) => ({ id: t.id, name: t.name, members: t.members, role: m.teams![t.id]! }));
   }
 
-  private async info(role: Role) {
+  private async info(role: Role, inTeams: string[] = []) {
     const m = this.meta!;
+    // The folder's name was meant for the team, not for everyone with a link.
+    const team = role === 'owner' || inTeams.some((id) => m.teams?.[id]);
     return {
       name: m.name,
       owner: { name: m.ownerName, email: m.ownerEmail },
@@ -438,7 +440,7 @@ export class Room implements DurableObject {
       linkRole: m.linkRole,
       file: !!m.file,
       files: this.files,
-      ...(m.folder ? { folder: m.folder } : {}),
+      ...(m.folder && team ? { folder: m.folder } : {}),
       ...(role === 'owner'
         ? { linkKey: m.linkKey, members: m.members, teams: await this.teams() }
         : {}),
@@ -628,15 +630,18 @@ export class Room implements DurableObject {
   /** After the access list changed: close connections that lost access or changed role. */
   private async reauthorize() {
     const emails = [...new Set([...this.conns.values()].flatMap((c) => c.email ?? []))];
-    const teams = await this.teamsOfAll(emails);
+    // Unknown: whoever has access only through a team reconnects, and is asked about then.
+    const teams = await this.teamsOfAll(emails).catch(() => null);
     for (const [ws, c] of this.conns) {
-      const inTeams = c.email ? teams[c.email] : undefined;
+      // Connected while the teams were looked up, so just checked.
+      if (c.email && !emails.includes(c.email)) continue;
+      const inTeams = c.email ? teams?.[c.email] : undefined;
       const role = this.meta ? resolveRole(this.meta, c.email, c.key, inTeams) : null;
-      if (!role) ws.close(4403, 'Access removed');
-      else if (role !== c.role) {
-        c.role = role;
-        ws.close(4000, 'Permissions changed');
-      }
+      if (role === c.role) continue;
+      c.role = role ?? 'view';
+      if (!teams) ws.close(1011, 'Check access again');
+      else if (!role) ws.close(4403, 'Access removed');
+      else ws.close(4000, 'Permissions changed');
     }
   }
 }

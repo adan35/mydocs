@@ -89,12 +89,19 @@ export const shareWithTeam = (
   each(
     items,
     async ({ entry, folder }) => {
-      const b = useShares.getState().bindings[entry.id] ?? (await startSharing(entry.id));
-      await updateSharing(b.id, {
-        folder,
-        // Whole files are copies: nobody but the owner changes them.
-        addTeam: { id: team, role: b.file ? 'view' : role },
-      });
+      const existing = useShares.getState().bindings[entry.id];
+      const b = existing ?? (await startSharing(entry.id));
+      try {
+        await updateSharing(b.id, {
+          folder,
+          // Whole files are copies: nobody but the owner changes them.
+          addTeam: { id: team, role: b.file ? 'view' : role },
+        });
+      } catch (e) {
+        // Nobody can open it, so don't leave a copy online.
+        if (!existing) await stopSharing(entry.id).catch(() => {});
+        throw e;
+      }
     },
     onDone,
     signal,
