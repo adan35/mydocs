@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { rewriteLinks } from '@/domain/links';
 import { compareNames, sanitizeName } from '@/domain/names';
 import { relativePath, resolvePath } from '@/domain/paths';
-import { BACKLOG_FOLDER, PROJECT_FILE, PROJECT_STARTER, SHARED_FOLDER } from '@/domain/projects';
+import { BACKLOG_FOLDER, PROJECT_FILE, PROJECT_STARTER } from '@/domain/projects';
 import { SPRINTS_FILE, SPRINTS_STARTER } from '@/domain/sprints';
 import { cutTask, insertBlock, insertTask, type Task } from '@/domain/tasks';
 import type { Entry, EntryId } from '@/domain/types';
@@ -46,7 +46,8 @@ export function teamFolder(): Entry | undefined {
   const list = sprintList();
   const folder = list ? tree.parentOf(list.id) : undefined;
   // Someone else's folders are theirs to arrange.
-  return folder && !tree.pathOf(folder.id).startsWith(SHARED_FOLDER) ? folder : undefined;
+  const role = list && useShares.getState().bindings[list.id]?.role;
+  return !role || role === 'owner' ? folder : undefined;
 }
 
 /** Asks for the team's name the first time, and gives it a folder with the list of sprints in it. */
