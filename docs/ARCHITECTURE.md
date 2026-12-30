@@ -29,6 +29,7 @@ Pure functions with unit tests in `domain.test.ts`.
 | `templates.ts`     | Document templates.                                                                                               |
 | `diff.ts`          | Line diff for version history.                                                                                    |
 | `tasks.ts`         | Finds task lines and their due dates, edits one line, word counts.                                                |
+| `projects.ts`      | What makes a folder a project (`mydocs: project`), and the team / sprint / project layout.                        |
 | `sprints.ts`       | The list of sprints as a table in `Sprints.md`, and which sprint is current.                                      |
 | `properties.ts`    | Reads `status` and `due` from front matter and changes one key in place.                                          |
 | `table.ts`         | GFM table parsing, editing operations and padded serializing for the table editor.                                |
@@ -72,6 +73,7 @@ A future store (real folders on disk, or a server) only has to implement these t
 
 - `KnowledgeIndex` (`knowledge.ts`): tags, links, tasks and status/due per document, backlinks, broken links. Nothing here is stored; it is rebuilt from the files on open.
 - `doc-edits.ts`: the rows of the Table and Tasks pages, and their edits. An open document changes through its editor, a closed one in the workspace, and each change has an undo that only applies while its lines are still there.
+- `projects.ts`: makes the team / sprint / project folders and moves task lines between them. The tag on the line decides the sprint; the folder only follows it. A line is added to its new document before it is taken out of the old one.
 - `planning.ts`: sprints and the backlog, derived from the tasks' `#sprint/N` tags and `Sprints.md`. (`sprint.ts` is the writing timer.)
 - `SearchIndex` (`search.ts`): MiniSearch over name, aliases, path, tags, headings and content. `domain/words.ts` splits documents and queries the same way (accents folded, pairs of characters for scripts without spaces). A query first matches exact words, prefixes and word forms, re-ranked by whether the words stand together; only when that finds little are typos added below, marked `close`. Queries go through `parseQuery`; operators filter the ranked results (or, with no free text, list matching documents newest first).
 - `FileTexts` (`file-texts.ts`): the words inside PDF and Office files. After the indexes are built it reads files one at a time, newest first: Office formats in a second converter worker (`lib/file-text.ts`), PDFs with pdf.js (`lib/pdf-text.ts`). The text is kept under `text:<id>` in the workspace's `meta` store, so each file is read once; it is a cache and is deleted with the file. A form feed separates pages, slides and sheets, which is how a hit knows its place.

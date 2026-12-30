@@ -11,6 +11,8 @@ export interface DocProps {
   archived: boolean;
   /** The emoji shown in place of the file icon, or ''. */
   icon: string;
+  /** `mydocs: project`: this document makes its folder a project. */
+  project: boolean;
   /** False when the front matter can't be read, so an edit could damage it. */
   editable: boolean;
 }
@@ -39,7 +41,7 @@ const asText = (v: unknown): string =>
       : '';
 
 export function readProps(src: string): DocProps {
-  const none = { status: '', due: '', archived: false, icon: '' };
+  const none = { status: '', due: '', archived: false, icon: '', project: false };
   if (splitFrontMatter(src).raw === null) return { ...none, editable: true };
   const fm = parseFrontMatter(src);
   // An empty block (only comments) parses to nothing, but is still safe to add to.
@@ -54,6 +56,7 @@ export function readProps(src: string): DocProps {
     due: asDate(due) ?? due,
     archived: fm.archived === true,
     icon: asEmoji(value('icon')),
+    project: fm.mydocs === 'project',
     editable: true,
   };
 }

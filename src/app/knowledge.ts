@@ -8,6 +8,7 @@ import { resolveMarkdownLink, resolveWikiLink, wikiCandidates } from './workspac
 import { extractAliases } from '@/domain/frontmatter';
 import { extractTasks, SPRINT_TAG, type Task } from '@/domain/tasks';
 import { readSprints, type Sprint } from '@/domain/sprints';
+import { SHARED_FOLDER } from '@/domain/projects';
 import { readProps, type DocProps } from '@/domain/properties';
 
 interface DocFacts {
@@ -127,6 +128,20 @@ export class KnowledgeIndex {
       if (sprints && !tree.isTrashed(id) && (!found || at < found.at)) found = { id, sprints, at };
     }
     return found;
+  }
+
+  /** The folders that are projects, each with the document that lists its tasks. */
+  projects(tree: Tree): Map<EntryId, EntryId> {
+    const out = new Map<EntryId, EntryId>();
+    for (const [id, { props }] of this.facts) {
+      if (!props.project || props.archived || tree.isTrashed(id)) continue;
+      const folder = tree.parentOf(id);
+      // What others share arrives here; the folder as a whole is not one project.
+      if (!folder || (!folder.parentId && folder.name === SHARED_FOLDER)) continue;
+      const other = tree.get(out.get(folder.id));
+      if (!other || tree.get(id)!.createdAt < other.createdAt) out.set(folder.id, id);
+    }
+    return out;
   }
 
   /** Status and due date, from the document's front matter. */

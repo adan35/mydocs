@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { EntryId } from '@/domain/types';
 import { extractLinks } from '@/domain/links';
 import { fileTypeOf, sanitizeName } from '@/domain/names';
+import { SHARED_FOLDER } from '@/domain/projects';
 import { ws, useApp } from './app-store';
 import { api, ApiError } from './cloud';
 import { editorActions } from './editor-store';
@@ -301,7 +302,7 @@ export async function openShared(id: string, key?: string) {
     return existing[0];
   }
   const info = await fetchInfo({ id, key, role: 'view' });
-  let folder = await ws().ensureFolder(null, 'Shared with me');
+  let folder = await ws().ensureFolder(null, SHARED_FOLDER);
   // Someone else wrote this path, so each part is cleaned and the depth is limited.
   for (const part of (info.folder ?? '').split('/').filter(Boolean).slice(0, 20))
     folder = await ws().ensureFolder(folder.id, sanitizeName(part, 'Folder'));

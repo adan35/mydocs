@@ -558,6 +558,18 @@ html[data-palette='chonkpop'] .day[aria-pressed='true'] {
     width: 5px;
     height: 5px;
   }
+  .quick-add {
+    flex-wrap: wrap;
+    gap: 0 8px;
+    height: auto;
+  }
+  .quick-add input {
+    flex-basis: calc(100% - 40px);
+    height: 48px;
+  }
+  .quick-add .due-btn {
+    height: 44px;
+  }
   .quick-add input {
     font-size: 16px;
   }
@@ -572,6 +584,9 @@ html[data-palette='chonkpop'] .day[aria-pressed='true'] {
     flex: 0 1 auto;
     height: 44px;
     margin: -10px 0 0 40px;
+  }
+  .task-options {
+    margin-top: -10px;
   }
   .task-due {
     height: 44px;
@@ -789,6 +804,12 @@ html[data-palette='chonkpop'] .peek {
 }
 
 /* --- sprints --- */
+.project-pick,
+.quick-project {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 200px;
+}
 .sprint-bar {
   display: flex;
   flex-wrap: wrap;

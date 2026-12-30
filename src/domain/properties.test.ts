@@ -20,6 +20,7 @@ describe('document properties', () => {
       status: 'Waiting',
       due: '2026-12-30',
       icon: '',
+      project: false,
       archived: false,
       editable: true,
     });
@@ -27,6 +28,7 @@ describe('document properties', () => {
       status: '',
       due: '',
       icon: '',
+      project: false,
       archived: false,
       editable: true,
     });

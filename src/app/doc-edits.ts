@@ -4,22 +4,21 @@ import { baseName } from '@/domain/names';
 import { setProperty } from '@/domain/properties';
 import { addTag, normalizeTag, removeTag } from '@/domain/tags';
 import {
+  cutTask,
   editTask,
-  insertTask,
-  locateTask,
   repeatOf,
+  taskWords,
   tickTask as tick,
-  tickTaskAt,
-  toggleTaskAt,
+  uncutTask,
   withDue,
   withRepeat,
-  withSprint,
+  withWords,
   type Task,
-  type TaskState,
 } from '@/domain/tasks';
 import { isoDate } from '@/domain/templates';
-import { ensureDailyNote, openEntry, templatesFolder } from './actions';
+import { openEntry, templatesFolder } from './actions';
 import { session, useApp, ws } from './app-store';
+import { dialogs } from './dialog-store';
 import { docModel } from './doc-model';
 import { editorActions } from './editor-store';
 import { useShares } from './share';
@@ -33,7 +32,12 @@ import { toast, toastError } from './toast-store';
 export interface DocTask extends Task {
   key: string;
   docId: EntryId;
+  /** Its document, or the project when that document is the project's list of tasks. */
   docName: string;
+  /** Name of the project it belongs to: the nearest folder that is one. */
+  project?: string;
+  /** Its document is a list of the project's tasks, not a text that has tasks in it. */
+  listed?: boolean;
 }
 
 let cache: { of: unknown[]; tasks: DocTask[] } | null = null;
@@ -42,14 +46,27 @@ function readTasks(): DocTask[] {
   const { tree } = ws();
   const { knowledge } = session();
   const templates = templatesFolder()?.id;
+  const projects = knowledge.projects(tree);
   const out: DocTask[] = [];
   for (const id of knowledge.documents()) {
     const tasks = knowledge.tasksOf(id);
     if (!tasks.length || tree.isTrashed(id) || knowledge.propsOf(id)?.archived) continue;
     // A template's checkboxes are for the documents made from it.
     if (templates && tree.isWithin(id, templates)) continue;
-    const docName = baseName(tree.get(id)?.name ?? '');
-    for (const t of tasks) out.push({ ...t, docId: id, docName, key: `${id}:${t.line}` });
+    const project = projects.size
+      ? tree.ancestors(id).findLast((f) => projects.has(f.id))
+      : undefined;
+    const listed = !!project && projects.get(project.id) === id;
+    const docName = listed ? project.name : baseName(tree.get(id)?.name ?? '');
+    for (const t of tasks)
+      out.push({
+        ...t,
+        docId: id,
+        docName,
+        project: project?.name,
+        listed,
+        key: `${id}:${t.line}`,
+      });
   }
   return out;
 }
@@ -211,9 +228,9 @@ export async function editWithUndo(
   return true;
 }
 
-const pending = new Set<string>();
+export const pending = new Set<string>();
 /** One edit per task at a time: a second click still has the line as it was before the first. */
-async function once(t: DocTask, edit: () => Promise<boolean>): Promise<boolean> {
+export async function once(t: DocTask, edit: () => Promise<boolean>): Promise<boolean> {
   if (pending.has(t.key)) return false;
   pending.add(t.key);
   try {
@@ -263,69 +280,47 @@ export const setTaskRepeat = (t: DocTask, repeat: string) =>
     ),
   );
 
-export interface Plan {
-  /** 0 is the backlog. */
-  sprint: number;
-  state?: TaskState;
-  done?: boolean;
+/** Asks for a task's new words. Its dates and sprint are not part of them, so they stay. */
+export async function renameTask(t: DocTask) {
+  const { words } = taskWords(t.raw);
+  const next = await dialogs.prompt({
+    title: 'Edit task',
+    label: 'Task',
+    initial: words,
+    confirmLabel: 'Save',
+    validate: (v) => (v.trim() ? null : 'Type what the task is.'),
+  });
+  if (next && next !== words)
+    await once(t, () =>
+      editWithUndo(t.docId, 'Task changed', (text) => editTask(text, t, (r) => withWords(r, next))),
+    );
 }
 
-/**
- * Plans tasks in a sprint, with one change per document. Resolves with one undo for them all,
- * or null when nothing changed.
- */
-export async function planTasks(
-  tasks: DocTask[],
-  to: Plan,
-  message?: string,
-): Promise<(() => Promise<void>) | null> {
-  const todo = tasks.filter((t) => !pending.has(t.key));
-  if (!todo.length) return null;
-  const byDoc = new Map<EntryId, DocTask[]>();
-  for (const t of todo) {
-    pending.add(t.key);
-    byDoc.set(t.docId, [...(byDoc.get(t.docId) ?? []), t]);
-  }
-  const undos: (() => Promise<boolean>)[] = [];
-  try {
-    for (const [id, list] of byDoc) {
-      // From the last line up: a repeating task adds a line below itself.
-      list.sort((a, b) => b.line - a.line);
-      const undo = await editDoc(id, (text) => {
-        let out = text;
-        let found = false;
-        for (const t of list) {
-          const lines = out.split('\n');
-          const at = locateTask(lines, t);
-          if (at < 0) continue;
-          found = true;
-          lines[at] = withSprint(lines[at]!, to.sprint, to.state ?? t.state);
-          out = lines.join('\n');
-          const done = to.done ?? t.done;
-          if (done !== t.done) out = done ? tickTaskAt(out, at, isoDate()) : toggleTaskAt(out, at);
-        }
-        return found ? out : null;
-      });
-      if (undo) undos.push(undo);
+/** Deletes a task with what is indented below it. Undo also works after the document has changed. */
+export const deleteTask = (t: DocTask) =>
+  once(t, async () => {
+    let cut: ReturnType<typeof cutTask> = null;
+    if (!(await editorActions.saveBeforeAction([t.docId]))) return false;
+    try {
+      // Undo is only offered for a while; the document's history has the task after that.
+      await ws().nameVersion(t.docId, '');
+    } catch (err) {
+      toastError('Unable to delete the task.', err);
+      return false;
     }
-  } finally {
-    for (const t of todo) pending.delete(t.key);
-  }
-  if (!undos.length) return null;
-  const undoAll = async () => {
-    for (const undo of undos) await undo();
-  };
-  if (message)
+    if (!(await editDoc(t.docId, (text) => (cut = cutTask(text, t))?.rest ?? null))) return false;
+    const gone = cut!;
     toast({
-      message,
+      message: `Deleted “${t.title.length > 60 ? `${t.title.slice(0, 60)}…` : t.title}”`,
       tone: 'success',
+      duration: 15000,
       action: {
         label: 'Undo',
-        run: () => void undoAll(),
+        run: () => void editDoc(t.docId, (text) => uncutTask(text, gone)),
       },
     });
-  return undoAll;
-}
+    return true;
+  });
 
 export const setDocProperty = (
   row: Pick<DocRow, 'id'>,
@@ -354,22 +349,4 @@ export function toggleDocTag(row: Pick<DocRow, 'id' | 'tags'>, input: string) {
     undefined,
     FRONT_MATTER,
   );
-}
-
-/** Adds a task to today's daily note, creating the note if needed. */
-export async function addTask(
-  text: string,
-  due: string,
-  repeat = '',
-  sprint = 0,
-): Promise<boolean> {
-  try {
-    const { entry } = await ensureDailyNote();
-    return await editWithUndo(entry.id, "Added to today's note", (src) =>
-      insertTask(src, text, due, repeat, sprint),
-    );
-  } catch (err) {
-    toastError("Unable to add the task to today's note.", err);
-    return false;
-  }
 }

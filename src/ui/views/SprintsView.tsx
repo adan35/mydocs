@@ -2,15 +2,27 @@ import { useDeferredValue, useState, type CSSProperties, type ReactNode } from '
 import {
   ChevronDown,
   FileText,
+  FolderKanban,
   Layers,
   MoreHorizontal,
   Plus,
   Repeat2,
   SquareKanban,
 } from 'lucide-react';
-import { planTasks, setTaskDue, type DocTask, type Plan } from '@/app/doc-edits';
+import { setTaskDue, type DocTask } from '@/app/doc-edits';
 import { dialogs } from '@/app/dialog-store';
-import { deleteSprint, finishSprint, saveSprint, usePlanning, type Planning } from '@/app/planning';
+import {
+  deleteSprint,
+  finishSprint,
+  planTasks,
+  renameSprint,
+  reopenSprint,
+  saveSprint,
+  usePlanning,
+  type Plan,
+  type Planning,
+} from '@/app/planning';
+import { sameProject, useProjects } from '@/app/projects';
 import { navigate } from '@/app/router';
 import { currentSprint, LENGTHS, sprintEnd, type Sprint } from '@/domain/sprints';
 import { addDays } from '@/domain/repeat';
@@ -20,7 +32,8 @@ import { openMenuAt, type MenuEntry } from '../components/Menu';
 import { EmptyState, Page } from '../components/Page';
 import { BoardColumns } from './BoardView';
 import { DocPeek, usePeek } from './DocPeek';
-import { atNoon, daysTo, dueLabel, dueTone, openDueMenu } from './due';
+import { projectItems, taskItems, type ProjectFilter } from './task-menu';
+import { daysTo, dueLabel, dueTone, openDueMenu, sprintSpan } from './due';
 import { Filter } from '../components/Filter';
 import { QuickAdd, TASK_DRAG } from './TasksView';
 import './table-tasks.css';
@@ -37,19 +50,19 @@ const COLUMNS: { key: string; title: string; kind?: string; state?: TaskState; d
 const columnOf = (t: DocTask) => (t.done ? 'done' : t.state || 'todo');
 
 const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
-const short = (d: string) =>
-  atNoon(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
 /** "29 Dec to 4 Jan, 5 days left" */
 function when(s: Sprint): string {
   if (!s.start) return 'No dates yet';
-  const dates = `${short(s.start)} to ${short(s.end)}`;
-  if (s.done) return `${dates}, finished`;
+  const span = sprintSpan(s.start, s.end);
+  // Named after its dates, as new ones are: no need to say them twice.
+  const dates = s.name === span ? '' : `${span}, `;
+  if (s.done) return `${dates}finished`;
   const toStart = daysTo(s.start);
   const toEnd = daysTo(s.end);
-  if (toStart > 0) return `${dates}, starts in ${plural(toStart, 'day')}`;
-  if (toEnd < 0) return `${dates}, ended ${plural(-toEnd, 'day')} ago`;
-  return `${dates}, ${toEnd ? `${plural(toEnd + 1, 'day')} left` : 'last day'}`;
+  if (toStart > 0) return `${dates}starts in ${plural(toStart, 'day')}`;
+  if (toEnd < 0) return `${dates}ended ${plural(-toEnd, 'day')} ago`;
+  return `${dates}${toEnd ? `${plural(toEnd + 1, 'day')} left` : 'last day'}`;
 }
 
 async function newSprint(p: Planning): Promise<number> {
@@ -60,12 +73,13 @@ async function newSprint(p: Planning): Promise<number> {
     .sort((a, b) => (a.end < b.end ? 1 : -1))[0];
   const start = last && last.end >= today ? addDays(last.end, 1) : today;
   const length = LENGTHS.find((l) => last && sprintEnd(last.start, l.id) === last.end);
+  const end = sprintEnd(start, length?.id ?? 'fortnight');
   const made = await dialogs.sprint(
     {
       id: p.nextId,
-      name: `Sprint ${p.nextId}`,
+      name: sprintSpan(start, end),
       start,
-      end: sprintEnd(start, length?.id ?? 'fortnight'),
+      end,
       done: false,
     },
     true,
@@ -75,7 +89,7 @@ async function newSprint(p: Planning): Promise<number> {
 
 async function editDates(p: Planning, s: Sprint) {
   const next = await dialogs.sprint(s, false);
-  if (next) void saveSprint(s.id, next, p.docId);
+  if (next) void renameSprint(p, s, next);
 }
 
 /** Sprints and the backlog, as places to move tasks to. */
@@ -89,7 +103,7 @@ function places(
       .filter((s) => s.id !== from)
       .map((s): MenuEntry => ({
         label: s.name,
-        hint: s.start ? `${short(s.start)} to ${short(s.end)}` : undefined,
+        hint: s.start ? sprintSpan(s.start, s.end) : undefined,
         icon: <SquareKanban />,
         onSelect: () => move(s.id, s.name),
       })),
@@ -113,7 +127,12 @@ function openFinishMenu(el: HTMLElement, p: Planning, s: Sprint) {
   openMenuAt(
     el,
     [
-      { label: `${plural(left, 'unfinished task')} go to:`, disabled: true, onSelect: () => {} },
+      // Whatever project is shown: a sprint ends for all of them.
+      {
+        label: `${plural(left, 'unfinished task')} in this sprint go to:`,
+        disabled: true,
+        onSelect: () => {},
+      },
       ...places(p, s.id, (to) => void finishSprint(p, s, to)),
     ],
     'Finish sprint',
@@ -184,13 +203,67 @@ const dragProps = (t: DocTask) => ({
   },
 });
 
+/** Where a task is written, and its project when that is not the same thing. */
+const source = (t: DocTask) => (t.project && !t.listed ? `${t.project} › ${t.docName}` : t.docName);
+
 type Peeking = ReturnType<typeof usePeek>;
+
+/** The project filter that the Board and the Backlog share. */
+interface Only {
+  projects: string[];
+  /** The one project shown ('' for tasks without one), if not all. */
+  name?: string;
+  has(t: DocTask): boolean;
+  button: ReactNode;
+}
 
 /** Tasks planned in sprints: one sprint as a board, or all of them with the backlog. */
 export function SprintsView({ backlog }: { backlog: boolean }) {
   const p = usePlanning();
   const peeking = usePeek();
   const [picked, setPicked] = useState(0);
+  const projects = useProjects();
+  const [wanted, setFilter] = useState<ProjectFilter>({ all: true });
+  // A project that is gone since hides nothing.
+  const filter: ProjectFilter =
+    wanted.all || !wanted.name || projects.some((x) => sameProject(x, wanted.name))
+      ? wanted
+      : { all: true };
+  const only: Only = {
+    projects,
+    name: filter.all ? undefined : filter.name,
+    has: (t) => filter.all || sameProject(t.project, filter.name),
+    button: (
+      <button
+        type="button"
+        className="due-btn project-pick"
+        aria-haspopup="menu"
+        aria-label={`Showing: ${filter.all ? 'all projects' : filter.name || 'no project'}. Change`}
+        onClick={(e) =>
+          openMenuAt(
+            e.currentTarget,
+            [
+              {
+                label: 'All projects',
+                checked: filter.all,
+                onSelect: () => setFilter({ all: true }),
+              },
+              ...projectItems(projects, filter.all ? null : filter.name, (name) =>
+                setFilter({ all: false, name }),
+              ),
+            ],
+            'Show project',
+          )
+        }
+      >
+        <FolderKanban size={15} className="shrink-0" aria-hidden />
+        <span className="truncate">
+          {filter.all ? 'All projects' : filter.name || 'No project'}
+        </span>
+        <ChevronDown size={14} className="shrink-0" aria-hidden />
+      </button>
+    ),
+  };
   const all = [...p.open, ...p.finished];
   const sprint =
     all.find((s) => s.id === picked) ?? currentSprint(p.open, isoDate()) ?? p.finished[0];
@@ -233,9 +306,9 @@ export function SprintsView({ backlog }: { backlog: boolean }) {
           }
         >
           {backlog ? (
-            <Backlog p={p} peeking={peeking} />
+            <Backlog p={p} only={only} peeking={peeking} />
           ) : sprint ? (
-            <Board p={p} sprint={sprint} onPick={setPicked} peeking={peeking} />
+            <Board p={p} sprint={sprint} only={only} onPick={setPicked} peeking={peeking} />
           ) : (
             <EmptyState
               icon={<SquareKanban />}
@@ -269,15 +342,18 @@ export function SprintsView({ backlog }: { backlog: boolean }) {
 function Board({
   p,
   sprint: s,
+  only,
   onPick,
   peeking,
 }: {
   p: Planning;
   sprint: Sprint;
+  only: Only;
   onPick(id: number): void;
   peeking: Peeking;
 }) {
-  const tasks = p.tasks.get(s.id) ?? [];
+  const all = p.tasks.get(s.id) ?? [];
+  const tasks = all.filter(only.has);
   const put = (t: DocTask, key: string) => {
     const c = COLUMNS.find((x) => x.key === key)!;
     if (columnOf(t) === key) return;
@@ -286,7 +362,7 @@ function Board({
   };
   const option = (x: Sprint): MenuEntry => ({
     label: x.name,
-    hint: x.start ? `${short(x.start)} to ${short(x.end)}` : undefined,
+    hint: x.start ? sprintSpan(x.start, x.end) : undefined,
     checked: x.id === s.id,
     onSelect: () => onPick(x.id),
   });
@@ -309,7 +385,7 @@ function Board({
         <button
           type="button"
           className="icon-btn -mt-1 -mr-1 shrink-0"
-          aria-label={`Move ${t.title}`}
+          aria-label={`Options for ${t.title}`}
           aria-haspopup="menu"
           onClick={(e) =>
             openMenuAt(
@@ -321,9 +397,10 @@ function Board({
                   onSelect: () => put(t, c.key),
                 })),
                 'separator',
-                { label: 'Move to', submenu: places(p, s.id, moveTask(t)) },
+                { label: 'Move to', icon: <SquareKanban />, submenu: places(p, s.id, moveTask(t)) },
+                ...taskItems(only.projects, t),
               ],
-              'Move task',
+              'Task',
             )
           }
         >
@@ -332,11 +409,15 @@ function Board({
       </div>
       <div className="mt-1 flex flex-wrap items-center gap-x-1 text-[12.5px] text-steel">
         <span className="flex min-w-0 items-center gap-1">
-          <FileText size={13} className="shrink-0" aria-hidden />
-          <span className="truncate">{t.docName}</span>
+          {t.listed ? (
+            <FolderKanban size={13} className="shrink-0" aria-hidden />
+          ) : (
+            <FileText size={13} className="shrink-0" aria-hidden />
+          )}
+          <span className="truncate">{source(t)}</span>
         </span>
         <span className="ml-auto">
-          <Due t={t} />
+          <Due t={t} empty={!t.done} />
         </span>
       </div>
     </li>
@@ -371,10 +452,14 @@ function Board({
         </button>
         <span className="text-[14px] text-steel">{when(s)}</span>
         <Progress tasks={tasks} />
+        {only.button}
         <SprintActions p={p} s={s} />
       </div>
-      {!s.done && <QuickAdd key={s.id} sprint={s.id} />}
-      {!s.done && !tasks.length && (
+      {!s.done && <QuickAdd key={s.id} sprint={s.id} project={only.name} />}
+      {!!all.length && !tasks.length && (
+        <p className="mb-4 text-[14px] text-steel">Other projects have tasks in this sprint.</p>
+      )}
+      {!s.done && !all.length && (
         <p className="mb-4 text-[14px] text-steel">
           Nothing is planned in this sprint yet.{' '}
           <button
@@ -403,11 +488,7 @@ function SprintActions({ p, s }: { p: Planning; s: Sprint }) {
   return (
     <span className="ml-auto flex items-center gap-1">
       {s.done ? (
-        <button
-          type="button"
-          className="btn btn-secondary"
-          onClick={() => void saveSprint(s.id, { ...s, done: false }, p.docId)}
-        >
+        <button type="button" className="btn btn-secondary" onClick={() => void reopenSprint(p, s)}>
           Reopen
         </button>
       ) : (
@@ -438,12 +519,13 @@ function SprintActions({ p, s }: { p: Planning; s: Sprint }) {
   );
 }
 
-function Backlog({ p, peeking }: { p: Planning; peeking: Peeking }) {
+function Backlog({ p, only, peeking }: { p: Planning; only: Only; peeking: Peeking }) {
   const [query, setQuery] = useState('');
   const q = useDeferredValue(query).trim().toLowerCase();
   const [over, setOver] = useState<number | null>(null);
   const [limits, setLimits] = useState<Record<number, number>>({});
-  const matches = (t: DocTask) => !q || `${t.title} ${t.docName}`.toLowerCase().includes(q);
+  const matches = (t: DocTask) =>
+    only.has(t) && (!q || `${t.title} ${source(t)}`.toLowerCase().includes(q));
 
   const row = (t: DocTask, sprint: number) => (
     <li
@@ -462,21 +544,30 @@ function Backlog({ p, peeking }: { p: Planning; peeking: Peeking }) {
       <button
         type="button"
         className="task-source"
-        aria-label={`Show ${t.docName}`}
+        aria-label={`Show ${source(t)}`}
         onClick={(e) => peeking.toggle({ id: t.docId, line: t.line }, e.currentTarget)}
       >
-        <FileText size={14} aria-hidden />
-        <span className="truncate">{t.docName}</span>
+        {t.listed ? <FolderKanban size={14} aria-hidden /> : <FileText size={14} aria-hidden />}
+        <span className="truncate">{source(t)}</span>
       </button>
       <Due t={t} empty />
       <button
         type="button"
-        className="due-btn"
+        className="icon-btn shrink-0"
         aria-haspopup="menu"
-        aria-label={`Move ${t.title}`}
-        onClick={(e) => openMenuAt(e.currentTarget, places(p, sprint, moveTask(t)), 'Move to')}
+        aria-label={`Options for ${t.title}`}
+        onClick={(e) =>
+          openMenuAt(
+            e.currentTarget,
+            [
+              { label: 'Move to', icon: <SquareKanban />, submenu: places(p, sprint, moveTask(t)) },
+              ...taskItems(only.projects, t),
+            ],
+            'Task',
+          )
+        }
       >
-        Move
+        <MoreHorizontal size={16} />
       </button>
     </li>
   );
@@ -517,7 +608,7 @@ function Backlog({ p, peeking }: { p: Planning; peeking: Peeking }) {
           </ul>
         ) : (
           <p className="sprint-empty">
-            {q && tasks.length ? 'No task matches the filter.' : empty}
+            {(q || only.name !== undefined) && tasks.length ? 'No task matches the filter.' : empty}
           </p>
         )}
         {shown.length > limit && (
@@ -535,8 +626,9 @@ function Backlog({ p, peeking }: { p: Planning; peeking: Peeking }) {
 
   return (
     <>
-      <div className="mb-4 flex">
+      <div className="mb-4 flex items-center gap-2">
         <Filter value={query} onChange={setQuery} label="Filter tasks" />
+        {only.button}
       </div>
       {p.open.map((s) =>
         section(
@@ -546,10 +638,10 @@ function Backlog({ p, peeking }: { p: Planning; peeking: Peeking }) {
           <div className="sprint-bar">
             <h2 className="min-w-0 truncate text-[15px] font-semibold text-ink">{s.name}</h2>
             <span className="text-[14px] text-steel">{when(s)}</span>
-            <Progress tasks={p.tasks.get(s.id) ?? []} />
+            <Progress tasks={(p.tasks.get(s.id) ?? []).filter(only.has)} />
             <SprintActions p={p} s={s} />
           </div>,
-          'Drag tasks here, or use Move on a task.',
+          'Drag tasks here, or use Move to in a task’s menu.',
         ),
       )}
       {section(
@@ -559,9 +651,11 @@ function Backlog({ p, peeking }: { p: Planning; peeking: Peeking }) {
         <>
           <div className="sprint-bar">
             <h2 className="text-[15px] font-semibold text-ink">Backlog</h2>
-            <span className="text-[14px] text-steel">{plural(p.backlog.length, 'task')}</span>
+            <span className="text-[14px] text-steel">
+              {plural(p.backlog.filter(only.has).length, 'task')}
+            </span>
           </div>
-          <QuickAdd sprint={0} />
+          <QuickAdd sprint={0} project={only.name} />
         </>,
         'Nothing is waiting. Every open task has a sprint.',
       )}

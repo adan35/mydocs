@@ -12,6 +12,13 @@ export function dayFrom(n: number): string {
 
 export const atNoon = (day: string) => new Date(`${day}T12:00`);
 
+/** "Dec 31 to Jan 6": what a sprint is called unless it is given a name. */
+export function sprintSpan(start: string, end: string): string {
+  const day = (d: string) =>
+    atNoon(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  return `${day(start)} to ${day(end)}`;
+}
+
 /** Whole days from today; negative when past. */
 export const daysTo = (day: string) =>
   Math.round((atNoon(day).getTime() - atNoon(isoDate()).getTime()) / 86_400_000);
