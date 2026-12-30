@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { dialogs } from '@/app/dialog-store';
 import { loadTeams, useTeams, type Team } from '@/app/teams';
+import { TeamField } from './TeamField';
 
 /** Picks one of the user's teams and what it may do. */
 export function AddTeam({
@@ -25,7 +26,11 @@ export function AddTeam({
     loadTeams().catch((e: Error) => setError(e.message));
   }, []);
   const manage = async (isNew: boolean) => {
+    const before = new Set(teams?.map((t) => t.id));
     await dialogs.teams(isNew);
+    // A team made just now is the one they want.
+    const made = useTeams.getState().teams?.filter((t) => !before.has(t.id)) ?? [];
+    if (made.length === 1) setPicked(made[0]!.id);
     setError('');
     onManaged?.();
   };
@@ -49,21 +54,11 @@ export function AddTeam({
         </button>
       </div>
     );
-  const team = teams.find((t) => t.id === picked) ?? teams[0]!;
+  // Never guessed among several: the wrong team would get private documents.
+  const team = teams.find((t) => t.id === picked) ?? (teams.length === 1 ? teams[0] : undefined);
   return (
     <div className="flex flex-wrap gap-2">
-      <select
-        className="input w-full"
-        aria-label="Team"
-        value={team.id}
-        onChange={(e) => setPicked(e.target.value)}
-      >
-        {teams.map((t) => (
-          <option key={t.id} value={t.id}>
-            {t.name} · {t.members.length} {t.members.length === 1 ? 'person' : 'people'}
-          </option>
-        ))}
-      </select>
+      <TeamField teams={teams} value={team} onPick={setPicked} />
       {!file && (
         <select
           className="input w-auto"
@@ -78,8 +73,8 @@ export function AddTeam({
       <button
         type="button"
         className="btn btn-secondary"
-        disabled={busy}
-        onClick={() => onAdd(team, role)}
+        disabled={busy || !team}
+        onClick={() => team && onAdd(team, role)}
       >
         {label}
       </button>

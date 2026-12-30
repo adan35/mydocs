@@ -298,7 +298,35 @@ test('a folder is shared with a team, and leaving the team ends access', async (
   await form.getByLabel('Name').fill('Marketing');
   await form.getByLabel('People').fill(`${emails.get(mia)}\n${emails.get(noah)}`);
   await form.getByRole('button', { name: 'Create team' }).click();
-  await expect(dialog.getByLabel('Team', { exact: true })).toContainText('Marketing · 2 people');
+  const field = dialog.getByRole('combobox', { name: 'Team', exact: true });
+  await expect(field).toHaveValue('Marketing · 2 people');
+  // More teams, to find one by typing.
+  for (const name of ['Design', 'Finance', 'Sales', 'Support', 'Legal', 'Board'])
+    await fetch(`${API}/api/teams`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${tokens.get(lead)!}` },
+      body: JSON.stringify({ id: crypto.randomUUID(), isNew: true, name, members: ['a@x.com'] }),
+    });
+  await dialog.getByRole('button', { name: 'Edit teams' }).click();
+  await lead.getByRole('dialog', { name: 'Teams' }).getByRole('button', { name: 'Close' }).click();
+  // The team made here stays chosen. Opened afresh with several teams, none is picked for you.
+  await expect(field).toHaveValue('Marketing · 2 people');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await lead.getByRole('treeitem', { name: 'Launch' }).click({ button: 'right' });
+  await lead.getByRole('menuitem', { name: 'Share folder with a team…' }).click();
+  await expect(field).toHaveValue('');
+  await expect(dialog.getByRole('button', { name: 'Share', exact: true })).toBeDisabled();
+  const choices = dialog.getByRole('listbox', { name: 'Teams' }).getByRole('option');
+  await field.click();
+  await expect(choices).toHaveCount(7);
+  await field.press('Escape');
+  await expect(choices).toHaveCount(0);
+  await field.pressSequentially('zzz');
+  await expect(dialog.getByText('No team matches')).toBeVisible();
+  await field.fill('mark');
+  await expect(choices).toHaveCount(1);
+  await field.press('Enter');
+  await expect(field).toHaveValue('Marketing · 2 people');
   await dialog.getByRole('button', { name: 'Share', exact: true }).click();
   await expect(dialog.getByText('Shared 2 documents with Marketing.')).toBeVisible();
   const mail = new URL(
