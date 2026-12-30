@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { resolveRole, settle, tryReserve, type ShareMeta } from './access';
 import { signSession, verifyGoogleToken, verifySession } from './auth';
 import { parseAiRequest } from './ai';
+import { inviteEmail, mailbox } from './email';
 
 const meta: ShareMeta = {
   name: 'Plan',
@@ -44,6 +45,45 @@ describe('team access', () => {
     expect(resolveRole(meta, 'eve@x.com', null, ['t1'])).toBeNull();
     expect(resolveRole(teams, null, null, ['t1'])).toBeNull();
     expect(resolveRole(teams, 'ann@x.com', null, ['t1'])).toBe('edit');
+  });
+});
+
+describe('invite email', () => {
+  const base = {
+    fromName: 'Ann',
+    fromEmail: 'ann@x.com',
+    name: 'Plan.md',
+    many: false,
+    role: 'edit' as const,
+    file: false,
+    app: 'https://app.test',
+    link: 'https://app.test/#/s/abc',
+  };
+  it('says who shared what, and links to it', () => {
+    const m = inviteEmail(base);
+    expect(m.subject).toBe('Ann shared "Plan" with you');
+    expect(m.html).toContain('href="https://app.test/#/s/abc"');
+    expect(m.html).toContain('You can edit');
+    expect(m.text).toContain('Open document: https://app.test/#/s/abc');
+    expect(inviteEmail({ ...base, name: 'Q1.xlsx', role: 'view', file: true }).html).toMatch(
+      />XLSX<[^]*open and download/,
+    );
+    expect(inviteEmail({ ...base, name: 'Launch', many: true }).text).toContain('shared documents');
+  });
+  it('counts every spelling of one mailbox together', () => {
+    expect(mailbox('a.nn+7@googlemail.com')).toBe('ann@gmail.com');
+    expect(mailbox('a.nn+7@x.com')).toBe('a.nn@x.com');
+  });
+  it('keeps names from adding markup, links, lines or endless text', () => {
+    const m = inviteEmail({
+      ...base,
+      fromName: 'A\r\nBcc: z@x.com <img src=x>',
+      name: `<a href="https://evil.com">evil.com</a> \u202e${'x'.repeat(500)}`,
+    });
+    expect(m.html).not.toMatch(/<img src=x|<a href="https:\/\/evil/);
+    expect(m.html + m.text).not.toContain('evil.com');
+    expect(m.subject).not.toMatch(/[\r\n\u202e]/);
+    expect(m.subject.length).toBeLessThan(150);
   });
 });
 

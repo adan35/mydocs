@@ -19,6 +19,13 @@ import {
   type ShareMeta,
 } from './access';
 import { randomToken } from './auth';
+import {
+  MAIL_GOT_PER_DAY,
+  MAIL_PER_REQUEST,
+  MAIL_SENT_PER_DAY,
+  sendInvitation,
+  mailbox,
+} from './email';
 import type { Env } from './env';
 import {
   emptyState,
@@ -246,7 +253,7 @@ export class Room implements DurableObject {
       if (b.linkRole && ['off', 'view', 'edit'].includes(b.linkRole)) meta.linkRole = b.linkRole;
       if (b.rotateKey) meta.linkKey = randomToken();
       if (typeof b.name === 'string' && b.name.trim()) meta.name = b.name.trim().slice(0, 200);
-      if (typeof b.folder === 'string') meta.folder = b.folder.slice(0, 500);
+      if (typeof b?.folder === 'string') meta.folder = b.folder.slice(0, 500);
       if (b.addTeam) {
         const { id: team, role: as } = b.addTeam;
         if (!['view', 'edit'].includes(as)) return json({ error: 'Bad role' }, 400);
@@ -289,6 +296,15 @@ export class Room implements DurableObject {
       await this.reauthorize();
       return json(await this.info('owner'));
     }
+
+    if (url.pathname === '/email' && req.method === 'POST')
+      return this.email(
+        url,
+        meta,
+        email!,
+        name,
+        (await req.json().catch(() => null)) as { to?: unknown; folder?: unknown } | null,
+      );
 
     // The owner changed a team this document is shared with.
     if (url.pathname === '/recheck' && req.method === 'POST') {
@@ -397,6 +413,61 @@ export class Room implements DurableObject {
     });
   }
 
+  /** Emails people who already have access. Either everyone gets one or nobody does. */
+  private async email(
+    url: URL,
+    meta: ShareMeta,
+    fromEmail: string,
+    fromName: string,
+    b: { to?: unknown; folder?: unknown } | null,
+  ): Promise<Response> {
+    if (!this.env.RESEND_API_KEY) return json({ error: 'Email is not set up on this site.' }, 503);
+    const to = [...new Set(Array.isArray(b?.to) ? b.to.map((t) => normEmail(String(t))) : [])];
+    if (!to.length || to.length > MAIL_PER_REQUEST)
+      return json({ error: `You can email up to ${MAIL_PER_REQUEST} people at once.` }, 400);
+    const inTeams = await this.teamsOfAll(to);
+    const roles = to.map((t) => resolveRole(meta, t, null, inTeams[t]));
+    if (roles.some((r) => !r || r === 'owner'))
+      return json({ error: 'You can only email people this document is shared with.' }, 403);
+
+    const add = async (who: string, kind: 'sent' | 'got', n: number, limit: number) => {
+      const res = await this.user(who, '/mail/add', { kind, n, limit });
+      return ((await res.json()) as { ok: boolean }).ok;
+    };
+    if (!(await add(fromEmail, 'sent', to.length, MAIL_SENT_PER_DAY)))
+      return json({ error: `MyDocs sends up to ${MAIL_SENT_PER_DAY} invites a day for you.` }, 429);
+    const got = await Promise.all(to.map((t) => add(mailbox(t), 'got', 1, MAIL_GOT_PER_DAY)));
+    const undo = () =>
+      Promise.all([
+        add(fromEmail, 'sent', -to.length, MAIL_SENT_PER_DAY),
+        ...to.filter((_, i) => got[i]).map((t) => add(mailbox(t), 'got', -1, MAIL_GOT_PER_DAY)),
+      ]);
+    const full = to.filter((_, i) => !got[i]);
+    if (full.length) {
+      await undo();
+      return json({ error: `${full.join(', ')} already got several invites today.` }, 429);
+    }
+
+    const app = this.env.APP_ORIGINS.split(',')[0]!.trim();
+    const many = typeof b?.folder === 'string';
+    const result = await sendInvitation(
+      this.env,
+      {
+        fromName,
+        fromEmail,
+        name: many ? String(b.folder) : meta.name,
+        many,
+        file: !!meta.file && !many,
+        app,
+        link: many ? `${app}/#/shared` : `${app}/#/s/${this.shareId(url)}`,
+      },
+      to.map((email, n) => ({ email, role: roles[n] === 'edit' ? 'edit' : 'view' })),
+    );
+    if (result === 'sent') return json({ ok: true });
+    if (result === 'refused') await undo();
+    return json({ error: 'The email could not be sent.' }, 502);
+  }
+
   private async inbox(email: string, op: 'add' | 'remove', extra: { id: string; role?: string }) {
     await this.user(email, `/inbox/${op}`, {
       ...extra,
@@ -442,7 +513,12 @@ export class Room implements DurableObject {
       files: this.files,
       ...(m.folder && team ? { folder: m.folder } : {}),
       ...(role === 'owner'
-        ? { linkKey: m.linkKey, members: m.members, teams: await this.teams() }
+        ? {
+            linkKey: m.linkKey,
+            members: m.members,
+            teams: await this.teams(),
+            canEmail: !!this.env.RESEND_API_KEY,
+          }
         : {}),
     };
   }

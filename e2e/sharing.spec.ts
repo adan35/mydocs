@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { freshApp, mod, mode, typeInEditor, waitSaved, withoutFileSystemAccess } from './helpers';
 
 /**
@@ -133,6 +134,8 @@ test('invites a pasted list, and the emailed link works only for them', async ({
   await expect(dialog.getByRole('alert')).toContainText('Not invited: oops');
   await expect(dialog.getByLabel('Email addresses')).toHaveValue('oops');
 
+  // Nothing answers for the mail service here, so the app offers Gmail.
+  await expect(dialog.getByRole('alert')).toContainText('got no email');
   const href = await dialog
     .getByRole('link', { name: 'Email 2 people in Gmail' })
     .getAttribute('href');
@@ -149,6 +152,39 @@ test('invites a pasted list, and the emailed link works only for them', async ({
   const stranger = await signedIn(browser, 'stranger');
   await stranger.goto(link);
   await expect(stranger.getByRole('alert')).toContainText('This link does not work');
+});
+
+test('MyDocs emails the invite itself', async ({ browser }) => {
+  const got: { to: string[]; subject: string }[] = [];
+  const resend = createServer((req, res) => {
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      got.push(...(JSON.parse(body) as typeof got));
+      res.end('{}');
+    });
+  }).listen(8799);
+  try {
+    const ivy = await signedIn(browser, 'ivy');
+    await freshApp(ivy);
+    await ivy.getByRole('button', { name: 'Share', exact: true }).click();
+    const dialog = ivy.getByRole('dialog', { name: 'Share' });
+    await dialog.getByRole('button', { name: 'Share this document' }).click();
+    const jo = `jo${Date.now()}@example.com`;
+    await dialog.getByLabel('Email addresses').fill(jo);
+    await dialog.getByRole('button', { name: 'Invite' }).click();
+    await expect(dialog.getByRole('status')).toHaveText(`Invite emailed to ${jo}.`);
+    await expect(dialog.getByRole('link', { name: /in Gmail/ })).toHaveCount(0);
+    expect(got.map((m) => m.to)).toEqual([[jo]]);
+    // Opened again later, the same person can be emailed once more.
+    await dialog.getByRole('button', { name: 'Close' }).click();
+    await ivy.getByRole('button', { name: /^Live/ }).click();
+    await dialog.getByRole('button', { name: `Email ${jo}` }).click();
+    await expect(dialog.getByRole('status')).toHaveText(`Invite emailed to ${jo}.`);
+    expect(got).toHaveLength(2);
+  } finally {
+    resend.close();
+  }
 });
 
 const PNG =
@@ -336,8 +372,9 @@ test('a folder is shared with a team, and leaving the team ends access', async (
   await expect(field).toHaveValue('Marketing · 2 people');
   await dialog.getByRole('button', { name: 'Share', exact: true }).click();
   await expect(dialog.getByText('Shared 2 documents with Marketing.')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Email 2 people' }).click();
   const mail = new URL(
-    (await dialog.getByRole('link', { name: 'Send the link to 2 people' }).getAttribute('href'))!,
+    (await dialog.getByRole('link', { name: 'Email 2 people in Gmail' }).getAttribute('href'))!,
   );
   expect(mail.searchParams.get('bcc')).toBe(`${emails.get(mia)},${emails.get(noah)}`);
 

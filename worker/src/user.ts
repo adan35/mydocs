@@ -196,6 +196,16 @@ export class UserState implements DurableObject {
         if (ok && b.uploads) await s.put(uploads, done + 1);
         return json({ ok });
       }
+      // Invite emails today: the ones this person sent, or the ones this address got.
+      case '/mail/add': {
+        const key = b.kind === 'got' ? 'mailGot' : 'mailSent';
+        const day = new Date().toISOString().slice(0, 10);
+        const old = await s.get<{ day: string; n: number }>(key);
+        const n = (old?.day === day ? old.n : 0) + Number(b.n);
+        const ok = n <= Number(b.limit);
+        if (ok) await s.put(key, { day, n: Math.max(0, n) });
+        return json({ ok });
+      }
       case '/ai/usage': {
         const used = (await s.get<number>(`ai:${monthKey()}`)) ?? 0;
         return json({ used, resetsAt: nextMonthStart() });
