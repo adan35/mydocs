@@ -21,7 +21,8 @@ import { EmptyState, Page } from '../components/Page';
 import { BoardColumns } from './BoardView';
 import { DocPeek, usePeek } from './DocPeek';
 import { atNoon, daysTo, dueLabel, dueTone, openDueMenu } from './due';
-import { Filter, QuickAdd, TASK_DRAG } from './TasksView';
+import { Filter } from '../components/Filter';
+import { QuickAdd, TASK_DRAG } from './TasksView';
 import './table-tasks.css';
 
 /** Rows drawn per list before "Show more". */

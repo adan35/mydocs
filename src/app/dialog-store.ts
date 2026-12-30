@@ -66,6 +66,8 @@ export type DialogRequest =
   | { kind: 'backup-setup'; resolve: (v: void) => void }
   | { kind: 'formats'; resolve: (v: void) => void }
   | { kind: 'share'; entryId: EntryId; resolve: (v: void) => void }
+  | { kind: 'share-many'; entryIds: EntryId[]; resolve: (v: void) => void }
+  | { kind: 'teams'; isNew: boolean; resolve: (v: void) => void }
   | { kind: 'share-history'; entryId: EntryId; resolve: (v: void) => void };
 
 interface DialogState {
@@ -130,6 +132,11 @@ export const dialogs = {
   backupSetup: () => request<void>((resolve) => ({ kind: 'backup-setup', resolve })),
   formats: () => request<void>((resolve) => ({ kind: 'formats', resolve })),
   share: (entryId: EntryId) => request<void>((resolve) => ({ kind: 'share', entryId, resolve })),
+  /** Shares several documents, or everything in a folder, with a team. */
+  shareMany: (entryIds: EntryId[]) =>
+    request<void>((resolve) => ({ kind: 'share-many', entryIds, resolve })),
+  /** Opens the list of teams, or an empty form for a new one. */
+  teams: (isNew = false) => request<void>((resolve) => ({ kind: 'teams', isNew, resolve })),
   shareHistory: (entryId: EntryId) =>
     request<void>((resolve) => ({ kind: 'share-history', entryId, resolve })),
 };

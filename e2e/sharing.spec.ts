@@ -265,3 +265,110 @@ test('an Excel file is shared as a copy, and a new version never overwrites', as
   await expect(gus.getByRole('treeitem', { name: /sales \(2\)/ })).toBeVisible();
   await expect(gus.getByRole('treeitem', { name: 'sales.xlsx' })).toBeVisible();
 });
+
+/** A folder "Launch" with a document and one more in a folder inside it. */
+async function withFolder(page: Page) {
+  await page.evaluate(async () => {
+    const path = '/src/app/app-store.ts';
+    const { ws } = (await import(path)) as {
+      ws(): Record<
+        'createFolder' | 'createFile',
+        (parent: string | null, name: string, text?: string) => Promise<{ id: string }>
+      >;
+    };
+    const launch = await ws().createFolder(null, 'Launch');
+    await ws().createFile(launch.id, 'Plan.md', 'Plan text');
+    const money = await ws().createFolder(launch.id, 'Money');
+    await ws().createFile(money.id, 'Budget.md', 'Budget text');
+  });
+}
+
+test('a folder is shared with a team, and leaving the team ends access', async ({ browser }) => {
+  const lead = await signedIn(browser, 'lead');
+  const mia = await signedIn(browser, 'mia');
+  const noah = await signedIn(browser, 'noah');
+  await freshApp(lead);
+  await withFolder(lead);
+
+  await lead.getByRole('treeitem', { name: 'Launch' }).click({ button: 'right' });
+  await lead.getByRole('menuitem', { name: 'Share folder with a team…' }).click();
+  const dialog = lead.getByRole('dialog', { name: 'Share Launch' });
+  await dialog.getByRole('button', { name: 'New team' }).click();
+  const form = lead.getByRole('dialog', { name: 'New team' });
+  await form.getByLabel('Name').fill('Marketing');
+  await form.getByLabel('People').fill(`${emails.get(mia)}\n${emails.get(noah)}`);
+  await form.getByRole('button', { name: 'Create team' }).click();
+  const field = dialog.getByRole('combobox', { name: 'Team', exact: true });
+  await expect(field).toHaveValue('Marketing · 2 people');
+  // More teams, to find one by typing.
+  for (const name of ['Design', 'Finance', 'Sales', 'Support', 'Legal', 'Board'])
+    await fetch(`${API}/api/teams`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${tokens.get(lead)!}` },
+      body: JSON.stringify({ id: crypto.randomUUID(), isNew: true, name, members: ['a@x.com'] }),
+    });
+  await dialog.getByRole('button', { name: 'Edit teams' }).click();
+  await lead.getByRole('dialog', { name: 'Teams' }).getByRole('button', { name: 'Close' }).click();
+  // The team made here stays chosen. Opened afresh with several teams, none is picked for you.
+  await expect(field).toHaveValue('Marketing · 2 people');
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await lead.getByRole('treeitem', { name: 'Launch' }).click({ button: 'right' });
+  await lead.getByRole('menuitem', { name: 'Share folder with a team…' }).click();
+  await expect(field).toHaveValue('');
+  await expect(dialog.getByRole('button', { name: 'Share', exact: true })).toBeDisabled();
+  const choices = dialog.getByRole('listbox', { name: 'Teams' }).getByRole('option');
+  await field.click();
+  await expect(choices).toHaveCount(7);
+  await field.press('Escape');
+  await expect(choices).toHaveCount(0);
+  await field.pressSequentially('zzz');
+  await expect(dialog.getByText('No team matches')).toBeVisible();
+  await field.fill('mark');
+  await expect(choices).toHaveCount(1);
+  await field.press('Enter');
+  await expect(field).toHaveValue('Marketing · 2 people');
+  await dialog.getByRole('button', { name: 'Share', exact: true }).click();
+  await expect(dialog.getByText('Shared 2 documents with Marketing.')).toBeVisible();
+  const mail = new URL(
+    (await dialog.getByRole('link', { name: 'Send the link to 2 people' }).getAttribute('href'))!,
+  );
+  expect(mail.searchParams.get('bcc')).toBe(`${emails.get(mia)},${emails.get(noah)}`);
+
+  await mia.goto('/#/shared');
+  await expect(mia.getByRole('heading', { name: /^Launch/ })).toBeVisible();
+  await mia.getByLabel('Search shared documents').fill('money');
+  await expect(mia.getByText('1 of 2')).toBeVisible();
+  await expect(mia.getByRole('button', { name: 'Open Plan.md' })).toHaveCount(0);
+  await mia.getByLabel('Access').selectOption('view');
+  await expect(mia.getByText('Nothing here matches your search or filters.')).toBeVisible();
+  await mia.getByRole('button', { name: 'Clear' }).click();
+  await mia.getByRole('button', { name: 'Open Plan.md' }).click();
+  await mode(mia, 'Source');
+  await expect(mia.locator('.cm-content')).toContainText('Plan text');
+  await expect(mia.getByRole('button', { name: /^Live/ })).toBeVisible();
+  await expect(mia.getByRole('treeitem', { name: 'Launch' })).toBeVisible();
+
+  // One change to the team applies to everything shared with it.
+  await dialog.getByRole('button', { name: 'Edit teams' }).click();
+  await lead.getByRole('button', { name: 'Edit Marketing' }).click();
+  const edit = lead.getByRole('dialog', { name: 'Edit team' });
+  await edit.getByLabel('People').fill(emails.get(noah)!);
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(mia.getByRole('button', { name: 'No access' })).toBeVisible();
+  const teams = lead.getByRole('dialog', { name: 'Teams' });
+  await expect(teams.getByText('1 person · 2 documents')).toBeVisible();
+  await teams.getByRole('button', { name: 'Close' }).click();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+
+  // The document's own Share window shows the team.
+  await lead.getByRole('treeitem', { name: 'Launch' }).click();
+  await lead.getByRole('treeitem', { name: 'Plan.md' }).click();
+  await lead.getByRole('button', { name: /^Live/ }).click();
+  const one = lead.getByRole('dialog', { name: 'Share', exact: true });
+  await expect(one.getByRole('listitem').filter({ hasText: 'Marketing' })).toBeVisible();
+  await one.getByRole('button', { name: 'Remove Marketing' }).click();
+  await expect(one.getByRole('listitem').filter({ hasText: 'Marketing' })).toBeHidden();
+  await noah.goto('/#/shared');
+  await expect(noah.getByRole('button', { name: 'Open Budget.md' })).toBeVisible();
+  await expect(noah.getByRole('button', { name: 'Open Plan.md' })).toHaveCount(0);
+});

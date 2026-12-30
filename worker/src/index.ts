@@ -84,6 +84,47 @@ function room(
   });
 }
 
+const userState = (env: Env, email: string, path: string, body?: unknown) =>
+  env.USER.get(env.USER.idFromName(email)).fetch(
+    `https://user${path}`,
+    body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) },
+  );
+
+interface Shared {
+  id: string;
+  role: string;
+  at: number;
+}
+
+/** Documents shared with someone by email or through a team, newest first, each once. */
+async function sharedWith(env: Env, email: string): Promise<Shared[]> {
+  const list = async (who: string, path: string, body?: unknown) =>
+    (await (await userState(env, who, path, body)).json()) as Shared[];
+  const owners = (await (await userState(env, email, '/teams/owners')).json()) as string[];
+  const all = await Promise.all([
+    list(email, '/inbox'),
+    ...owners.map((o) => list(o, '/teams/shared', { email })),
+  ]);
+  const byId = new Map<string, Shared>();
+  for (const s of all.flat())
+    if (!byId.has(s.id) || (s.role === 'edit' && byId.get(s.id)!.role !== 'edit'))
+      byId.set(s.id, s);
+  return [...byId.values()].sort((a, b) => b.at - a.at);
+}
+
+/** Closes the open connections of people who just lost access through a team. */
+async function recheck(env: Env, user: SessionUser, shares: string[]) {
+  const done = await Promise.allSettled(
+    shares.map((id) => room(env, id, '/recheck', user, null, { method: 'POST' })),
+  );
+  // 404: that document stopped being shared, so nobody is connected to it.
+  if (done.some((d) => d.status === 'rejected' || (!d.value.ok && d.value.status !== 404)))
+    throw new HttpError(
+      502,
+      'The team was changed, but someone removed may keep a document that is open right now until they close it. Saving the team again checks once more.',
+    );
+}
+
 async function handle(req: Request, env: Env, url: URL): Promise<Response> {
   const { pathname: p } = url;
   const m = req.method;
@@ -120,10 +161,53 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
 
   if (p === '/api/shares' && m === 'GET') {
     const u = need(user);
-    return new Response(
-      (await env.USER.get(env.USER.idFromName(u.email)).fetch('https://user/inbox')).body,
-      { headers: { 'content-type': 'application/json' } },
+    return reply(await sharedWith(env, u.email));
+  }
+
+  if (p === '/api/teams' && m === 'GET') {
+    const res = await userState(env, need(user).email, '/teams');
+    return new Response(res.body, res);
+  }
+
+  if (p === '/api/teams' && m === 'POST') {
+    const u = need(user);
+    // The app picks the id, so saving a new team again after an error can't make a second one.
+    const b = (await req.json()) as {
+      id: string;
+      isNew?: boolean;
+      name?: string;
+      members?: string[];
+    };
+    if (!/^[0-9a-f-]{36}$/.test(b.id)) throw new HttpError(400, 'Bad team id');
+    const res = await userState(env, u.email, '/teams/save', {
+      id: b.id,
+      isNew: b.isNew === true,
+      owner: u.email,
+      name: b.name,
+      members: b.members,
+    });
+    if (!res.ok) return res;
+    const t = (await res.json()) as {
+      id: string;
+      name: string;
+      members: string[];
+      shares: string[];
+    };
+    const joined = await Promise.allSettled(
+      t.members.map((email) => userState(env, email, '/teams/joined', { owner: u.email })),
     );
+    const missed = t.members.filter((_, i) => {
+      const j = joined[i]!;
+      return j.status === 'rejected' || !j.value.ok;
+    });
+    // Every time, not only when someone left, so saving again finishes a check that failed.
+    await recheck(env, u, t.shares);
+    if (missed.length)
+      throw new HttpError(
+        502,
+        `The team was saved, but its documents may not be listed for ${missed.join(', ')}. Save it again.`,
+      );
+    return reply({ id: t.id, name: t.name, members: t.members, documents: t.shares.length });
   }
 
   if (p === '/api/shares' && m === 'POST') {
@@ -147,7 +231,15 @@ async function handle(req: Request, env: Env, url: URL): Promise<Response> {
     return reply({ id, linkKey });
   }
 
-  let match = p.match(/^\/api\/shares\/([^/]+)$/);
+  let match = p.match(/^\/api\/teams\/([^/]+)$/);
+  if (match && m === 'DELETE') {
+    const u = need(user);
+    const res = await userState(env, u.email, '/teams/delete', { id: match[1] });
+    await recheck(env, u, ((await res.json()) as { shares: string[] }).shares);
+    return reply({ ok: true });
+  }
+
+  match = p.match(/^\/api\/shares\/([^/]+)$/);
   if (match) {
     const id = match[1]!;
     if (m === 'GET') return room(env, id, '/info', user, key);

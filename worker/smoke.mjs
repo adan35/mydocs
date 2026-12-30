@@ -181,6 +181,84 @@ d.provider.destroy();
 assert.equal((await call(`/api/shares/${id}`, { token: alice, method: 'DELETE' })).status, 200);
 assert.equal((await call(`/api/shares/${id}`, { token: alice })).status, 404);
 
+// Teams: one change reaches every document shared with the team.
+const carolEmail = `carol${stamp}@x.com`;
+const team = crypto.randomUUID();
+const save = (token, body) => call('/api/teams', { token, body: { id: team, ...body } });
+const inbox = async (token) => (await call('/api/shares', { token })).body.map((i) => i.id).sort();
+assert.equal((await save(null, { isNew: true, name: 'X', members: [] })).status, 401);
+assert.equal((await save(alice, { name: 'X', members: [bobEmail] })).status, 404, 'not made yet');
+assert.equal((await save(alice, { isNew: true, name: 'X', members: ['nope'] })).status, 400);
+const made2 = await save(alice, { isNew: true, name: 'Crew', members: [bobEmail, bobEmail] });
+assert.deepEqual(made2.body.members, [bobEmail]);
+const docs = [];
+for (const name of ['One.md', 'Two.md']) {
+  const d2 = (await call('/api/shares', { token: alice, body: { name, text: name } })).body.id;
+  docs.push(d2);
+  s = await call(`/api/shares/${d2}/settings`, {
+    token: alice,
+    body: { folder: 'Plans', addTeam: { id: team, role: 'edit' } },
+  });
+  assert.equal(s.body.teams[0].name, 'Crew');
+}
+docs.sort();
+assert.equal((await call(`/api/shares/${docs[0]}`, { token: bob })).body.role, 'edit');
+assert.equal((await call(`/api/shares/${docs[0]}`, { token: bob })).body.teams, undefined);
+assert.equal((await call(`/api/shares/${docs[0]}`, { token: carol })).status, 403);
+assert.deepEqual(await inbox(bob), docs);
+assert.equal((await call('/api/shares', { token: bob })).body[0].folder, 'Plans');
+assert.equal(
+  (
+    await call(`/api/shares/${docs[0]}/settings`, {
+      token: alice,
+      body: { addTeam: { id: crypto.randomUUID(), role: 'edit' } },
+    })
+  ).status,
+  404,
+  'only a team of the owner',
+);
+assert.equal((await save(carol, { name: 'Mine', members: [carolEmail] })).status, 404);
+assert.deepEqual((await call('/api/teams', { token: carol })).body, [], 'teams are private');
+// The folder's name is for the team, not for someone who only has the link.
+const pub = await call(`/api/shares/${docs[0]}/settings`, {
+  token: alice,
+  body: { linkRole: 'view' },
+});
+const byLink = await call(`/api/shares/${docs[0]}?k=${pub.body.linkKey}`, {});
+assert.equal(byLink.body.role, 'view');
+assert.equal(byLink.body.folder, undefined);
+assert.equal((await call(`/api/shares/${docs[0]}`, { token: bob })).body.folder, 'Plans');
+await call(`/api/shares/${docs[0]}/settings`, { token: alice, body: { linkRole: 'off' } });
+// Swapping Bob for Carol closes Bob's open document at once.
+const bobLive = join(docs[0], { token: bob });
+await synced(bobLive);
+let kicked = false;
+bobLive.provider.on('connection-close', (e) => e?.code === 4403 && (kicked = true));
+await save(alice, { name: 'Crew', members: [carolEmail] });
+await sleep(400);
+assert.ok(kicked, 'someone removed from a team is disconnected');
+bobLive.provider.destroy();
+assert.equal((await call(`/api/shares/${docs[0]}`, { token: bob })).status, 403);
+assert.deepEqual(await inbox(bob), []);
+assert.deepEqual(await inbox(carol), docs);
+// A team taken off one document, a document deleted, and a team deleted.
+await call(`/api/shares/${docs[0]}/settings`, { token: alice, body: { removeTeam: team } });
+assert.deepEqual(await inbox(carol), [docs[1]]);
+assert.equal((await call(`/api/shares/${docs[0]}`, { token: carol })).status, 403);
+await call(`/api/shares/${docs[0]}/settings`, {
+  token: alice,
+  body: { addTeam: { id: team, role: 'view' } },
+});
+await call(`/api/shares/${docs[1]}`, { token: alice, method: 'DELETE' });
+assert.deepEqual(await inbox(carol), [docs[0]]);
+assert.equal((await call('/api/teams', { token: alice })).body[0].documents, 1);
+assert.equal((await call(`/api/teams/${team}`, { token: bob, method: 'DELETE' })).status, 200);
+assert.equal((await call('/api/teams', { token: alice })).body.length, 1, "not Bob's to delete");
+await call(`/api/teams/${team}`, { token: alice, method: 'DELETE' });
+assert.equal((await call(`/api/shares/${docs[0]}`, { token: carol })).status, 403);
+assert.deepEqual((await call(`/api/shares/${docs[0]}`, { token: alice })).body.teams, []);
+await call(`/api/shares/${docs[0]}`, { token: alice, method: 'DELETE' });
+
 // AI: signed-in only, quota enforced, failed provider calls are refunded.
 assert.equal(
   (await call('/api/ai', { body: { messages: [{ role: 'user', content: 'hi' }] } })).status,

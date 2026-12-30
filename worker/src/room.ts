@@ -5,6 +5,7 @@ import * as syncProtocol from 'y-protocols/sync';
 import * as awarenessProtocol from 'y-protocols/awareness';
 import {
   canWrite,
+  isEmail,
   MAX_FILE,
   MAX_FILES,
   MAX_PERSON_BYTES,
@@ -168,7 +169,8 @@ export class Room implements DurableObject {
 
     const meta = this.meta;
     if (!meta) return json({ error: 'Not found' }, 404);
-    const role = resolveRole(meta, email, key);
+    const inTeams = await this.teamsOf(email);
+    const role = resolveRole(meta, email, key, inTeams);
 
     if (url.pathname === '/ws') {
       if (req.headers.get('upgrade') !== 'websocket')
@@ -225,7 +227,7 @@ export class Room implements DurableObject {
           { error: email ? 'No access' : 'Sign in to open this document' },
           email ? 403 : 401,
         );
-      return json(this.info(role));
+      return json(await this.info(role, inTeams));
     }
 
     if (role !== 'owner') return json({ error: 'Only the owner can do that' }, 403);
@@ -237,14 +239,39 @@ export class Room implements DurableObject {
         name?: string;
         addMember?: { email: string; role: 'view' | 'edit' };
         removeMember?: string;
+        addTeam?: { id: string; role: 'view' | 'edit' };
+        removeTeam?: string;
+        folder?: string;
       };
       if (b.linkRole && ['off', 'view', 'edit'].includes(b.linkRole)) meta.linkRole = b.linkRole;
       if (b.rotateKey) meta.linkKey = randomToken();
       if (typeof b.name === 'string' && b.name.trim()) meta.name = b.name.trim().slice(0, 200);
+      if (typeof b.folder === 'string') meta.folder = b.folder.slice(0, 500);
+      if (b.addTeam) {
+        const { id: team, role: as } = b.addTeam;
+        if (!['view', 'edit'].includes(as)) return json({ error: 'Bad role' }, 400);
+        const res = await this.user(meta.ownerEmail, '/teams/link', {
+          team,
+          id: this.shareId(url),
+          name: meta.name,
+          ownerName: meta.ownerName,
+          role: as,
+          folder: meta.folder,
+        });
+        if (!res.ok) return res;
+        meta.teams = { ...meta.teams, [team]: as };
+      }
+      if (b.removeTeam) {
+        const { [b.removeTeam]: _gone, ...rest } = meta.teams ?? {};
+        meta.teams = rest;
+        await this.user(meta.ownerEmail, '/teams/unlink', {
+          team: b.removeTeam,
+          id: this.shareId(url),
+        });
+      }
       if (b.addMember) {
         const who = normEmail(b.addMember.email);
-        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(who) || who.length > 254)
-          return json({ error: 'That is not an email address.' }, 400);
+        if (!isEmail(who)) return json({ error: 'That is not an email address.' }, 400);
         if (!['view', 'edit'].includes(b.addMember.role)) return json({ error: 'Bad role' }, 400);
         if (who !== meta.ownerEmail) {
           if (!meta.members[who] && Object.keys(meta.members).length >= 100)
@@ -259,11 +286,19 @@ export class Room implements DurableObject {
         await this.inbox(who, 'remove', { id: this.shareId(url) });
       }
       await this.ctx.storage.put('meta', meta);
-      this.reauthorize();
-      return json(this.info('owner'));
+      await this.reauthorize();
+      return json(await this.info('owner'));
+    }
+
+    // The owner changed a team this document is shared with.
+    if (url.pathname === '/recheck' && req.method === 'POST') {
+      await this.reauthorize();
+      return json({ ok: true });
     }
 
     if (url.pathname === '/' && req.method === 'DELETE') {
+      if (Object.keys(meta.teams ?? {}).length)
+        await this.user(meta.ownerEmail, '/teams/unlink', { id: this.shareId(url) });
       for (const who of Object.keys(meta.members))
         await this.inbox(who, 'remove', { id: this.shareId(url) });
       await this.dropFiles(url);
@@ -355,20 +390,49 @@ export class Room implements DurableObject {
     });
   }
 
-  private async inbox(email: string, op: 'add' | 'remove', extra: { id: string; role?: string }) {
-    const stub = this.env.USER.get(this.env.USER.idFromName(email));
-    await stub.fetch(`https://user/inbox/${op}`, {
+  private user(email: string, path: string, body: unknown) {
+    return this.env.USER.get(this.env.USER.idFromName(email)).fetch(`https://user${path}`, {
       method: 'POST',
-      body: JSON.stringify({
-        ...extra,
-        name: this.meta?.name,
-        ownerName: this.meta?.ownerName,
-      }),
+      body: JSON.stringify(body),
     });
   }
 
-  private info(role: Role) {
+  private async inbox(email: string, op: 'add' | 'remove', extra: { id: string; role?: string }) {
+    await this.user(email, `/inbox/${op}`, {
+      ...extra,
+      name: this.meta?.name,
+      ownerName: this.meta?.ownerName,
+    });
+  }
+
+  /** The owner's teams each person is in. Asked every time, so leaving a team takes effect at once. */
+  private async teamsOfAll(emails: string[]): Promise<Record<string, string[]>> {
+    const m = this.meta;
+    if (!m || !emails.length || !Object.keys(m.teams ?? {}).length) return {};
+    const res = await this.user(m.ownerEmail, '/teams/of', { emails });
+    if (!res.ok) throw new Error('Could not check teams');
+    return res.json();
+  }
+
+  private async teamsOf(email: string | null): Promise<string[]> {
+    return email ? ((await this.teamsOfAll([email]))[email] ?? []) : [];
+  }
+
+  /** The teams this document is shared with, leaving out ones that were deleted. */
+  private async teams() {
     const m = this.meta!;
+    if (!Object.keys(m.teams ?? {}).length) return [];
+    const res = await this.user(m.ownerEmail, '/teams', {});
+    const all: { id: string; name: string; members: string[] }[] = await res.json();
+    return all
+      .filter((t) => m.teams?.[t.id])
+      .map((t) => ({ id: t.id, name: t.name, members: t.members, role: m.teams![t.id]! }));
+  }
+
+  private async info(role: Role, inTeams: string[] = []) {
+    const m = this.meta!;
+    // The folder's name was meant for the team, not for everyone with a link.
+    const team = role === 'owner' || inTeams.some((id) => m.teams?.[id]);
     return {
       name: m.name,
       owner: { name: m.ownerName, email: m.ownerEmail },
@@ -376,7 +440,10 @@ export class Room implements DurableObject {
       linkRole: m.linkRole,
       file: !!m.file,
       files: this.files,
-      ...(role === 'owner' ? { linkKey: m.linkKey, members: m.members } : {}),
+      ...(m.folder && team ? { folder: m.folder } : {}),
+      ...(role === 'owner'
+        ? { linkKey: m.linkKey, members: m.members, teams: await this.teams() }
+        : {}),
     };
   }
 
@@ -561,14 +628,20 @@ export class Room implements DurableObject {
   }
 
   /** After the access list changed: close connections that lost access or changed role. */
-  private reauthorize() {
+  private async reauthorize() {
+    const emails = [...new Set([...this.conns.values()].flatMap((c) => c.email ?? []))];
+    // Unknown: whoever has access only through a team reconnects, and is asked about then.
+    const teams = await this.teamsOfAll(emails).catch(() => null);
     for (const [ws, c] of this.conns) {
-      const role = this.meta ? resolveRole(this.meta, c.email, c.key) : null;
-      if (!role) ws.close(4403, 'Access removed');
-      else if (role !== c.role) {
-        c.role = role;
-        ws.close(4000, 'Permissions changed');
-      }
+      // Connected while the teams were looked up, so just checked.
+      if (c.email && !emails.includes(c.email)) continue;
+      const inTeams = c.email ? teams?.[c.email] : undefined;
+      const role = this.meta ? resolveRole(this.meta, c.email, c.key, inTeams) : null;
+      if (role === c.role) continue;
+      c.role = role ?? 'view';
+      if (!teams) ws.close(1011, 'Check access again');
+      else if (!role) ws.close(4403, 'Access removed');
+      else ws.close(4000, 'Permissions changed');
     }
   }
 }
