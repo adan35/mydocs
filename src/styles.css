@@ -837,6 +837,15 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
 
+  /* The ask box shows focus around the whole box: its text field has no frame of its own. */
+  .ask-box:has(input:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .ask-box input:focus-visible {
+    outline: none !important;
+  }
+
   /* Sidebar shortcut hints show on hover and keyboard focus only (touch has none to show). */
   .sidebar-hint {
     opacity: 0;

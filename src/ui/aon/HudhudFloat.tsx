@@ -1,4 +1,4 @@
-import { toggleAon } from '@/app/aon/chat';
+import { showChat, useAon } from '@/app/aon/chats';
 import { useSettings } from '@/app/settings-store';
 import { useLayout } from '../hooks';
 import { Hudhud } from './Hudhud';
@@ -22,7 +22,12 @@ export function HudhudFloat() {
       data-testid="hudhud-float"
       aria-label={LABEL[state]}
       title="AON"
-      onClick={toggleAon}
+      onClick={() => {
+        const { asked, setOpen } = useAon.getState();
+        setOpen(true);
+        // The answer may be to a question about another page.
+        if (asked) showChat(asked);
+      }}
       className={`no-print fixed right-4 z-[40] flex h-14 w-14 items-center justify-center rounded-full border border-hairline bg-canvas shadow-3 ${
         phone ? 'bottom-20' : 'bottom-4'
       }`}

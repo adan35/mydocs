@@ -4,7 +4,7 @@ import { OFFICE_TEXT_EXTENSIONS, type FileText } from '@/lib/office-text';
 import { convertInBackground, WorkerLost } from '@/lib/convert/client';
 import { canWrite, type Workspace } from './workspace';
 
-const READABLE = new Set([...OFFICE_TEXT_EXTENSIONS, 'pdf', 'docx', 'xlsx', 'xls']);
+export const READABLE = new Set([...OFFICE_TEXT_EXTENSIONS, 'pdf', 'docx', 'xlsx', 'xls']);
 const MAX_BYTES = 100 * 1024 * 1024;
 const TIMEOUT_MS = 60_000;
 const MAX_TRIES = 3;
@@ -43,6 +43,13 @@ async function loadPdfReader() {
   ]);
   await loadPdfJs();
   return pdfText;
+}
+
+/** Gets ready to read the words of one kind of file; the function it gives does the reading. */
+export async function textReader(name: string): Promise<(data: Uint8Array) => Promise<FileText>> {
+  const pdf = extensionOf(name) === 'pdf' ? await loadPdfReader() : null;
+  return (data) =>
+    pdf ? pdf(data, TIMEOUT_MS) : convertInBackground('fileText', { data, name }, TIMEOUT_MS);
 }
 
 const tick = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -164,7 +171,7 @@ export class FileTexts {
   }
 
   private async read(e: Entry) {
-    const pdf = extensionOf(e.name) === 'pdf' ? await loadPdfReader() : null;
+    const read = await textReader(e.name);
     const old = this.records.get(e.id);
     const record: FileRecord = {
       v: READER_VERSION,
@@ -181,9 +188,7 @@ export class FileTexts {
       const blob = await this.workspace.readBlob(e.id);
       if (!blob) throw new Error('The file could not be read.');
       const data = new Uint8Array(await blob.arrayBuffer());
-      const text = pdf
-        ? await pdf(data, TIMEOUT_MS)
-        : await convertInBackground('fileText', { data, name: e.name }, TIMEOUT_MS);
+      const text = await read(data);
       next = { ...record, ...text, state: 'done' };
     } catch (err) {
       if (err instanceof WorkerLost && record.tries < MAX_TRIES) return;

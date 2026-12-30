@@ -164,8 +164,11 @@ test('invites a pasted list, and the emailed link works only for them', async ({
   const link = /http\S+/.exec(mail.searchParams.get('body')!)![0];
   expect(link).not.toContain('k=');
 
+  // An invited person lands in the document, once, without another button.
   await dan.goto(link);
-  await dan.getByRole('button', { name: 'Open in My Doc' }).click();
+  await expect(dan.getByRole('treeitem', { name: 'Shared', exact: true })).toBeVisible();
+  await expect(dan.getByRole('treeitem', { name: 'owner', exact: true })).toBeVisible();
+  await expect(dan.getByRole('treeitem', { name: /\(2\)/ })).toHaveCount(0);
   await mode(dan, 'Source');
   await expect(dan.locator('.cm-content')).toContainText('Welcome to My Doc');
 

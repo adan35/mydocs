@@ -84,7 +84,7 @@ test('the inline suggestion shows Hudhud while it writes', async ({ page }) => {
 test('Settings can hide AON everywhere, and Hudhud on his own', async ({ page }) => {
   const calls = await mockProvider(page, () => 'x');
   await freshApp(page);
-  await expect(page.getByRole('button', { name: /Ask AON/ })).toBeVisible();
+  await expect(page.getByRole('navigation').getByRole('button', { name: /Ask AON/ })).toBeVisible();
   // Home shows its AON section once there is a document of your own.
   await newDocInRoot(page, 'Mine.md');
   await page.getByRole('button', { name: 'Home', exact: true }).click();
@@ -125,5 +125,5 @@ test('Settings can hide AON everywhere, and Hudhud on his own', async ({ page })
   await expect(page.getByRole('button', { name: /Ask AON/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('switch', { name: 'Ask AON' }).click();
-  await expect(page.getByRole('button', { name: /Ask AON/ })).toBeVisible();
+  await expect(page.getByRole('navigation').getByRole('button', { name: /Ask AON/ })).toBeVisible();
 });

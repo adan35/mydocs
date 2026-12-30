@@ -2,12 +2,12 @@ import { create } from 'zustand';
 import type { EntryId } from '@/domain/types';
 import { extractLinks } from '@/domain/links';
 import { fileTypeOf, sanitizeName } from '@/domain/names';
-import { SHARED_FOLDER } from '@/domain/projects';
+import { OLD_SHARED_FOLDER, SHARED_FOLDER } from '@/domain/projects';
 import { ws, useApp } from './app-store';
 import { api, ApiError } from './cloud';
 import { editorActions } from './editor-store';
 import { prefs } from './prefs';
-import { navigate } from './router';
+import { navigate, useRouter } from './router';
 import { openEntry } from './actions';
 import { ATTACHMENTS_FOLDER } from './attachments';
 import { toastError } from './toast-store';
@@ -22,6 +22,8 @@ export interface Binding {
   /** Link secret, when the document was opened from a link. */
   key?: string;
   role: ShareRole;
+  /** Who shared it, once it is in that person's folder. */
+  owner?: string;
   /** A whole file (Word, Excel, PDF…): people get a copy instead of editing together. */
   file?: boolean;
   /** Pictures shared with the text: the path written in the document → the file here. */
@@ -292,31 +294,115 @@ export const leaveShare = (entryId: EntryId) => setBinding(entryId, null);
 
 export const listInvites = () => api<Invite[]>('/api/shares');
 
+/** Someone else wrote this path, so each part is cleaned and the depth is limited. */
+const partsOf = (info: ShareInfo) =>
+  (info.folder ?? '')
+    .split('/')
+    .filter(Boolean)
+    .slice(0, 20)
+    .map((part) => sanitizeName(part, 'Folder'));
+
+/** The folder for what this person shared, and the folders in it that they put the document in. */
+async function folderOf(info: ShareInfo) {
+  let folder = await ws().ensureFolder(null, SHARED_FOLDER);
+  folder = await ws().ensureFolder(folder.id, sanitizeName(info.owner.name, 'Someone'));
+  for (const part of partsOf(info)) folder = await ws().ensureFolder(folder.id, part);
+  return folder;
+}
+
+const rootFolder = (name: string) =>
+  ws()
+    .tree.childrenOf(null)
+    .find((e) => e.kind === 'folder' && e.name.toLowerCase() === name.toLowerCase());
+
+/** Documents that arrived before each person had a folder, and are still where they arrived. */
+function unsorted() {
+  const { tree } = ws();
+  return Object.entries(useShares.getState().bindings).filter(
+    ([id, b]) =>
+      b.role !== 'owner' &&
+      !b.owner &&
+      tree.get(id) &&
+      !tree.isTrashed(id) &&
+      [SHARED_FOLDER, OLD_SHARED_FOLDER].includes(tree.pathOf(id).split('/')[0]!),
+  );
+}
+
+export const needsSorting = () =>
+  !!useApp.getState().session && (!!rootFolder(OLD_SHARED_FOLDER) || unsorted().length > 0);
+
 /**
- * Opens a shared document: the copy already here, or a new one in "Shared with me".
+ * Moves them into those folders. Call it only while no document is live: a move also updates
+ * links in the text, and a live document would send that change to everyone.
+ */
+export async function sortShared() {
+  const infos = await Promise.all(
+    unsorted().map(async ([id, b]) => ({
+      id,
+      // Live editing waits for this, so not for long.
+      info: await Promise.race([
+        fetchInfo(b).catch(() => null),
+        new Promise<null>((resolve) => setTimeout(resolve, 5000, null)),
+      ]),
+    })),
+  );
+  const old = rootFolder(OLD_SHARED_FOLDER);
+  if (old && !rootFolder(SHARED_FOLDER)) await ws().rename(old.id, SHARED_FOLDER);
+  for (const { id, info } of infos) {
+    if (!info || !ws().get(id)) continue;
+    let from = ws().tree.parentOf(id);
+    patchBinding(id, { owner: info.owner.name });
+    // One the user has put somewhere else stays there.
+    if (ws().tree.dirOf(id).split('/').slice(1).join('/') !== partsOf(info).join('/')) continue;
+    await ws().move([id], (await folderOf(info)).id);
+    // Folders it was the last one in.
+    while (from && !ws().tree.childrenOf(from.id).length) {
+      const up = ws().tree.parentOf(from.id);
+      await ws().trash([from.id]);
+      from = up;
+    }
+  }
+}
+
+/** Shows it in place of the link's page, so Back doesn't return there and open it again. */
+async function show(entryId: EntryId) {
+  if (useRouter.getState().route.name === 'share')
+    navigate({ name: 'doc', id: entryId }, { replace: true });
+  await openEntry(entryId);
+  return entryId;
+}
+
+const opening = new Map<string, Promise<EntryId>>();
+
+/**
+ * Opens a shared document: the copy already here, or a new one in the "Shared" folder.
  * The text arrives once the live connection syncs.
  */
-export async function openShared(id: string, key?: string) {
+export function openShared(id: string, key?: string): Promise<EntryId> {
+  // Asked twice at once, it must not make two copies.
+  const run = opening.get(id) ?? openOnce(id, key).finally(() => opening.delete(id));
+  opening.set(id, run);
+  return run;
+}
+
+async function openOnce(id: string, key?: string): Promise<EntryId> {
   const copies = Object.entries(useShares.getState().bindings).filter(([, b]) => b.id === id);
   const existing = copies.find(([entryId]) => ws().get(entryId));
   // Copies the user deleted must not keep a connection or block opening a fresh one.
   for (const [entryId] of copies)
     if (entryId !== existing?.[0] && !ws().get(entryId)) setBinding(entryId, null);
-  if (existing) {
-    await openEntry(existing[0]);
-    return existing[0];
-  }
+  if (existing) return show(existing[0]);
   const info = await fetchInfo({ id, key, role: 'view' });
-  let folder = await ws().ensureFolder(null, SHARED_FOLDER);
-  // Someone else wrote this path, so each part is cleaned and the depth is limited.
-  for (const part of (info.folder ?? '').split('/').filter(Boolean).slice(0, 20))
-    folder = await ws().ensureFolder(folder.id, sanitizeName(part, 'Folder'));
   const content = info.file ? await api<Blob>(filePath(id, WHOLE), { key, blob: true }) : '';
-  const entry = await ws().createFile(folder.id, info.name, content);
-  setBinding(entry.id, { id, key, role: info.role, ...(info.file ? { file: true } : {}) });
-  await openEntry(entry.id);
-  navigate({ name: 'doc', id: entry.id }, { replace: true });
-  return entry.id;
+  const entry = await ws().createFile((await folderOf(info)).id, info.name, content);
+  setBinding(entry.id, {
+    id,
+    key,
+    role: info.role,
+    owner: info.owner.name,
+    ...(info.file ? { file: true } : {}),
+  });
+  return show(entry.id);
 }
 
 export interface SharedHistory {
