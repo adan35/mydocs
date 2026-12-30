@@ -195,7 +195,7 @@ export function AskBar() {
       aria-label="Ask AON"
       data-ask-bar
       data-testid="ask-bar"
-      className={`${place} popover ask-box flex w-[min(560px,calc(100%-32px))] flex-col gap-1.5 border border-hairline p-1.5`}
+      className={`${place} popover ask-box flex w-[min(560px,calc(100%-32px))] flex-col gap-1.5 rounded-[26px] border border-hairline p-1.5`}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return;
         e.stopPropagation();
@@ -203,8 +203,11 @@ export function AskBar() {
         requestAnimationFrame(() => pill.current?.focus());
       }}
     >
-      {quote && <QuoteChip quote={quote} />}
-      <FileChips />
+      {/* Clear of the round corners. */}
+      <div className="flex flex-col gap-1.5 px-2 pt-1.5 empty:hidden">
+        {quote && <QuoteChip quote={quote} />}
+        <FileChips />
+      </div>
       <form
         className="flex items-center gap-1"
         onSubmit={(e) => {
