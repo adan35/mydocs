@@ -4,32 +4,32 @@ import {
   Check,
   ChevronRight,
   FileText,
+  FolderKanban,
+  MoreHorizontal,
   ListChecks,
   Plus,
   Repeat2,
   X,
 } from 'lucide-react';
-import {
-  addTask,
-  setTaskDue,
-  setTaskRepeat,
-  tickTask,
-  useTasks,
-  type DocTask,
-} from '@/app/doc-edits';
+import { setTaskDue, setTaskRepeat, tickTask, useTasks, type DocTask } from '@/app/doc-edits';
 import { prefs } from '@/app/prefs';
+import { addTask, sameProject, useProjects } from '@/app/projects';
 import { useApp, ws } from '@/app/app-store';
 import { isoDate } from '@/domain/templates';
 import { readTask } from '@/domain/when';
 import { Filter } from '../components/Filter';
 import { EmptyState, Page } from '../components/Page';
+import { openMenuAt } from '../components/Menu';
 import { DocPeek, usePeek } from './DocPeek';
+import { projectItems, taskItems } from './task-menu';
 import { atNoon, dayFrom, dueLabel, dueTone, openDueMenu } from './due';
 import './table-tasks.css';
 
 /** A task dragged by its key; the Board, Backlog and Calendar take it too. */
 export const TASK_DRAG = 'application/x-mydoc-task';
 const GROUP_KEY = 'mydoc:tasks-group';
+/** The project the last task was added to. */
+const PROJECT_KEY = 'mydoc:task-project';
 /** Rows drawn per group, and groups drawn, before "Show more". */
 const PAGE = 50;
 /** How long a ticked task stays, so the tick is seen before the row leaves. */
@@ -45,6 +45,7 @@ interface Group {
 
 export function TasksView() {
   const all = useTasks();
+  const projects = useProjects();
   const session = useApp((s) => s.session);
   const [query, setQuery] = useState('');
   const q = useDeferredValue(query).trim().toLowerCase();
@@ -148,7 +149,7 @@ export function TasksView() {
             aria-label={`Show ${t.docName}`}
             onClick={(e) => toggle({ id: t.docId, line: t.line }, e.currentTarget)}
           >
-            <FileText size={14} aria-hidden />
+            {t.listed ? <FolderKanban size={14} aria-hidden /> : <FileText size={14} aria-hidden />}
             <span className="truncate">{t.docName}</span>
           </button>
         )}
@@ -168,6 +169,15 @@ export function TasksView() {
         >
           {t.repeat && <Repeat2 size={14} aria-hidden />}
           {t.due ? dueLabel(t.due) : 'Add date'}
+        </button>
+        <button
+          type="button"
+          className="icon-btn task-options shrink-0"
+          aria-label={`Options for ${t.title}`}
+          aria-haspopup="menu"
+          onClick={(e) => openMenuAt(e.currentTarget, taskItems(projects, t), 'Task')}
+        >
+          <MoreHorizontal size={16} />
         </button>
       </li>
     );
@@ -354,18 +364,30 @@ function byDocument(tasks: DocTask[]): Group[] {
   return [...groups.values()];
 }
 
-/** The box that adds a task. With `sprint` it is planned there (0: the backlog) and has no date unless given one. */
+/**
+ * The box that adds a task. With `sprint` it is planned there (0: the backlog) and has no date
+ * unless given one. `project` is the one being looked at, if any.
+ */
 export function QuickAdd({
   day = '',
   sprint,
+  project,
   onAdded,
 }: {
   day?: string;
   sprint?: number;
+  project?: string;
   onAdded?(due: string): void;
 }) {
   const [text, setText] = useState('');
   const [picked, setPicked] = useState<string | null>(null);
+  const projects = useProjects();
+  const [last, setLast] = useState(() => prefs.get(PROJECT_KEY, ''));
+  useEffect(() => {
+    if (project !== undefined) setLast(project);
+  }, [project]);
+  // One that is gone since is not made again by adding to it.
+  const into = projects.find((p) => sameProject(p, last)) ?? '';
   const input = useRef<HTMLInputElement>(null);
   // A task added while looking at one day belongs to that day.
   useEffect(() => {
@@ -385,10 +407,11 @@ export function QuickAdd({
       onSubmit={async (e) => {
         e.preventDefault();
         if (!value) return;
+        prefs.set(PROJECT_KEY, into);
         setText('');
         setPicked(null);
         setRepeats(null);
-        if (await addTask(value, due, repeat, sprint)) onAdded?.(due);
+        if (await addTask(value, due, repeat, sprint, into)) onAdded?.(due);
         else setText((t) => t || text);
       }}
     >
@@ -407,6 +430,25 @@ export function QuickAdd({
         aria-label="New task"
         autoComplete="off"
       />
+      <button
+        type="button"
+        className="due-btn quick-project"
+        data-empty={!into || undefined}
+        aria-haspopup="menu"
+        aria-label={`Project: ${into || 'none'}. Change`}
+        onClick={(e) =>
+          openMenuAt(
+            e.currentTarget,
+            projectItems(projects, into, (name) => {
+              setLast(name);
+            }),
+            'Add to project',
+          )
+        }
+      >
+        <FolderKanban size={15} className="shrink-0" aria-hidden />
+        <span className="truncate">{into || 'No project'}</span>
+      </button>
       <button
         type="button"
         className="due-btn"

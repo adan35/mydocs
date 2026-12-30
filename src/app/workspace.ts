@@ -908,7 +908,7 @@ export function resolveMarkdownLink(tree: Tree, fromDir: string, target: string)
 }
 
 /** Formats a rewritten href in the same style as the original link. */
-function formatHref(link: RawLink, src: string, rel: string): string {
+export function formatHref(link: RawLink, src: string, rel: string): string {
   const original = src.slice(link.start, link.end);
   const bracketed = src[link.start - 1] === '<';
   let href = original.startsWith('./') || rel.startsWith('../') ? rel : rel.replace(/^\.\//, '');

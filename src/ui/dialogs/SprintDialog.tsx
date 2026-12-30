@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { LENGTHS, sprintEnd, type Sprint } from '@/domain/sprints';
 import { asDate } from '@/domain/properties';
 import { Dialog } from '../components/Dialog';
+import { sprintSpan } from '../views/due';
 
 /** A sprint's name and dates. Picking a length sets the end; any other end date works too. */
 export function SprintDialog({
@@ -16,6 +17,13 @@ export function SprintDialog({
   const [name, setName] = useState(initial.name);
   const [start, setStart] = useState(initial.start);
   const [end, setEnd] = useState(initial.end);
+  const setDates = (from: string, to: string) => {
+    // A name that is just the dates changes along with them.
+    if (asDate(from) && asDate(to) && (!name.trim() || name === sprintSpan(start, end)))
+      setName(sprintSpan(from, to));
+    setStart(from);
+    setEnd(to);
+  };
   const input = useRef<HTMLInputElement>(null);
   const length = asDate(start) && LENGTHS.find((l) => sprintEnd(start, l.id) === end);
   const error =
@@ -43,7 +51,7 @@ export function SprintDialog({
   return (
     <Dialog
       title={isNew ? 'New sprint' : 'Edit sprint'}
-      description="A sprint is a stretch of time with the tasks you plan to finish in it."
+      description="A sprint is a stretch of time with the tasks you plan to finish in it, from all your projects."
       onClose={() => onClose(null)}
       initialFocus={input}
       footer={
@@ -90,7 +98,7 @@ export function SprintDialog({
                 className="segment px-3"
                 aria-pressed={length === l}
                 disabled={!asDate(start)}
-                onClick={() => setEnd(sprintEnd(start, l.id))}
+                onClick={() => setDates(start, sprintEnd(start, l.id))}
               >
                 {l.label}
               </button>
@@ -99,10 +107,9 @@ export function SprintDialog({
         </div>
         <div className="flex flex-wrap gap-3">
           {date('sprint-start', 'First day', start, (v) => {
-            setStart(v);
-            if (length && asDate(v)) setEnd(sprintEnd(v, length.id));
+            setDates(v, length && asDate(v) ? sprintEnd(v, length.id) : end);
           })}
-          {date('sprint-end', 'Last day', end, setEnd)}
+          {date('sprint-end', 'Last day', end, (v) => setDates(start, v))}
         </div>
         {error && (
           <p id="sprint-error" className="text-caption text-danger" role="alert">
