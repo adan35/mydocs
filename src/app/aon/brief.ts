@@ -6,7 +6,7 @@ import { prefs } from '../prefs';
 import { readNotes } from '../notes';
 import { instructionsFor } from './memory';
 import { openTasks } from './protocol';
-import { aonCanSee } from './tools';
+import { aonSees } from './memory';
 
 const DAY = 86_400_000;
 const MAX_TASKS = 25;
@@ -81,7 +81,7 @@ export function savedBrief(): Brief | null {
 
 export async function makeBrief(signal?: AbortSignal): Promise<Brief> {
   const now = Date.now();
-  const facts = collectFacts(ws().tree, ws().allTexts(), readNotes().live, aonCanSee, now);
+  const facts = collectFacts(ws().tree, ws().allTexts(), readNotes().live, aonSees(), now);
   if (!hasFacts(facts)) {
     const empty = {
       day: today(now),

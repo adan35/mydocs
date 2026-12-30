@@ -7,10 +7,10 @@ import { isoDate } from '@/domain/templates';
 import { session, ws } from '../app-store';
 import { allTasks, type DocTask } from '../doc-edits';
 import { createNote, readNotes, toLabel, type Note } from '../notes';
-import { sameProject, sprintList } from '../projects';
+import { sameProject } from '../projects';
 import { resolveWikiTarget } from '../wiki';
-import { JOB_KINDS, readJobs, type Job, type JobContext } from './jobs';
-import { aonCanSee } from './memory';
+import { JOB_KINDS, readJobs, seenSprints, type Job, type JobContext } from './jobs';
+import { aonCanSee, aonSees, isPrivatePath } from './memory';
 import type { ToolCall } from './protocol';
 
 export { aonCanSee };
@@ -41,12 +41,15 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s
 const localTime = (ms: number) =>
   new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-const visibleTasks = () => allTasks().filter((t) => aonCanSee(t.docId));
-const openSprints = () => (sprintList()?.sprints ?? []).filter((s) => !s.done);
+const visibleTasks = () => {
+  const sees = aonSees();
+  return allTasks().filter((t) => sees(t.docId));
+};
+const openSprints = () => seenSprints().filter((s) => !s.done);
 
 /** Tasks as lines for the model, each with an id it can use to propose a change. */
 function taskLines(list: DocTask[], turn: Turn, today: string): string[] {
-  const names = new Map((sprintList()?.sprints ?? []).map((s) => [s.id, s.name]));
+  const names = new Map(seenSprints().map((s) => [s.id, s.name]));
   return list.map((t) => {
     let id = [...turn.tasks].find(([, x]) => x.key === t.key)?.[0];
     if (!id) turn.tasks.set((id = `T${turn.tasks.size + 1}`), t);
@@ -77,7 +80,7 @@ function findTasks(args: Record<string, unknown>, today: string): DocTask[] {
   const open = openSprints();
   const isOpen = new Set(open.map((s) => s.id));
   const current = currentSprint(open, today)?.id;
-  const sprint = (sprintList()?.sprints ?? []).find(
+  const sprint = seenSprints().find(
     (s) => s.name.toLowerCase() === wanted || String(s.id) === wanted.replace(/^sprint\s+/, ''),
   )?.id;
   const inSprint = (t: DocTask) =>
@@ -111,10 +114,12 @@ function findTasks(args: Record<string, unknown>, today: string): DocTask[] {
     );
 }
 
-const dueReminders = () =>
-  readNotes()
-    .live.filter((n) => n.reminder !== null && !n.archived && aonCanSee(n.id))
+const dueReminders = () => {
+  const sees = aonSees();
+  return readNotes()
+    .live.filter((n) => n.reminder !== null && !n.archived && sees(n.id))
     .sort((a, b) => a.reminder! - b.reminder!);
+};
 const reminderLine = (n: Note) =>
   `- ${n.title || clip(n.text, 60) || n.items?.[0]?.text || 'Untitled'} — ${localTime(n.reminder!)}${n.repeat ? ` (repeats ${n.repeat})` : ''}`;
 
@@ -123,6 +128,7 @@ export async function runTool(call: ToolCall, turn = newTurn()): Promise<ToolOut
   const texts = ws().allTexts();
   const { args } = call;
   const today = isoDate();
+  const sees = aonSees();
   if (!['propose', 'create_note', ...JOB_KINDS].includes(call.tool)) turn.sawText = true;
   // Small models sometimes name the job itself as the tool.
   if (JOB_KINDS.includes(call.tool))
@@ -133,7 +139,7 @@ export async function runTool(call: ToolCall, turn = newTurn()): Promise<ToolOut
       if (!query) return { result: 'Give a query.' };
       const hits = session()
         .search.search(query, tree, {}, 30)
-        .filter((h) => aonCanSee(h.id))
+        .filter((h) => sees(h.id))
         .slice(0, 8);
       if (!hits.length) return { result: 'No matching documents.' };
       return {
@@ -149,7 +155,7 @@ export async function runTool(call: ToolCall, turn = newTurn()): Promise<ToolOut
       const path = str(args.path);
       const entry = tree.findByPath(path) ?? resolveWikiTarget(tree, path.replace(/\.md$/i, ''));
       const text =
-        entry && aonCanSee(entry.id)
+        entry && sees(entry.id)
           ? (texts.get(entry.id) ?? session().files.get(entry.id)?.text)
           : undefined;
       if (!entry || text === undefined) return { result: `No readable document at "${path}".` };
@@ -169,7 +175,7 @@ export async function runTool(call: ToolCall, turn = newTurn()): Promise<ToolOut
       const n = Math.min(20, Math.max(1, Number(args.limit) || 10));
       const files = tree
         .liveFiles()
-        .filter((e) => aonCanSee(e.id))
+        .filter((e) => sees(e.id))
         .sort((a, b) => b.updatedAt - a.updatedAt)
         .slice(0, n);
       return {
@@ -181,7 +187,7 @@ export async function runTool(call: ToolCall, turn = newTurn()): Promise<ToolOut
     case 'tags': {
       const counts = new Map<string, number>();
       for (const e of tree.liveFiles())
-        if (aonCanSee(e.id))
+        if (sees(e.id))
           for (const t of session().knowledge.tagsOf(e.id)) counts.set(t, (counts.get(t) ?? 0) + 1);
       const top = [...counts].sort((a, b) => b[1] - a[1]).slice(0, 40);
       return { result: top.map(([t, c]) => `#${t} (${c})`).join(', ') || 'No tags yet.' };
@@ -245,8 +251,7 @@ export async function runTool(call: ToolCall, turn = newTurn()): Promise<ToolOut
       const tasks = visibleTasks();
       const progress = (list: DocTask[]) =>
         `${list.filter((t) => t.done).length} of ${list.length} done`;
-      const list = sprintList();
-      const sprints = list && aonCanSee(list.id) ? list.sprints : [];
+      const sprints = seenSprints();
       const current = currentSprint(openSprints(), today)?.id;
       const isOpen = new Set(openSprints().map((s) => s.id));
       const projects = [...new Set(tasks.flatMap((t) => (t.project ? [t.project] : [])))];
@@ -270,10 +275,11 @@ export async function runTool(call: ToolCall, turn = newTurn()): Promise<ToolOut
       const folder = str(args.folder).replace(/^\/+|\/+$/g, '');
       const type = str(args.type).replace(/^\./, '').toLowerCase();
       const at = folder ? tree.findByPath(folder) : undefined;
-      if (folder && at?.kind !== 'folder') return { result: `No folder at "${folder}".` };
+      if (folder && (at?.kind !== 'folder' || isPrivatePath(tree, texts, folder)))
+        return { result: `No folder at "${folder}".` };
       const inPlace = tree
         .liveFiles()
-        .filter((e) => aonCanSee(e.id) && (!at || tree.isWithin(e.id, at.id)));
+        .filter((e) => sees(e.id) && (!at || tree.isWithin(e.id, at.id)));
       const files = inPlace.filter((e) => !type || extensionOf(e.name) === type);
       const types = new Map<string, number>();
       for (const e of inPlace)
@@ -324,7 +330,7 @@ ${files
       const { knowledge } = session();
       const lone = tree
         .liveFiles()
-        .filter((e) => /\.(md|markdown)$/i.test(e.name) && aonCanSee(e.id))
+        .filter((e) => /\.(md|markdown)$/i.test(e.name) && sees(e.id))
         .filter(
           (e) =>
             !knowledge.backlinks(tree, e.id).length &&

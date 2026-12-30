@@ -49,7 +49,13 @@ type Work =
       sprint: number;
       project: string;
     }
-  | { kind: 'change_task'; task: DocTask; change: TaskChange }
+  | {
+      kind: 'change_task';
+      task: DocTask;
+      change: TaskChange;
+      /** Another task reads the same, so this one must still be on its line. */
+      twin: boolean;
+    }
   | { kind: 'move' | 'rename' | 'tag'; op: TidyOp }
   | { kind: 'append'; docId: EntryId; text: string }
   | { kind: 'create'; folder: string; name: string; text: string }
@@ -65,7 +71,7 @@ export interface Job {
   body?: string;
   work: Work;
   /** Missing while it waits for the user. */
-  state?: 'done' | 'failed' | 'skipped' | 'undone';
+  state?: 'running' | 'stopped' | 'done' | 'failed' | 'skipped' | 'undone';
 }
 
 export const JOB_KINDS = [
@@ -118,10 +124,16 @@ function readRepeat(v: unknown): string {
   return s;
 }
 
+/** The sprints, unless their list is in a private folder. */
+export function seenSprints(): Sprint[] {
+  const list = sprintList();
+  return list && aonCanSee(list.id) ? list.sprints : [];
+}
+
 function findSprint(v: unknown): Sprint | null {
   const s = oneLine(v, 100).toLowerCase();
   if (!s || s === '0' || s === 'none' || s === 'backlog') return null;
-  const open = (sprintList()?.sprints ?? []).filter((x) => !x.done);
+  const open = seenSprints().filter((x) => !x.done);
   const found =
     s === 'current'
       ? currentSprint(open, isoDate())
@@ -157,6 +169,12 @@ const readText = (v: unknown) => {
   if (s.length > MAX_WRITE) throw new Error('That text is too long for one step.');
   return s;
 };
+
+/** The lines of its document that read exactly like this task. */
+const linesLike = (t: DocTask) =>
+  (ws().allTexts().get(t.docId) ?? '')
+    .split(/\r?\n/)
+    .flatMap((l, i) => (l === t.raw.replace(/\r$/, '') ? [i] : []));
 
 /** Checks one job the model asked for. Throws with what is wrong, for the model to read. */
 export function readJob(raw: Record<string, unknown>, ctx: JobContext): Omit<Job, 'id'> {
@@ -241,7 +259,7 @@ export function readJob(raw: Record<string, unknown>, ctx: JobContext): Omit<Job
       return {
         title: `Change task: ${t.title}`,
         details: [...details, `In ${tree.pathOf(t.docId)}`],
-        work: { kind: 'change_task', task: t, change },
+        work: { kind: 'change_task', task: t, change, twin: linesLike(t).length > 1 },
       };
     }
     case 'move':
@@ -306,7 +324,7 @@ export function readJob(raw: Record<string, unknown>, ctx: JobContext): Omit<Job
       // AON.md goes along with every later request, so a document must never get a line into it.
       if (ctx.sawText)
         throw new Error(
-          'Not while documents or files are part of the answer. Ask the user to say in a message of its own what to remember.',
+          'Not while documents or files are part of the answer. Ask the user to say in a new chat what to remember.',
         );
       const text = memoryLine(typeof raw.text === 'string' ? raw.text : '');
       if (!text) throw new Error('Give the line to remember.');
@@ -387,6 +405,7 @@ export async function runJob(job: Job): Promise<Undo | null> {
     case 'add_task':
       return putTask(work.text, work.due, work.repeat, work.sprint, work.project);
     case 'change_task':
+      if (work.twin && !linesLike(work.task).includes(work.task.line)) return null;
       return changeTask(work.task, work.change);
     case 'move':
     case 'rename':

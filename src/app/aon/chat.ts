@@ -18,7 +18,7 @@ import {
 import { ensureAonFile, instructionsFor } from './memory';
 import { fileBudget, filesForModel, type Attachment } from './files';
 import { aonPage } from './page';
-import { chatSystem, mightBeToolCall, parseToolCall, withQuote } from './protocol';
+import { chatSystem, inTag, mightBeToolCall, parseToolCall, withQuote } from './protocol';
 import { jobIsVisible, MAX_JOBS, runJob, type Job } from './jobs';
 import { aonCanSee, newTurn, runTool } from './tools';
 import type { Undo } from '../projects';
@@ -133,7 +133,9 @@ async function answer(question: string, quote: Quote | null, attached: Attachmen
       images: files.images,
     },
   ];
-  const turn = newTurn(!!quote || !!files.text);
+  const turn = newTurn(
+    !!quote || !!files.text || !!files.images.length || chat.messages.some((m) => m.quote),
+  );
   try {
     await session().ready;
     for (let step = 0; step < MAX_STEPS; step++) {
@@ -167,7 +169,7 @@ async function answer(question: string, quote: Quote | null, attached: Attachmen
         { role: 'assistant', content: text.trim() },
         {
           role: 'user',
-          content: `<tool_result name="${call.tool}">\n${out.result}\n</tool_result>`,
+          content: inTag('tool_result', { name: call.tool }, out.result),
         },
       );
     }
@@ -224,6 +226,8 @@ export async function confirmJobs(messageId: string, chosen: ReadonlySet<string>
     const { store } = ws();
     for (const job of waiting.filter((j) => chosen.has(j.id))) {
       if (useApp.getState().session?.workspace.store !== store) return;
+      // Saved before it starts, so that closing the app halfway never offers it twice.
+      setJobs(messageId, (j) => (j.id === job.id ? 'running' : j.state));
       let undo: Undo | null = null;
       try {
         undo = await runJob(job);
@@ -246,6 +250,7 @@ export async function undoJobs(messageId: string) {
   for (const { job, undo } of list) {
     const back = await undo().catch(() => false);
     if (back) setJobs(messageId, (j) => (j.id === job ? 'undone' : j.state));
+    else undos.set(messageId, [...(undos.get(messageId) ?? []), { job, undo }]);
   }
 }
 useApp.subscribe((s, before) => s.session !== before.session && undos.clear());

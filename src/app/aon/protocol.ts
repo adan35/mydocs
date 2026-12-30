@@ -163,7 +163,7 @@ export const MAX_QUOTE = 4000;
 /** The user's material in a tag it can't break out of. */
 export function inTag(tag: string, attrs: Record<string, string>, text: string): string {
   const at = Object.entries(attrs).map(([k, v]) => ` ${k}="${v.replace(/"/g, "'")}"`);
-  return `<${tag}${at.join('')}>\n${text.replace(/<(\/?(?:selection|file)\b)/gi, '‹$1')}\n</${tag}>`;
+  return `<${tag}${at.join('')}>\n${text.replace(/<(\/?(?:selection|file|tool_result)\b)/gi, '‹$1')}\n</${tag}>`;
 }
 
 /** A question about text the user selected, as the model gets it. */

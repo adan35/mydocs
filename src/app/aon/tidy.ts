@@ -160,7 +160,10 @@ export async function applyTidy(ops: TidyOp[]): Promise<TidyResult> {
       const entry = ws().get(op.entryId);
       if (!entry) throw new Error('gone');
       if (op.kind === 'tag') {
+        const before = await ws().readText(op.entryId);
         await ws().addTag(op.entryId, op.to);
+        // There already: undoing must not take away the user's own tag.
+        if ((await ws().readText(op.entryId)) === before) throw new Error('nothing to add');
         undos.push(() => ws().removeTag(op.entryId, op.to));
       } else if (op.kind === 'rename') {
         const old = entry.name;

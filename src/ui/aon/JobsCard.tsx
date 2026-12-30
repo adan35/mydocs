@@ -28,6 +28,8 @@ const ICONS = {
 };
 
 const STATE = {
+  running: 'Working…',
+  stopped: 'MyDocs closed in the middle of this. Look if it was done before you ask again',
   done: 'Done',
   failed: 'Not done. It may have changed since, ask again',
   skipped: 'Skipped',

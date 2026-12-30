@@ -43,9 +43,19 @@ export function isPrivate(tree: Tree, texts: Texts, id: EntryId): boolean {
 }
 
 /** Documents AON may see: not in the trash and not in a folder marked private. */
-export function aonCanSee(id: EntryId): boolean {
-  const tree = ws().tree;
-  return !tree.isTrashed(id) && !isPrivate(tree, ws().allTexts(), id);
+export const aonCanSee = (id: EntryId): boolean => aonSees()(id);
+
+/** The same for a list: looks at each folder once, so thousands of files stay quick. */
+export function aonSees(): (id: EntryId) => boolean {
+  const { tree } = ws();
+  const texts = ws().allTexts();
+  const known = new Map<EntryId, boolean>();
+  const hides = (folder: EntryId) => {
+    let is = known.get(folder);
+    if (is === undefined) known.set(folder, (is = saysPrivate(tree, texts, folder)));
+    return is;
+  };
+  return (id) => !tree.isTrashed(id) && !tree.ancestors(id).some((f) => hides(f.id));
 }
 
 function saysPrivate(tree: Tree, texts: Texts, folderId: EntryId): boolean {

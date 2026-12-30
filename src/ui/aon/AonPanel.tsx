@@ -227,6 +227,7 @@ export function AonPanel() {
   // The page behind a full window chat can't be reached by keyboard.
   useEffect(() => {
     if (!full) return;
+    input.current?.focus();
     const row = panel.current!.parentElement!;
     const behind = [...row.children].filter((e) => e !== panel.current);
     if (row.previousElementSibling) behind.push(row.previousElementSibling);

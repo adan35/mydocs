@@ -83,7 +83,7 @@ test('full window opens and closes from the keyboard', async ({ page }) => {
   // The page behind it can't be reached meanwhile.
   const behind = page.locator('[inert] main, main[inert]');
   await expect(behind).toHaveCount(1);
-  await panel(page).getByRole('textbox', { name: 'Message AON' }).focus();
+  await expect(panel(page).getByRole('textbox', { name: 'Message AON' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect.poll(width).toBe(380);
   await expect(behind).toHaveCount(0);

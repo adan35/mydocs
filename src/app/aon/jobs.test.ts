@@ -170,6 +170,35 @@ describe('jobs to confirm', () => {
     expect(await text('Plan.md')).toContain('- [ ] Call Sara');
   });
 
+  it('never ticks another task that reads the same', async () => {
+    const id = ws.tree.findByPath('Plan.md')!.id;
+    await ws.saveText(id, '- [ ] Review\n- [ ] Review\n');
+    const { jobs } = propose({ kind: 'change_task', task: await idOf('review'), done: true });
+    await ws.saveText(id, '- [x] Review\n- [ ] Review\n');
+    await confirm(jobs);
+    expect(states()).toEqual(['failed']);
+    expect(await text('Plan.md')).toBe('- [x] Review\n- [ ] Review\n');
+  });
+
+  it('a tag that is there already is not taken away by Undo', async () => {
+    const { jobs } = propose({ kind: 'tag', path: 'Plan.md', tag: 'work' });
+    await ws.addTag(ws.tree.findByPath('Plan.md')!.id, 'work');
+    const mine = await text('Plan.md');
+    await confirm(jobs);
+    expect(states()).toEqual(['failed']);
+    await undoJobs('m');
+    expect(await text('Plan.md')).toBe(mine);
+  });
+
+  it('does not name the sprints of a private folder', async () => {
+    await ws.createFile(ws.tree.findByPath('Team')!.id, 'AON.md', '---\nprivate: true\n---\n');
+    for (const tool of ['today', 'sprints', 'tasks'])
+      expect((await runTool({ tool, args: {} })).result).not.toContain('Week');
+    expect(propose({ kind: 'add_task', text: 'x', sprint: 'Mars' }).errors[0]).not.toContain(
+      'Week',
+    );
+  });
+
   it('only the ticked ones happen', async () => {
     const { jobs } = propose(
       { kind: 'rename', path: 'Plan.md', name: 'Road map' },

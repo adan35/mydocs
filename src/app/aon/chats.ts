@@ -148,7 +148,10 @@ export function loadChats(): Promise<void> {
       if (useApp.getState().session?.workspace.store !== store) return;
       // Closed in the middle of an answer.
       for (const m of saved.flatMap((c) => c.messages))
-        if (m.role === 'assistant' && !m.text) m.text = 'Stopped.';
+        if (m.role === 'assistant') {
+          m.text ||= 'Stopped.';
+          for (const j of m.jobs ?? []) if (j.state === 'running') j.state = 'stopped';
+        }
       useAon.setState({ chats: saved });
       showLatest();
     } catch (err) {
