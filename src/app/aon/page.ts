@@ -8,7 +8,7 @@ export interface AonPage {
   ideas: string[];
 }
 
-const SPRINTS = `Tasks tagged #sprint/N belong to sprint N (…/doing is in progress, …/waiting is waiting). ${SPRINTS_FILE} lists the sprints with their dates.`;
+const SPRINTS = `Tasks tagged #sprint/N belong to sprint N (…/doing is in progress, …/waiting is waiting). ${SPRINTS_FILE} lists the sprints with their dates. A task's project is the folder its Tasks.md is in.`;
 
 const ANYWHERE = [
   'What is due this week?',

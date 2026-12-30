@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import { createId } from '@/domain/ids';
 import type { EntryId } from '@/domain/types';
-import { useApp, ws } from '../app-store';
+import { session, useApp, ws } from '../app-store';
+import { sameProject } from '../projects';
 import { navigate, useRouter } from '../router';
 import { toast } from '../toast-store';
 import { canWrite } from '../workspace';
@@ -68,7 +69,10 @@ export const useAon = create<ChatState>((set) => ({
   reading: 0,
   setOpen(open) {
     if (open && aonEnabled()) set({ open: true });
-    else set({ open: false, quote: null });
+    else {
+      set({ open: false, quote: null });
+      showLatest();
+    }
   },
 }));
 
@@ -85,18 +89,37 @@ export function scopeNow(): EntryId | null {
   return route.name === 'doc' || route.name === 'folder' ? route.id : null;
 }
 
+/** The project a file or folder is part of: the nearest folder that is one. */
+export function projectOf(id: EntryId | null): string | undefined {
+  const s = useApp.getState().session;
+  if (!s || !id) return undefined;
+  const { tree } = s.workspace;
+  const projects = s.knowledge.projects(tree);
+  const self = tree.get(id);
+  return [...tree.ancestors(id), ...(self ? [self] : [])].findLast((e) => projects.has(e.id))?.name;
+}
+
+/** Whether two chats belong to the same thing. A project has one folder in each sprint. */
+function sameScope(a: EntryId | null, b: EntryId | null): boolean {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const projects = session().knowledge.projects(ws().tree);
+  return projects.has(a) && projects.has(b) && sameProject(ws().get(a)?.name, ws().get(b)?.name);
+}
+
 export const chatsIn = (chats: Chat[], scope: EntryId | null) =>
-  chats.filter((c) => c.scope === scope).sort((a, b) => b.at - a.at);
+  chats.filter((c) => sameScope(c.scope, scope)).sort((a, b) => b.at - a.at);
 
 const showLatest = () =>
   useAon.setState((s) => ({ current: chatsIn(s.chats, scopeNow())[0]?.id ?? null }));
 
-// Each file and folder has its own chat: going to another one shows that one's latest.
+// Each file and folder has its own chat: going to another one shows that one's latest. Pages
+// that belong to no file, such as Notes, leave an open chat alone, so it can be read there.
 let scope = scopeNow();
 useRouter.subscribe(() => {
   if (scope === scopeNow()) return;
   scope = scopeNow();
-  showLatest();
+  if (scope || !useAon.getState().open) showLatest();
 });
 
 let loading: Promise<void> | null = null;

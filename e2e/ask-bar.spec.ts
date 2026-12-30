@@ -232,8 +232,33 @@ test('each file has its own chats, and they are still there after a reload', asy
   await history.click();
   await page.getByRole('menuitem', { name: 'Delete this chat' }).click();
   await expect(panel(page)).not.toContainText('about two');
-  await page.getByRole('button', { name: 'Undo' }).click();
+  await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
   await expect(panel(page)).toContainText('Answer to about two');
+});
+
+test('the folders of one project share its chats', async ({ page }) => {
+  await mockProvider(page, () => 'On track.');
+  await freshApp(page);
+  const [first, second, plain] = await page.evaluate(async () => {
+    const path = '/src/app/app-store.ts';
+    const { ws } = (await import(path)) as { ws(): Workspace };
+    const make = async (sprint: string, list: string) => {
+      const parent = await ws().createFolder(null, sprint);
+      const folder = await ws().createFolder(parent.id, 'DeepDopple');
+      await ws().createFile(folder.id, 'Tasks.md', list);
+      return folder.id;
+    };
+    const list = '---\nmydocs: project\n---\n\n- [ ] Ship it\n';
+    return [await make('Week 1', list), await make('Week 2', list), await make('Other', 'Hi')];
+  });
+  await page.goto(`/#/folder/${first}`);
+  await pill(page).click();
+  await ask(page, 'How is the project?');
+  await expect(panel(page)).toContainText('On track.');
+  await page.goto(`/#/folder/${plain}`);
+  await expect(panel(page)).not.toContainText('On track.');
+  await page.goto(`/#/folder/${second}`);
+  await expect(panel(page)).toContainText('On track.');
 });
 
 test('an answer lands in the chat it was asked in', async ({ page }) => {
@@ -248,9 +273,8 @@ test('an answer lands in the chat it was asked in', async ({ page }) => {
   await panel(page).getByRole('textbox', { name: 'Message AON' }).fill('slow one');
   await page.keyboard.press('Enter');
   await expect(panel(page)).toContainText('Working…');
-  await page.goto('/#/tasks');
-  await expect(panel(page)).not.toContainText('slow one');
   await panel(page).getByRole('button', { name: 'Close AON' }).click();
+  await page.goto('/#/tasks');
   const float = page.getByTestId('hudhud-float');
   await expect(float).toHaveAccessibleName(/answer/);
   await float.click();

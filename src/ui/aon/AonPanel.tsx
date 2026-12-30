@@ -22,16 +22,20 @@ import {
 } from '@/app/aon/chat';
 import { aonPage, SELECTION_IDEAS } from '@/app/aon/page';
 import {
+  chatsIn,
   deleteChat,
   loadChats,
   messagesOf,
   newChat,
+  projectOf,
   scopeName,
   scopeNow,
   showChat,
   type Chat,
 } from '@/app/aon/chats';
 import { ws } from '@/app/app-store';
+import { sameProject } from '@/app/projects';
+import type { EntryId } from '@/domain/types';
 import { navigate, useRouter } from '@/app/router';
 import { useSettings } from '@/app/settings-store';
 import { renderMarkdown } from '@/lib/markdown/render';
@@ -103,7 +107,7 @@ function Answer({ m }: { m: ChatMessage }) {
   );
 }
 
-/** This page's chats, then those of the folder it is in, then all others. */
+/** This page's chats, then those of its project or folder, then all others. */
 function historyMenu(): MenuEntry[] {
   const { chats, current } = useAon.getState();
   const here = scopeNow();
@@ -114,23 +118,20 @@ function historyMenu(): MenuEntry[] {
     onSelect: () => showChat(c.id),
   });
   const { tree } = ws();
+  // The project's chats, wherever its folders are; without one, those of the same folder.
+  const project = projectOf(here);
   const folder = here ? tree.parentOf(here) : undefined;
+  const isNear = (scope: EntryId) =>
+    project ? sameProject(projectOf(scope), project) : !!folder && tree.isWithin(scope, folder.id);
   const recent = [...chats].sort((a, b) => b.at - a.at);
-  const mine = recent.filter((c) => c.scope === here);
-  const near = folder
-    ? recent.filter(
-        (c) =>
-          c.scope !== here &&
-          c.scope !== null &&
-          (c.scope === folder.id || tree.isWithin(c.scope, folder.id)),
-      )
-    : [];
+  const mine = chatsIn(chats, here);
+  const near = recent.filter((c) => !mine.includes(c) && c.scope !== null && isNear(c.scope));
   const rest = recent.filter((c) => !mine.includes(c) && !near.includes(c));
   const group = (label: string, icon: React.ReactNode, list: Chat[]): MenuEntry[] =>
     list.length ? [{ label, icon, submenu: list.slice(0, 50).map(item) }] : [];
   const open = chats.find((c) => c.id === current);
   const more = [
-    ...group(`In ${folder?.name ?? ''}`, <Folder />, near),
+    ...group(`In ${project ?? folder?.name ?? ''}`, <Folder />, near),
     ...group('Other chats', <History />, rest),
   ];
   if (open)
