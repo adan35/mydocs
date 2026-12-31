@@ -204,6 +204,25 @@
       border-radius: 24px;
       box-shadow: 8px 8px 0 0 var(--cp-shadow);
     }
+    /* A dropdown's open list, the same as a menu. */
+    @supports (appearance: base-select) {
+      @media (pointer: fine) {
+        html[data-palette='chonkpop'] select.input::picker(select) {
+          background: var(--cp-card);
+          border: 3px solid var(--cp-frame);
+          border-radius: 12px;
+          box-shadow: 6px 6px 0 0 var(--cp-shadow);
+        }
+        html[data-palette='chonkpop'] select.input option {
+          border-radius: 8px;
+          font-weight: 500;
+        }
+        html[data-palette='chonkpop'] select.input option:is(:hover, :focus-visible) {
+          background: var(--cp-select);
+          color: #ffffff;
+        }
+      }
+    }
     /* Menus: items turn blurple with white text. */
     html[data-palette='chonkpop'] .menu-item {
       border-radius: 8px;

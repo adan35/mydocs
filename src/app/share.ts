@@ -106,23 +106,27 @@ export function parseEmails(text: string): { emails: string[]; bad: string[] } {
   return { emails: [...emails], bad };
 }
 
-/** A new message the user checks and sends: in Gmail, or in the phone's mail app. */
+/** The invite as a message the user checks and sends: in Gmail, or in the phone's mail app. */
 export function composeUrl(o: {
   to: string[];
-  subject: string;
-  body: string;
+  /** What was shared, and where it opens. */
+  name: string;
+  url: string;
   /** The signed-in account, so Gmail opens the right mailbox. */
   from: string;
   phone: boolean;
 }) {
   const to = encodeURIComponent(o.to.join(','));
-  const text = `body=${encodeURIComponent(o.body)}`;
+  const subject = encodeURIComponent(`I shared "${o.name}" with you`);
+  const text = `body=${encodeURIComponent(
+    `Hi,\n\nI shared "${o.name}" with you on MyDocs.\n\nOpen it here:\n${o.url}\n\nPlease sign in with the Google account that got this email.\n`,
+  )}`;
   // Several people go in Bcc: collaborators are never shown each other's addresses.
   const many = o.to.length > 1 ? `bcc=${to}&` : '';
   const one = many ? '' : to;
   return o.phone
-    ? `mailto:${one}?${many}subject=${encodeURIComponent(o.subject)}&${text}`
-    : `https://mail.google.com/mail/?authuser=${encodeURIComponent(o.from)}&view=cm&fs=1&to=${one}&${many}su=${encodeURIComponent(o.subject)}&${text}`;
+    ? `mailto:${one}?${many}subject=${subject}&${text}`
+    : `https://mail.google.com/mail/?authuser=${encodeURIComponent(o.from)}&view=cm&fs=1&to=${one}&${many}su=${subject}&${text}`;
 }
 
 export const fetchInfo = (b: Binding) =>
@@ -262,6 +266,7 @@ export const updateSharing = (
     linkRole?: LinkRole;
     rotateKey?: boolean;
     addMember?: { email: string; role: 'view' | 'edit' };
+    addMembers?: { emails: string[]; role: 'view' | 'edit' };
     removeMember?: string;
     addTeam?: { id: string; role: 'view' | 'edit' };
     removeTeam?: string;

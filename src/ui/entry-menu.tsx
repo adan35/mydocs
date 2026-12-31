@@ -73,7 +73,7 @@ export function bulkMenu(entries: Entry[]): MenuEntry[] {
     ...(cloudAvailable
       ? [
           {
-            label: 'Share with a team…',
+            label: 'Share…',
             icon: <Users />,
             onSelect: () => void dialogs.shareMany(ids),
           },
@@ -152,7 +152,7 @@ export function entryMenu(e: Entry): MenuEntry[] {
       e.kind === 'file'
         ? { label: 'Share…', icon: <Users />, onSelect: () => void dialogs.share(e.id) }
         : {
-            label: 'Share folder with a team…',
+            label: 'Share…',
             icon: <Users />,
             onSelect: () => void dialogs.shareMany([e.id]),
           },

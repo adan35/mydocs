@@ -182,6 +182,31 @@ d.provider.destroy();
 assert.equal((await call(`/api/shares/${id}`, { token: alice, method: 'DELETE' })).status, 200);
 assert.equal((await call(`/api/shares/${id}`, { token: alice })).status, 404);
 
+// Several people at once, with the folder it came from; nobody is added when one address is wrong.
+const plan = (await call('/api/shares', { token: alice, body: { name: 'P.md', text: '' } })).body
+  .id;
+const addAll = (emails) =>
+  call(`/api/shares/${plan}/settings`, {
+    token: alice,
+    body: { folder: 'Trip/Notes', addMembers: { emails, role: 'edit' } },
+  });
+assert.equal((await addAll([bobEmail, 'nope'])).status, 400);
+assert.equal((await call(`/api/shares/${plan}`, { token: bob })).status, 403);
+s = await addAll([bobEmail, `carol${stamp}@x.com`, `alice${stamp}@x.com`]);
+assert.deepEqual(Object.keys(s.body.members), [bobEmail, `carol${stamp}@x.com`]);
+assert.equal((await call(`/api/shares/${plan}`, { token: bob })).body.folder, 'Trip/Notes');
+assert.equal((await call('/api/shares', { token: carol })).body[0].folder, 'Trip/Notes');
+const dan = `dan${stamp}@x.com`;
+// Someone invited to this document alone is not told which folder it is in.
+await call(`/api/shares/${plan}/settings`, {
+  token: alice,
+  body: { addMember: { email: dan, role: 'view' } },
+});
+const dave = await login(dan);
+assert.equal((await call(`/api/shares/${plan}`, { token: dave })).body.folder, undefined);
+assert.equal((await call('/api/shares', { token: dave })).body[0].folder, undefined);
+await call(`/api/shares/${plan}`, { token: alice, method: 'DELETE' });
+
 // Teams: one change reaches every document shared with the team.
 const carolEmail = `carol${stamp}@x.com`;
 const team = crypto.randomUUID();

@@ -32,3 +32,16 @@ export function restoreFocusIfLost(previous: Element | null) {
     if (!active || active === document.body) restoreFocus(previous);
   });
 }
+
+/**
+ * While a dropdown's list is open its keys are its own: Escape closes the list, not the window
+ * around it. The browser moves focus to the options only where it draws the themed list.
+ */
+export const keepDropdownKeys = () =>
+  addEventListener(
+    'keydown',
+    (e) => {
+      if (e.target instanceof HTMLOptionElement) e.stopImmediatePropagation();
+    },
+    true,
+  );
