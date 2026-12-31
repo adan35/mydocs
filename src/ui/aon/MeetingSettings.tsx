@@ -29,6 +29,7 @@ export function MeetingSection() {
     >
       <Row
         label="Your name"
+        keywords="meeting"
         htmlFor="meeting-name"
         hint="As people say it in calls. The notes get a section with what concerns you."
       >
@@ -43,6 +44,7 @@ export function MeetingSection() {
       </Row>
       <Row
         label="Vexa key, to join by link"
+        keywords="meeting Teams Google Meet Zoom API key"
         htmlFor="meeting-vexa"
         hint={
           <>
@@ -92,6 +94,7 @@ export function MeetingSection() {
       </Row>
       <Row
         label="Speech key, to listen on this device"
+        keywords="meeting API key OpenAI Groq microphone transcribe"
         htmlFor="meeting-speech"
         hint={
           speech && !s.speechKey.trim()

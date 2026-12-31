@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import { signOut, useAccount, cloudAvailable } from '@/app/cloud';
 import { isNativeApp } from '@/platform';
 import { AiError, complete, listModels, useAiSettings, type AiSettings } from '@/app/ai';
-import { providerInfo } from '@/app/ai-providers';
+import { AI_PROVIDERS, providerInfo } from '@/app/ai-providers';
 import { dialogs } from '@/app/dialog-store';
 import { useUi } from '@/app/ui-store';
 import { navigate } from '@/app/router';
@@ -35,12 +35,16 @@ export function AccountSection() {
     >
       {user ? (
         <>
-          <Row label={user.name} hint={user.email}>
+          <Row label={user.name} hint={user.email} keywords="sign out log out Google">
             <button type="button" className="btn btn-secondary" onClick={signOut}>
               Sign out
             </button>
           </Row>
-          <Row label="Teams" hint="Groups of people you share with, so you add them only once.">
+          <Row
+            label="Teams"
+            keywords="manage people groups"
+            hint="Groups of people you share with, so you add them only once."
+          >
             <button
               type="button"
               className="btn btn-secondary"
@@ -60,7 +64,7 @@ export function AccountSection() {
           </Row>
         </>
       ) : (
-        <Row label="Sign in" hint="Use your Google account.">
+        <Row label="Sign in" keywords="log in login" hint="Use your Google account.">
           <SignIn />
         </Row>
       )}
@@ -128,7 +132,13 @@ export function AiSection() {
           : 'Bring your own API key. It stays on this device and is sent only to the provider you pick.'
       }
     >
-      <Row label="Provider" htmlFor="ai-provider">
+      <Row
+        label="Provider"
+        keywords={`Ollama local ${Object.values(AI_PROVIDERS)
+          .map((p) => p.label)
+          .join()}`}
+        htmlFor="ai-provider"
+      >
         <button
           id="ai-provider"
           type="button"
@@ -144,6 +154,7 @@ export function AiSection() {
       {!local && (
         <Row
           label="API key"
+          keywords="password token stored unencrypted"
           htmlFor="ai-key"
           hint={
             <>
@@ -179,6 +190,7 @@ export function AiSection() {
       {local && (
         <Row
           label="Server address"
+          keywords="URL Ollama local"
           htmlFor="ai-url"
           hint="Ollama, LM Studio or llama.cpp on this computer. Start Ollama with OLLAMA_ORIGINS set to this site."
         >
@@ -193,6 +205,7 @@ export function AiSection() {
       )}
       <Row
         label="Model"
+        keywords="GPT Claude Gemini"
         htmlFor="ai-model"
         hint={
           local
@@ -223,6 +236,7 @@ export function AiSection() {
         </datalist>
       </Row>
       <Row
+        keywords="test API key free allowance"
         label={local ? 'Private mode' : hasOwn ? 'Using your own key' : 'No key added'}
         hint={
           local

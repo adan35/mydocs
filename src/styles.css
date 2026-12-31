@@ -761,6 +761,19 @@
   .start-card:hover {
     box-shadow: var(--shadow-2);
   }
+  /* Lines between the settings that show; the search hides the rest. */
+  .settings-section [data-setting]:not([data-miss]) ~ [data-setting] {
+    border-top: 1px solid var(--hairline-soft);
+  }
+  /* Keeps a control reached by keyboard clear of the search bar. */
+  .scroll-area:has(.settings-section) {
+    scroll-padding-top: 72px;
+  }
+  [data-miss]:not(:focus-within),
+  .settings-section:not(:has([data-setting]:not([data-miss]), :focus)) {
+    display: none !important;
+  }
+
   .section-label {
     font-size: 12px;
     font-weight: 600;
