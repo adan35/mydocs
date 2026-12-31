@@ -8,6 +8,7 @@ import {
 } from 'y-codemirror.next';
 import type { Transaction } from '@codemirror/state';
 import type { EntryId } from '@/domain/types';
+import { useApp } from './app-store';
 import { docModel, remoteChange } from './doc-model';
 import { attachedHere } from './attachments';
 import { API_URL, ApiError, cloudAvailable, useAccount } from './cloud';
@@ -17,7 +18,9 @@ import {
   downloadImages,
   fetchInfo,
   imageTargets,
+  needsSorting,
   patchBinding,
+  sortShared,
   uploadImages,
   useShares,
   type Binding,
@@ -70,6 +73,7 @@ async function start(id: EntryId, binding: Binding) {
   docModel.setLocked(id, true);
 
   const connect = async () => {
+    await sorting;
     if (s.stopped) return;
     let info;
     try {
@@ -263,9 +267,14 @@ function stop(id: EntryId) {
   });
 }
 
+let sorting: Promise<void> | undefined;
+
 /** Opens or closes live connections so exactly the open, shared documents have one. */
 function reconcile() {
   if (!cloudAvailable) return;
+  if (!sorting && useApp.getState().session)
+    // Once, before anything is live; if it can't be done now, the next visit tries again.
+    sorting = needsSorting() ? sortShared().catch(() => {}) : Promise.resolve();
   const { tabs } = useEditor.getState();
   const { bindings } = useShares.getState();
   for (const id of [...sessions.keys()]) {

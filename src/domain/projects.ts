@@ -16,5 +16,9 @@ mydocs: project
 
 # Tasks
 `;
-/** Where documents shared by others arrive. */
-export const SHARED_FOLDER = 'Shared with me';
+/** Where documents shared by others arrive, in a folder for each person: `Shared/Adan/Plan.md`. */
+export const SHARED_FOLDER = 'Shared';
+/** What it was called until 2026-12-31. */
+export const OLD_SHARED_FOLDER = 'Shared with me';
+export const isShared = (path: string) =>
+  path.split('/')[0]!.toLowerCase() === SHARED_FOLDER.toLowerCase();
