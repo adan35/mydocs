@@ -439,6 +439,7 @@ function SettingsList({ searching }: { searching: boolean }) {
         {s.showAon && (
           <Row
             label="Brief every morning"
+            keywords="automatic daily summary AI"
             hint="AON writes your daily brief by itself the first time you open Home each day. It uses your AI key once a day."
             htmlFor="auto-brief"
           >
