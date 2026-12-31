@@ -52,6 +52,8 @@ export interface Settings {
   showAon: boolean;
   /** The "Ask AON" button at the bottom of the page. */
   showAskBar: boolean;
+  /** Write the daily brief by itself the first time Home shows on a day. */
+  autoBrief: boolean;
   /** Hudhud, AON's animated mascot. */
   showHudhud: boolean;
   /** Words to write a day; 0 turns the goal off (the streak and chart stay). */
@@ -87,6 +89,7 @@ export const DEFAULT_SETTINGS: Settings = {
   diskDeleteAction: 'remove',
   showAon: true,
   showAskBar: true,
+  autoBrief: false,
   showHudhud: true,
   dailyWordsGoal: 500,
   backupReminders: true,

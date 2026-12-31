@@ -6,6 +6,7 @@ import { openCapture, openMeeting, openTidy } from '@/app/aon/dialog';
 import { toggleAon } from '@/app/aon/chat';
 import { meetingsAvailable } from '@/app/meeting/settings';
 import { navigate } from '@/app/router';
+import { useSettings } from '@/app/settings-store';
 import { renderMarkdown } from '@/lib/markdown/render';
 
 /** Home's AON section: today's brief plus the ways to hand AON some work. */
@@ -21,16 +22,22 @@ export default function AonHome() {
   const run = async () => {
     setBusy(true);
     setError('');
-    abort.current = new AbortController();
+    const { signal } = (abort.current = new AbortController());
     try {
-      setBrief(await makeBrief(abort.current.signal));
+      setBrief(await makeBrief(signal));
     } catch (e) {
-      if (!abort.current.signal.aborted)
+      if (!signal.aborted)
         setError(e instanceof Error ? e.message : 'AON could not write the brief.');
     } finally {
-      setBusy(false);
+      if (abort.current?.signal === signal) setBusy(false);
     }
   };
+
+  const auto = useSettings((s) => s.autoBrief);
+  useEffect(() => {
+    if (auto && !noKey && !brief) void run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when Home opens
+  }, []);
 
   // Not set up yet: one quiet line instead of a card of buttons that can't work.
   if (noKey && !brief)

@@ -36,7 +36,13 @@ test('Hudhud follows what AON is doing in the chat', async ({ page }) => {
 
 test('a small Hudhud shows while the panel is closed, and opens it', async ({ page }) => {
   await mockProvider(page, () => 'All done.');
-  await slowly(page, 700);
+  // The answer waits until the button was seen thinking, however slow the machine is.
+  let answer = () => {};
+  const seen = new Promise<void>((r) => (answer = r));
+  await page.route('https://api.anthropic.com/v1/messages', async (route) => {
+    await seen;
+    await route.fallback();
+  });
   await freshApp(page);
   await page.keyboard.press(`${mod}+j`);
   const panel = page.getByTestId('aon-panel');
@@ -47,18 +53,18 @@ test('a small Hudhud shows while the panel is closed, and opens it', async ({ pa
   const float = page.getByTestId('hudhud-float');
   await expect(float).toBeVisible();
   await expect(float).toHaveAccessibleName(/thinking/);
+  answer();
   await expect(float).toHaveAccessibleName(/answer/);
   await float.click();
   await expect(panel).toContainText('All done.');
   await expect(float).toBeHidden();
 });
 
-test('the empty chat introduces Hudhud, and motion stops when reduced', async ({ page }) => {
+test('motion stops when reduced', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await freshApp(page);
   await page.keyboard.press(`${mod}+j`);
   const panel = page.getByTestId('aon-panel');
-  await expect(panel).toContainText('I’m Hudhud');
   const img = panel.locator('.hudhud > img').last();
   await expect(img).toBeVisible();
   expect(await img.evaluate((e) => getComputedStyle(e).animationName)).toBe('none');

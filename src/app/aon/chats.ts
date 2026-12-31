@@ -8,6 +8,7 @@ import { toast } from '../toast-store';
 import { canWrite } from '../workspace';
 import { aonEnabled } from './enabled';
 import type { Attachment } from './files';
+import type { Job } from './jobs';
 
 /** Text the user selected in a document, to ask about. */
 export interface Quote {
@@ -29,6 +30,8 @@ export interface ChatMessage {
   sources: { id: EntryId; path: string }[];
   /** Notes this answer created, so they can be undone. */
   created: EntryId[];
+  /** What AON prepared for the user to confirm. */
+  jobs?: Job[];
   error?: boolean;
 }
 
@@ -43,6 +46,8 @@ export interface Chat {
 
 interface ChatState {
   open: boolean;
+  /** The chat covers the whole window. */
+  full: boolean;
   busy: boolean;
   chats: Chat[];
   /** The chat on screen; null before the first question of a new one. */
@@ -60,6 +65,7 @@ interface ChatState {
 
 export const useAon = create<ChatState>((set) => ({
   open: false,
+  full: false,
   busy: false,
   chats: [],
   current: null,
@@ -70,7 +76,7 @@ export const useAon = create<ChatState>((set) => ({
   setOpen(open) {
     if (open && aonEnabled()) set({ open: true });
     else {
-      set({ open: false, quote: null });
+      set({ open: false, full: false, quote: null });
       showLatest();
     }
   },
@@ -142,7 +148,10 @@ export function loadChats(): Promise<void> {
       if (useApp.getState().session?.workspace.store !== store) return;
       // Closed in the middle of an answer.
       for (const m of saved.flatMap((c) => c.messages))
-        if (m.role === 'assistant' && !m.text) m.text = 'Stopped.';
+        if (m.role === 'assistant') {
+          m.text ||= 'Stopped.';
+          for (const j of m.jobs ?? []) if (j.state === 'running') j.state = 'stopped';
+        }
       useAon.setState({ chats: saved });
       showLatest();
     } catch (err) {

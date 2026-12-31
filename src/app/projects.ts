@@ -9,7 +9,7 @@ import type { Entry, EntryId } from '@/domain/types';
 import { ensureDailyNote } from './actions';
 import { session, useApp, ws } from './app-store';
 import { dialogs } from './dialog-store';
-import { editDoc, editWithUndo, once, type DocTask } from './doc-edits';
+import { editDoc, once, type DocTask } from './doc-edits';
 import { nameValidator } from './doc-tools';
 import { editorActions } from './editor-store';
 import { useShares } from './share';
@@ -38,7 +38,7 @@ export function useProjects(): string[] {
   }, [s, tree, index]);
 }
 
-const sprintList = () => session().knowledge.sprintList(ws().tree);
+export const sprintList = () => session().knowledge.sprintList(ws().tree);
 
 /** The team's folder: the one the list of sprints is in. */
 export function teamFolder(): Entry | undefined {
@@ -117,6 +117,22 @@ export async function newProject(): Promise<string | null> {
   }
 }
 
+/** The document new tasks go in: the project's list, or without a project today's daily note. */
+const listFor = async (project: string, sprint: number) =>
+  project ? taskList(project, sprint) : (await ensureDailyNote()).entry.id;
+
+/** `addTask` without a message: resolves with its undo, or null when it was not added. */
+export async function putTask(
+  text: string,
+  due: string,
+  repeat = '',
+  sprint = 0,
+  project = '',
+): Promise<Undo | null> {
+  const id = await listFor(project, sprint);
+  return id ? editDoc(id, (src) => insertTask(src, text, due, repeat, sprint)) : null;
+}
+
 /** Adds a task to a project, or without one to today's daily note. */
 export async function addTask(
   text: string,
@@ -126,18 +142,21 @@ export async function addTask(
   project = '',
 ): Promise<boolean> {
   try {
-    const id = project ? await taskList(project, sprint) : (await ensureDailyNote()).entry.id;
-    if (!id) return false;
-    return await editWithUndo(id, `Added to ${project || "today's note"}`, (src) =>
-      insertTask(src, text, due, repeat, sprint),
-    );
+    const undo = await putTask(text, due, repeat, sprint, project);
+    if (!undo) return false;
+    toast({
+      message: `Added to ${project || "today's note"}`,
+      tone: 'success',
+      action: { label: 'Undo', run: () => void undo() },
+    });
+    return true;
   } catch (err) {
     toastError('Unable to add the task.', err);
     return false;
   }
 }
 
-type Undo = () => Promise<boolean>;
+export type Undo = () => Promise<boolean>;
 
 /**
  * Moves tasks, with what is indented below them, to another document. They are added there
@@ -231,18 +250,26 @@ export async function placeTasks(
   };
 }
 
+/** `setTaskProject` without a message: resolves with its undo, or null when it stays. */
+export async function moveTask(
+  t: Pick<DocTask, 'docId' | 'line' | 'raw' | 'project' | 'sprint'>,
+  project: string,
+): Promise<Undo | null> {
+  if (sameProject(t.project, project)) return null;
+  const share = useShares.getState().bindings[t.docId];
+  if (share && share.role !== 'owner') {
+    toast({ message: 'This task is in a document shared with you, so it stays there.' });
+    return null;
+  }
+  const to = await listFor(project, t.sprint);
+  return to ? moveLines(t.docId, to, [t]) : null;
+}
+
 /** Moves a task from wherever it is to a project ('' for none: today's daily note). */
 export const setTaskProject = (t: DocTask, project: string) =>
   once(t, async () => {
-    if (sameProject(t.project, project)) return false;
-    const share = useShares.getState().bindings[t.docId];
-    if (share && share.role !== 'owner') {
-      toast({ message: 'This task is in a document shared with you, so it stays there.' });
-      return false;
-    }
     try {
-      const to = project ? await taskList(project, t.sprint) : (await ensureDailyNote()).entry.id;
-      const undo = to && (await moveLines(t.docId, to, [t]));
+      const undo = await moveTask(t, project);
       if (!undo) return false;
       toast({
         message: `Moved to ${project || "today's note"}`,

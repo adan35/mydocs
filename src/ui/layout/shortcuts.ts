@@ -5,7 +5,7 @@ import { useRouter, navigate, goBack, goForward } from '@/app/router';
 import { editorActions, useEditor } from '@/app/editor-store';
 import * as A from '@/app/actions';
 import { quickNote, useNotesUi } from '@/app/notes';
-import { toggleAon } from '@/app/aon/chat';
+import { toggleAon, toggleAonFull } from '@/app/aon/chat';
 import { isMac } from '../hooks';
 import { reopenClosedTab, sendDocCommand, toggleSidePanel } from '../doc-commands';
 import { dialogs } from '@/app/dialog-store';
@@ -98,6 +98,7 @@ export function useGlobalShortcuts() {
         );
       if (m(SHORTCUTS.togglePanel)) return run(toggleSidePanel);
       if (k('aon')) return run(toggleAon);
+      if (k('aonFull')) return run(toggleAonFull);
       if (m(SHORTCUTS.back)) return run(() => void goBack());
       if (m(SHORTCUTS.forward)) return run(goForward);
       if (k('nextFile')) return run(() => ui.requestTreeStep(1));

@@ -73,11 +73,17 @@ function readTasks(): DocTask[] {
 
 /** Every task in every live document. Re-renders when a document changes. */
 export function useTasks(): DocTask[] {
-  const s = useApp((a) => a.session);
-  const tree = useApp((a) => a.treeVersion);
-  const index = useApp((a) => a.indexVersion);
+  useApp((a) => a.session);
+  useApp((a) => a.treeVersion);
+  useApp((a) => a.indexVersion);
+  return allTasks();
+}
+
+/** The same outside a component. */
+export function allTasks(): DocTask[] {
+  const { session: s, treeVersion, indexVersion } = useApp.getState();
   // The sidebar's count and the page share one pass over the documents.
-  const of = [s, tree, index];
+  const of = [s, treeVersion, indexVersion];
   if (!s) return [];
   if (!cache || cache.of.some((x, i) => x !== of[i])) cache = { of, tasks: readTasks() };
   return cache.tasks;

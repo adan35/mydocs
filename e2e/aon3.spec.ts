@@ -246,6 +246,7 @@ test('Settings: search for an AI provider, each keeps its own key', async ({ pag
 test('dictation fills the AON chat and a new note, and says where the audio may go', async ({
   page,
 }) => {
+  await mockProvider(page, () => '');
   await page.addInitScript(() => {
     class FakeRecognition {
       continuous = false;

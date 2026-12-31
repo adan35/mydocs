@@ -287,7 +287,5 @@ test('on a phone it opens the panel with questions about the page', async ({ pag
   await mockProvider(page, () => 'x');
   await page.goto('/#/board');
   await pill(page).click();
-  await expect(
-    panel(page).getByRole('button', { name: 'What should I do next in this sprint?' }),
-  ).toBeVisible();
+  await expect(panel(page)).toContainText('Ask about your documents, or say what to do.');
 });

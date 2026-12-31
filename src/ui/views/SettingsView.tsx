@@ -438,6 +438,20 @@ function SettingsList({ searching }: { searching: boolean }) {
         )}
         {s.showAon && (
           <Row
+            label="Brief every morning"
+            keywords="automatic daily summary AI"
+            hint="AON writes your daily brief by itself the first time you open Home each day. It uses your AI key once a day."
+            htmlFor="auto-brief"
+          >
+            <Toggle
+              id="auto-brief"
+              checked={s.autoBrief}
+              onChange={(autoBrief) => set({ autoBrief })}
+            />
+          </Row>
+        )}
+        {s.showAon && (
+          <Row
             label="Show AON"
             keywords="Hudhud mascot bird AI"
             hint="The little hoopoe character that shows what AON is doing. Off keeps Ask AON but hides the character."

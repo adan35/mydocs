@@ -1,17 +1,27 @@
 import { createId } from '@/domain/ids';
-import { toast } from '../toast-store';
+import { toast, toastError } from '../toast-store';
 import type { EntryId } from '@/domain/types';
 import { aiSource, complete, AiError, type AiRequest } from '../ai';
 import * as A from '../actions';
 import { session, useApp, ws } from '../app-store';
 import { useRouter } from '../router';
 import { editorActions, useEditor } from '../editor-store';
-import { currentChat, loadChats, saveChat, useAon, type ChatMessage, type Quote } from './chats';
-import { AON_FILE, STARTER, instructionsFor } from './memory';
+import {
+  currentChat,
+  loadChats,
+  messagesOf,
+  saveChat,
+  useAon,
+  type ChatMessage,
+  type Quote,
+} from './chats';
+import { ensureAonFile, instructionsFor } from './memory';
 import { fileBudget, filesForModel, type Attachment } from './files';
 import { aonPage } from './page';
-import { chatSystem, mightBeToolCall, parseToolCall, withQuote } from './protocol';
-import { aonCanSee, runTool } from './tools';
+import { chatSystem, inTag, mightBeToolCall, parseToolCall, withQuote } from './protocol';
+import { jobIsVisible, MAX_JOBS, runJob, type Job } from './jobs';
+import { aonCanSee, newTurn, runTool } from './tools';
+import type { Undo } from '../projects';
 
 export { useAon, type ChatMessage, type Quote } from './chats';
 
@@ -61,8 +71,8 @@ async function answer(question: string, quote: Quote | null, attached: Attachmen
   // What came from a file that is private by now is not sent again.
   const history = chat.messages
     .filter((m) => !m.error && m.text && (!m.quote || !chat.scope || visible))
-    .filter((m) => m.sources.every((s) => aonCanSee(s.id)))
-    .map((m) => ({ role: m.role, content: withQuote(m.text, m.quote) }));
+    .filter((m) => m.sources.every((s) => aonCanSee(s.id)) && (m.jobs ?? []).every(jobIsVisible))
+    .map((m) => ({ role: m.role, content: withQuote(m.text, m.quote) + jobNotes(m.jobs) }));
   let kept = 0;
   const past = history
     .reverse()
@@ -123,12 +133,15 @@ async function answer(question: string, quote: Quote | null, attached: Attachmen
       images: files.images,
     },
   ];
+  const turn = newTurn(
+    !!quote || !!files.text || !!files.images.length || chat.messages.some((m) => m.quote),
+  );
   try {
     await session().ready;
     for (let step = 0; step < MAX_STEPS; step++) {
       let acc = '';
       const { text } = await complete(
-        { system, messages, maxTokens: 1500 },
+        { system, messages, maxTokens: 3000 },
         {
           signal,
           onText(chunk) {
@@ -143,19 +156,20 @@ async function answer(question: string, quote: Quote | null, attached: Attachmen
         return;
       }
       patch(reply.id, (m) => ({ text: '', steps: [...m.steps, describe(call.tool, call.args)] }));
-      const out = await runTool(call);
+      const out = await runTool(call, turn);
       patch(reply.id, (m) => ({
         sources: [
           ...m.sources,
           ...(out.read ?? []).filter((r) => !m.sources.some((s) => s.id === r.id)),
         ],
         created: [...m.created, ...(out.created ?? [])],
+        jobs: addJobs(m.jobs, out.jobs),
       }));
       messages.push(
         { role: 'assistant', content: text.trim() },
         {
           role: 'user',
-          content: `<tool_result name="${call.tool}">\n${out.result}\n</tool_result>`,
+          content: inTag('tool_result', { name: call.tool }, out.result),
         },
       );
     }
@@ -175,8 +189,83 @@ async function answer(question: string, quote: Quote | null, attached: Attachmen
   }
 }
 
+/** A job asked for twice shows once. */
+function addJobs(have: Job[] = [], more: Job[] = []): Job[] {
+  const seen = new Set(have.map((j) => JSON.stringify(j.work)));
+  return [...have, ...more.filter((j) => !seen.has(JSON.stringify(j.work)))].slice(0, MAX_JOBS);
+}
+
+/** What became of the card, so that a later question can be about it. */
+const jobNotes = (jobs: Job[] = []) =>
+  jobs.map((j) => `\n(card: ${j.title}: ${j.state ?? 'not confirmed yet'})`).join('');
+
+/** How to put back what a card did, for as long as the app is open. */
+const undos = new Map<string, { job: string; undo: Undo }[]>();
+export const canUndoJobs = (messageId: string) => undos.has(messageId);
+const working = new Set<string>();
+
+function setJobs(messageId: string, change: (j: Job) => Job['state']) {
+  patch(messageId, (m) => ({ jobs: m.jobs?.map((j) => ({ ...j, state: change(j) })) }));
+  const chat = useAon.getState().chats.find((c) => c.messages.some((m) => m.id === messageId));
+  if (chat) saveChat(chat.id);
+}
+
+const messageOf = (id: string) =>
+  useAon
+    .getState()
+    .chats.flatMap((c) => c.messages)
+    .find((m) => m.id === id);
+
+/** Does the jobs the user left ticked on a card, one after the other; the rest is skipped. */
+export async function confirmJobs(messageId: string, chosen: ReadonlySet<string>) {
+  if (working.has(messageId)) return;
+  working.add(messageId);
+  try {
+    const waiting = (messageOf(messageId)?.jobs ?? []).filter((j) => !j.state);
+    setJobs(messageId, (j) => j.state ?? (chosen.has(j.id) ? undefined : 'skipped'));
+    const { store } = ws();
+    for (const job of waiting.filter((j) => chosen.has(j.id))) {
+      if (useApp.getState().session?.workspace.store !== store) return;
+      // Saved before it starts, so that closing the app halfway never offers it twice.
+      setJobs(messageId, (j) => (j.id === job.id ? 'running' : j.state));
+      let undo: Undo | null = null;
+      try {
+        undo = await runJob(job);
+      } catch (err) {
+        toastError(`Not done: ${job.title}`, err);
+      }
+      if (undo) undos.set(messageId, [{ job: job.id, undo }, ...(undos.get(messageId) ?? [])]);
+      setJobs(messageId, (j) => (j.id === job.id ? (undo ? 'done' : 'failed') : j.state));
+    }
+  } finally {
+    working.delete(messageId);
+  }
+}
+
+/** Puts back what a card did, the last job first. */
+export async function undoJobs(messageId: string) {
+  const list = undos.get(messageId);
+  if (!list || working.has(messageId)) return;
+  undos.delete(messageId);
+  for (const { job, undo } of list) {
+    const back = await undo().catch(() => false);
+    if (back) setJobs(messageId, (j) => (j.id === job ? 'undone' : j.state));
+    else undos.set(messageId, [...(undos.get(messageId) ?? []), { job, undo }]);
+  }
+}
+useApp.subscribe((s, before) => s.session !== before.session && undos.clear());
+
+/** Asks a question again whose answer failed, with what came along with it. */
+export function askAgain(answerId: string) {
+  const messages = messagesOf(useAon.getState(), useAon.getState().current);
+  const q = messages[messages.findIndex((m) => m.id === answerId) - 1];
+  if (!q || useAon.getState().busy) return;
+  useAon.setState({ quote: q.quote ?? null, files: q.files ?? [] });
+  void askAon(q.text);
+}
+
 function describe(tool: string, args: Record<string, unknown>): string {
-  const arg = String(args.query ?? args.path ?? args.title ?? '').slice(0, 60);
+  const arg = String(args.query ?? args.path ?? args.title ?? args.folder ?? '').slice(0, 60);
   const verb: Record<string, string> = {
     search: 'Searched for',
     read: 'Read',
@@ -184,6 +273,10 @@ function describe(tool: string, args: Record<string, unknown>): string {
     tags: 'Looked at tags',
     reminders: 'Checked reminders',
     tasks: 'Looked at open tasks',
+    today: 'Looked at what is due',
+    sprints: 'Looked at sprints and projects',
+    files: 'Looked at your files',
+    propose: 'Prepared changes for you to confirm',
     orphans: 'Looked for unlinked documents',
     create_note: 'Created note',
   };
@@ -191,6 +284,12 @@ function describe(tool: string, args: Record<string, unknown>): string {
 }
 
 export const toggleAon = () => useAon.getState().setOpen(!useAon.getState().open);
+/** Opens the chat over the whole window, or puts it back beside the page. */
+export function toggleAonFull() {
+  const { open, full, setOpen } = useAon.getState();
+  if (!open) setOpen(true);
+  useAon.setState({ full: useAon.getState().open && !(open && full) });
+}
 
 /** Moves the notes an answer created to the Trash. */
 export async function undoCreated(messageId: string) {
@@ -204,12 +303,7 @@ export async function undoCreated(messageId: string) {
 
 /** Opens the workspace's AON.md, creating it from a starter first. */
 export async function openAonFile() {
-  const tree = ws().tree;
-  const existing = tree
-    .childrenOf(null)
-    .find((e) => e.kind === 'file' && e.name.toLocaleLowerCase() === AON_FILE.toLocaleLowerCase());
-  const id = existing?.id ?? (await ws().createFile(null, AON_FILE, STARTER)).id;
-  await A.openEntry(id);
+  await A.openEntry(await ensureAonFile());
 }
 
 /** After minutes are accepted: offer to turn the dated action items into reminder notes. */
