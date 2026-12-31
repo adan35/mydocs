@@ -106,16 +106,18 @@ test('a search with no results offers to let AON look', async ({ page }) => {
   await expect(panel(page)).toContainText('Nothing like that.');
 });
 
-test('the bird on the branch is drawn live, or stays a picture', async ({ page }) => {
+test('an empty chat shows what stands out in the open document, and asks about it', async ({
+  page,
+}) => {
+  const calls = await mockProvider(page, () => 'Two things.');
   await freshApp(page);
+  await newDocInRoot(page, 'Plan.md');
+  await setDoc(page, '- [ ] One 📅 2020-01-01\n- [ ] Two\n');
+  await waitSaved(page);
   await page.keyboard.press(`${mod}+j`);
-  const bird = panel(page).locator('.aon-branch-bird');
-  await expect(bird.locator('img, canvas')).toBeVisible();
-  await page.goto('/#/settings');
-  await page
-    .getByRole('radiogroup', { name: 'How much AON moves' })
-    .getByRole('radio', { name: 'Still' })
-    .click();
-  await expect(bird.locator('img')).toBeVisible();
-  await expect(bird.locator('canvas')).toHaveCount(0);
+  const row = page.getByTestId('aon-glance').getByRole('button', { name: /open tasks/ });
+  await expect(row).toContainText('2 open tasks, 1 overdue');
+  expect(calls).toHaveLength(0);
+  await row.click();
+  await expect(panel(page)).toContainText('Two things.');
 });

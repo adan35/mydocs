@@ -430,23 +430,6 @@ export function SettingsView() {
             />
           </Row>
         )}
-        {s.showAon && s.showHudhud && (
-          <Row
-            label="How much AON moves"
-            hint="Always still if your device is set to reduce motion."
-          >
-            <Segmented
-              label="How much AON moves"
-              value={s.hudhudMotion}
-              onChange={(hudhudMotion) => set({ hudhudMotion })}
-              options={[
-                ['full', 'Full'],
-                ['calm', 'Calm'],
-                ['still', 'Still'],
-              ]}
-            />
-          </Row>
-        )}
       </Section>
       <MeetingSection />
       <Section title="Appearance">

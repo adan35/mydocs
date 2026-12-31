@@ -382,12 +382,6 @@
       transform: translate(30%, -60%);
     }
   }
-  .hudhud[data-motion='still'] * {
-    animation: none;
-  }
-  .hudhud[data-motion='still'] :is(.hudhud-dots i, .hudhud-z) {
-    opacity: 1;
-  }
   @media (prefers-reduced-motion: reduce) {
     .hudhud > img,
     .hudhud-dots i,

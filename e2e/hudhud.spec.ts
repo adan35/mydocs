@@ -53,12 +53,11 @@ test('a small Hudhud shows while the panel is closed, and opens it', async ({ pa
   await expect(float).toBeHidden();
 });
 
-test('the empty chat introduces Hudhud, and motion stops when reduced', async ({ page }) => {
+test('motion stops when reduced', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await freshApp(page);
   await page.keyboard.press(`${mod}+j`);
   const panel = page.getByTestId('aon-panel');
-  await expect(panel).toContainText(/Good (morning|afternoon|evening)/);
   const img = panel.locator('.hudhud > img').last();
   await expect(img).toBeVisible();
   expect(await img.evaluate((e) => getComputedStyle(e).animationName)).toBe('none');

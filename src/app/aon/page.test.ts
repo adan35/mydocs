@@ -6,7 +6,6 @@ describe('what AON knows about the page', () => {
   it('describes the board and offers questions about it', () => {
     const board = aonPage({ name: 'board' })!;
     expect(board.where).toContain('#sprint/N');
-    expect(aonPage({ name: 'board', view: 'backlog' })!.ideas).not.toEqual(board.ideas);
     expect(chatSystem({ now: new Date(), instructions: '', page: board.where })).toContain(
       'The user is looking at the Board',
     );

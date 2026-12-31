@@ -56,8 +56,6 @@ export interface Settings {
   autoBrief: boolean;
   /** Hudhud, AON's animated mascot. */
   showHudhud: boolean;
-  /** How much Hudhud moves. */
-  hudhudMotion: 'full' | 'calm' | 'still';
   /** Words to write a day; 0 turns the goal off (the streak and chart stay). */
   dailyWordsGoal: number;
   /** Remind about a backup when there is no automatic one and the last is over a week old. */
@@ -93,7 +91,6 @@ export const DEFAULT_SETTINGS: Settings = {
   showAskBar: true,
   autoBrief: false,
   showHudhud: true,
-  hudhudMotion: 'full',
   dailyWordsGoal: 500,
   backupReminders: true,
 };

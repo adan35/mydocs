@@ -17,19 +17,12 @@ import {
 } from 'lucide-react';
 import { aiSource } from '@/app/ai';
 import { openEntry } from '@/app/actions';
-import {
-  askAgain,
-  askAon,
-  openAonFile,
-  stopAon,
-  undoCreated,
-  useAon,
-  type ChatMessage,
-} from '@/app/aon/chat';
+import { askAgain, askAon, stopAon, undoCreated, useAon, type ChatMessage } from '@/app/aon/chat';
 import { attachFiles } from '@/app/aon/files';
 import { toastError } from '@/app/toast-store';
 import { SHORTCUTS } from '@/app/shortcuts';
-import { aonPage, SELECTION_IDEAS } from '@/app/aon/page';
+import { glance, type Fact } from '@/app/aon/glance';
+import { useTasks } from '@/app/doc-edits';
 import {
   chatsIn,
   deleteChat,
@@ -50,7 +43,6 @@ import { useSettings } from '@/app/settings-store';
 import { renderMarkdown } from '@/lib/markdown/render';
 import { openMenuAt, type MenuEntry } from '../components/Menu';
 import { formatShortcut, relativeTime, useLayout } from '../hooks';
-import { AonHouse } from './AonHouse';
 import { Hudhud } from './Hudhud';
 import { JobsCard } from './JobsCard';
 import { AttachButton, FileChips, pasteFiles } from './Attach';
@@ -154,6 +146,44 @@ function Answer({ m, last }: { m: ChatMessage; last: boolean }) {
   );
 }
 
+const SELECTION: Fact[] = ['Explain this', 'Summarize this', 'Make a checklist note of this'].map(
+  (ask) => ({ fact: ask, ask }),
+);
+
+/** An empty chat: what stands out on the page right now, each a tap away from a question about it. */
+function Start({ onAsk }: { onAsk: (question: string) => void }) {
+  const route = useRouter((s) => s.route);
+  const quote = useAon((s) => s.quote);
+  // Also re-counts when a document changes.
+  const tasks = useTasks();
+  const { title, facts } = useMemo(
+    () => (quote ? { title: 'Selected text', facts: SELECTION } : glance(route)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `tasks` stands for the documents
+    [route, quote, tasks],
+  );
+  if (!facts.length)
+    return <p className="pt-1 text-steel">Ask about your documents, or say what to do.</p>;
+  return (
+    <section aria-label={title} data-testid="aon-glance">
+      <h3 className="section-label px-2 pb-1">{title}</h3>
+      <ul>
+        {facts.map(({ fact, ask }) => (
+          <li key={ask}>
+            <button
+              type="button"
+              className="w-full rounded-md px-2 py-2 text-left hover:bg-hover"
+              onClick={() => onAsk(ask)}
+            >
+              <span className="block font-medium text-ink">{fact}</span>
+              {ask !== fact && <span className="block text-caption text-steel">{ask}</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** This page's chats, then those of its project or folder, then all others. */
 function historyMenu(): MenuEntry[] {
   const { chats, current } = useAon.getState();
@@ -206,8 +236,6 @@ export function AonPanel() {
   const panel = useRef<HTMLElement>(null);
   const messages = useAon((s) => messagesOf(s, s.current));
   const chat = useAon((s) => s.chats.find((c) => c.id === s.current));
-  const route = useRouter((s) => s.route);
-  const ideas = quote ? SELECTION_IDEAS : (aonPage(route) ?? aonPage({ name: 'home' })!).ideas;
   const [draft, setDraft] = useState('');
   const input = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
@@ -243,10 +271,10 @@ export function AonPanel() {
     [],
   );
 
-  const send = (text = draft) => {
-    if (!text.trim() || busy || reading) return;
+  const send = () => {
+    if (!draft.trim() || busy || reading) return;
     setDraft('');
-    void askAon(text);
+    void askAon(draft);
   };
 
   return (
@@ -340,9 +368,9 @@ export function AonPanel() {
         role="log"
         aria-live="polite"
         aria-label="Conversation with AON"
-        className="aon-room scroll-area min-h-0 flex-1 p-3"
+        className="scroll-area min-h-0 flex-1 p-3"
       >
-        <div className={`flex min-h-full flex-col gap-4 ${messages.length ? ROOM : ''}`}>
+        <div className={`flex min-h-full flex-col gap-4 ${ROOM}`}>
           {setup && messages.length > 0 && (
             <div className="rounded-lg border border-hairline bg-surface p-3 text-caption text-steel">
               AON needs an API key or a local model.{' '}
@@ -355,48 +383,29 @@ export function AonPanel() {
               </button>
             </div>
           )}
-          {messages.length === 0 && (
-            <AonHouse
-              mood={mood}
-              ideas={setup ? [] : ideas}
-              onIdea={(idea) =>
-                idea.includes('…')
-                  ? (setDraft(idea.replace('…', '')), input.current?.focus())
-                  : send(idea)
-              }
-            >
-              {setup ? (
-                <>
-                  <p className="mt-1.5">
-                    {source === 'sign-in'
-                      ? 'Sign in with Google to use the free allowance, or add your own API key.'
-                      : 'AON needs an API key or a local model to answer.'}
-                  </p>
-                  <button
-                    type="button"
-                    className="btn btn-primary mt-4"
-                    onClick={() => {
-                      useAon.setState({ full: false });
-                      navigate({ name: 'settings' });
-                    }}
-                  >
-                    Open settings
-                  </button>
-                </>
-              ) : (
-                <>
-                  <p className="mt-1.5">Ask about your documents, or tell me what to do.</p>
-                  <button
-                    type="button"
-                    className="mt-2 text-caption text-primary underline"
-                    onClick={() => void openAonFile()}
-                  >
-                    What AON remembers
-                  </button>
-                </>
-              )}
-            </AonHouse>
-          )}
+          {messages.length === 0 &&
+            (setup ? (
+              <div className="flex flex-col items-start gap-3 pt-1">
+                <p className="text-steel">
+                  {source === 'sign-in'
+                    ? 'Sign in with Google to use the free allowance, or add your own API key.'
+                    : 'AON needs an API key or a local model to answer.'}
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => navigate({ name: 'settings' })}
+                >
+                  Open settings
+                </button>
+              </div>
+            ) : (
+              <Start
+                onAsk={(question) => {
+                  if (!reading) void askAon(question);
+                }}
+              />
+            ))}
           {messages.map((m, i) =>
             m.role === 'user' ? (
               <div
